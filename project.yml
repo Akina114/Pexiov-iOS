@@ -43,6 +43,9 @@ targets:
         DEVELOPMENT_TEAM: ""
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        # 模拟器默认签名会把这份 entitlements 嵌进 __TEXT,__entitlements（FAKETEAMID.*），
+        # 缺失时 Keychain 返回 errSecMissingEntitlement (-34018)，登录状态无法持久化。
+        CODE_SIGN_ENTITLEMENTS: Config/Pexiov.entitlements
         ENABLE_PREVIEWS: YES
     preBuildScripts:
       - name: Decode App Icon

@@ -84,8 +84,8 @@ CommandLineTools 的环境里用 `swift test` 直接跑（没有 XCTest.framewor
 # 如修改了 project.yml 或新增/删除文件，先重新生成工程（XcodeGen）
 xcodegen generate
 
-# 构建（无签名、模拟器通用目标 / 通用真机目标）
-xcodebuild -scheme Pexiov -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO
+# 构建（模拟器保留 Xcode 默认模拟器签名以嵌入 Keychain 权限；真机目标示例为无签名构建）
+xcodebuild -scheme Pexiov -destination 'generic/platform=iOS Simulator' build
 xcodebuild -scheme Pexiov -destination 'generic/platform=iOS' build CODE_SIGNING_ALLOWED=NO
 
 # XCTest 单测（在已安装 iOS Simulator 的 iPhone 17 上跑，共 63 条）
@@ -99,6 +99,10 @@ DEBUG 构建可用 `-pexiovInitialTab` / `-pexiovInitialRoute` / `-pexiovInitial
 
 应用图标以文本形式保存在 `Pexiov/Resources/AppIcon-1024.png.base64`；Xcode 的 **Decode App Icon** 构建阶段会在编译前把它还原到
 `Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png`（生成的 PNG 不入库，已在 `.gitignore` 中忽略）。
+
+> 模拟器构建请不要传 `CODE_SIGNING_ALLOWED=NO`：Xcode 的默认模拟器签名会把 `Config/Pexiov.entitlements`
+>（`application-identifier` / `keychain-access-groups`）嵌入可执行文件；缺失时 Keychain 会返回
+> `errSecMissingEntitlement (-34018)`，表现为登录成功后退出 App 再进就掉登录。真机签名/侧载安装包不受此限制。
 
 ## 许可
 
