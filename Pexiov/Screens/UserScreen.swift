@@ -2,7 +2,7 @@ import SwiftUI
 import PexiovCore
 
 /// 画师主页（对应原版 `UserScreen.kt`）：
-/// 资料卡（头像 56dp、名字、UID / 关注数 / 作品数、简介、关注按钮）+ 两列作品（每两个一行）。
+/// 资料卡（头像 56dp、名字、UID / 关注数 / 作品数、简介、关注按钮）+ 两列作品瀑布流。
 @MainActor
 struct UserScreen: View {
     let userId: Int64
@@ -11,6 +11,7 @@ struct UserScreen: View {
     @Environment(\.pexMetrics) private var metrics
     @Environment(\.pexiovColors) private var colors
     @ObservedObject private var auth = AuthManager.shared
+    @ObservedObject private var settings = SettingsStore.shared
 
     @State private var profile: UserProfile?
     @State private var works: [Illust] = []
@@ -32,6 +33,9 @@ struct UserScreen: View {
     }
 
     var body: some View {
+        let horizontal: CGFloat = 16
+        let workColumns = 2
+        let availWidth = max(1, metrics.contentWidth - horizontal * 2)
         ZStack(alignment: .top) {
             colors.pageBackground.ignoresSafeArea()
 
@@ -69,26 +73,24 @@ struct UserScreen: View {
                             }
                         }
 
-                        // 两列作品：每两个一行
-                        ForEach(0..<rowCount, id: \.self) { rowIndex in
-                            let left = works.indices.contains(rowIndex * 2) ? works[rowIndex * 2] : nil
-                            let right = works.indices.contains(rowIndex * 2 + 1) ? works[rowIndex * 2 + 1] : nil
-                            HStack(alignment: .top, spacing: 10) {
-                                if let left {
-                                    IllustTile(illust: left) {
-                                        router.pushDetail(left, sourceContext: ZoomContext.user(userId))
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                } else {
-                                    Spacer().frame(maxWidth: .infinity)
+                        // 两列作品瀑布流：按最短列优先排布，短卡不会在行尾留下大块空白
+                        if !works.isEmpty {
+                            MasonryGrid(
+                                items: works,
+                                columns: workColumns,
+                                availableWidth: availWidth,
+                                spacing: 10,
+                                heightFor: { illust, colWidth in
+                                    Masonry.tileHeight(
+                                        illust,
+                                        columnWidth: colWidth,
+                                        rowScale: settings.gridRowScale,
+                                        columns: workColumns
+                                    )
                                 }
-                                if let right {
-                                    IllustTile(illust: right) {
-                                        router.pushDetail(right, sourceContext: ZoomContext.user(userId))
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                } else {
-                                    Spacer().frame(maxWidth: .infinity)
+                            ) { illust in
+                                IllustTile(illust: illust) {
+                                    router.pushDetail(illust, sourceContext: ZoomContext.user(userId))
                                 }
                             }
                             .transition(.opacity)
@@ -96,7 +98,7 @@ struct UserScreen: View {
 
                         Spacer().frame(height: 24)
                     }
-                    .padding(.horizontal, 16)
+                    .padding(.horizontal, horizontal)
                     .padding(.top, DetailLayout.contentTopPadding(showLargeTitle: false, hasOverlayBar: true))
                 }
             }
@@ -125,10 +127,6 @@ struct UserScreen: View {
                 loading = false
             }
         }
-    }
-
-    private var rowCount: Int {
-        (works.count + 1) / 2
     }
 
     @ViewBuilder

@@ -69,7 +69,7 @@ CommandLineTools 的环境里用 `swift test` 直接跑（没有 XCTest.framewor
 - 星标：本地收藏 + 登录后账号收藏合并（bookmark add/delete、public 收藏拉取）
 - 原图保存：`PixivOriginal.candidates` 反推 `img-original`，jpg → png → gif 依次尝试，命中即停
 - 小说：搜索 / 阅读 / 保存 txt；AI 整篇翻译（OpenAI 兼容 `/v1/chat/completions`，分批并发 3、缓存、进度条，Key 只存 Keychain）
-- 画师主页：资料卡 + 作品流 + 关注 / 取关（`v1/user/follow/add|delete|detail`）
+- 画师主页：资料卡 + 作品流（两列真瀑布流，无行尾空白）+ 关注 / 取关（`v1/user/follow/add|delete|detail`）
 - 登录：pixiv OAuth PKCE（`ASWebAuthenticationSession`）+ refresh_token 续期；退出登录
 - 设置：列数、行高、R18、触感、加载大图、深色主题、阅读方向、AI 设置、关于
 - 宽屏 / iPad：左侧 `PexiovNavigationRail`（展开 / 收起 / 顶栏模式）+ 内容避让
