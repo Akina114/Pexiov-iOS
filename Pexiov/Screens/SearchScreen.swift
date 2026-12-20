@@ -28,7 +28,7 @@ struct SearchScreen: View {
 
     private let fallbackTagNames = [
         "初音ミク", "オリジナル", "ブルーアーカイブ", "原神",
-        "Fate/GrandOrder", "女の子", "背景", "立ち絵",
+        "Fate/GrandOrder", "女の子", "背景", "立ち絵", "ウマ娘",
     ]
 
     private var activeFilters: Int {
@@ -367,12 +367,12 @@ struct SearchScreen: View {
 
     private func loadTags() async {
         if auth.isLoggedIn {
-            let loaded = await repository.recommendedTags(limit: 8)
+            let loaded = await repository.recommendedTags(limit: 9)
             tags = loaded
         } else {
-            let fallback = await repository.fallbackTags(limit: 8)
+            let fallback = await repository.fallbackTags(limit: 9)
             if fallback.isEmpty {
-                tags = fallbackTagNames.map { RecommendedTag(tag: $0, thumbUrl: "", bookmarkCount: 0) }
+                tags = fallbackTagNames.prefix(9).map { RecommendedTag(tag: $0, thumbUrl: "", bookmarkCount: 0) }
             } else {
                 tags = fallback
             }

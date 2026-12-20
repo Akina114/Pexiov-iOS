@@ -1,7 +1,8 @@
 import SwiftUI
 import PexiovCore
 
-/// 热门标签墙中的一块（按 8 个一组、四列，每列上下两格高度互补，整块上下边缘齐平）。
+/// 热门标签墙中的一块：3 列 × 3 行（9 个）、每列三格高度互补，整块上下边缘齐平。
+/// 相比原版 4 列 × 2 行的 8 格，单卡更宽更高，标签文字更易读。
 @MainActor
 struct TagBlock: View {
     let tags: [RecommendedTag]
@@ -11,46 +12,40 @@ struct TagBlock: View {
     @ObservedObject private var auth = AuthManager.shared
     @Environment(\.pexiovColors) private var colors
 
-    private static let blockFraction: CGFloat = 1.8
+    private static let columns = 3
+    private static let rows = 3
     private static let spacing: CGFloat = 8
-
-    private func topFraction(_ column: Int) -> CGFloat {
-        switch column % 4 {
-        case 0: return 0.86
-        case 1: return 0.94
-        case 2: return 0.82
-        default: return 0.90
-        }
-    }
+    /// 每列三格的高度系数之和（乘列宽即该列总高）；三列之和相同，保证上下边缘齐平。
+    private static let blockFraction: CGFloat = 2.2
+    private static let heightFractions: [[CGFloat]] = [
+        [0.76, 0.72, 0.72],
+        [0.68, 0.82, 0.70],
+        [0.80, 0.66, 0.74],
+    ]
 
     var body: some View {
-        let colW = max(1, (availableWidth - Self.spacing * 3) / 4)
-        let bandHeight = Self.blockFraction * colW + Self.spacing
+        let colW = max(1, (availableWidth - Self.spacing * CGFloat(Self.columns - 1)) / CGFloat(Self.columns))
+        let bandHeight = Self.blockFraction * colW + Self.spacing * CGFloat(Self.rows - 1)
+        let chunkSize = Self.columns * Self.rows
         VStack(alignment: .leading, spacing: 8) {
             SmallTitle(text: auth.isLoggedIn ? "热门标签" : "推荐标签")
-            ForEach(Array(tags.chunked(into: 8).enumerated()), id: \.offset) { _, chunk in
+            ForEach(Array(tags.chunked(into: chunkSize).enumerated()), id: \.offset) { _, chunk in
                 HStack(alignment: .top, spacing: Self.spacing) {
-                    ForEach(0..<4, id: \.self) { col in
-                        let topTag = chunk.indices.contains(col) ? chunk[col] : nil
-                        let bottomTag = chunk.indices.contains(col + 4) ? chunk[col + 4] : nil
-                        let topFrac = topFraction(col)
-                        let topHeight = topFrac * colW
-                        let bottomHeight = max(1, (Self.blockFraction - topFrac) * colW)
+                    ForEach(0..<Self.columns, id: \.self) { col in
                         VStack(spacing: Self.spacing) {
-                            if let topTag {
-                                TagTile(tag: topTag) { onPickTag(topTag.tag) }
-                                    .frame(width: colW, height: topHeight)
-                            }
-                            if let bottomTag {
-                                TagTile(tag: bottomTag) { onPickTag(bottomTag.tag) }
-                                    .frame(width: colW, height: bottomHeight)
+                            ForEach(0..<Self.rows, id: \.self) { row in
+                                let index = row * Self.columns + col
+                                if chunk.indices.contains(index) {
+                                    let tag = chunk[index]
+                                    TagTile(tag: tag) { onPickTag(tag.tag) }
+                                        .frame(width: colW, height: Self.heightFractions[col][row] * colW)
+                                }
                             }
                             Spacer(minLength: 0)
                         }
-                        .frame(width: colW)
+                        .frame(width: colW, height: bandHeight, alignment: .top)
                     }
                 }
-                .frame(height: bandHeight, alignment: .top)
             }
         }
         .padding(.bottom, 4)
