@@ -1,0 +1,47 @@
+import Foundation
+
+/// 搜索筛选 / 翻页的纯规则（无 UI 依赖，可直接单测）。
+/// PixivRepository.searchFiltered 的循环条件全部委托这里，行为与 Android 原版一致。
+public enum SearchRules {
+
+    /// 一页结果不足这个条数（app-api 30 条 / 网页 36 条一页）视为最后一页。
+    public static let MIN_PAGE_SIZE = 20
+
+    /// 收藏数与浏览量同时达标才保留。
+    public static func matches(_ illust: Illust, minBookmarks: Int, minViews: Int) -> Bool {
+        illust.bookmarkCount >= minBookmarks && illust.viewCount >= minViews
+    }
+
+    /// 实际翻页预算：无门槛只取 1 页；有门槛限制在 1..10（requested 可超 10，会被压回）。
+    public static func pageBudget(minBookmarks: Int, minViews: Int, requested: Int) -> Int {
+        if minBookmarks > 0 || minViews > 0 {
+            return min(max(requested, 1), 10)
+        }
+        return 1
+    }
+
+    /// 把一页里达标且没见过的作品追加进 out（保持页内顺序），返回实际新增条数。
+    @discardableResult
+    public static func appendFiltered(
+        _ out: inout [Illust],
+        seen: inout Set<Int64>,
+        batch: [Illust],
+        minBookmarks: Int,
+        minViews: Int
+    ) -> Int {
+        var added = 0
+        for item in batch {
+            if matches(item, minBookmarks: minBookmarks, minViews: minViews),
+               seen.insert(item.id).inserted {
+                out.append(item)
+                added += 1
+            }
+        }
+        return added
+    }
+
+    /// 这一页是不是最后一页。
+    public static func isLastPage(_ batchSize: Int) -> Bool {
+        batchSize < MIN_PAGE_SIZE
+    }
+}

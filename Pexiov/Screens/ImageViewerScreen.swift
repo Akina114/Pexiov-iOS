@@ -1,0 +1,411 @@
+import SwiftUI
+import PexiovCore
+
+/// 全屏看图 / 漫画阅读（对应原版 `ImageViewerScreen.kt`）：
+/// - 侧翻：左右翻页（单指横滑且未放大时交给 ScrollView paging）；双击 1x ↔ 2.5x，捏合 1x–6x，放大后拖动平移。
+/// - 竖读：纵向连续滚动，一屏接一屏往下看（单页强制横向居中）。
+/// 顶栏：关闭 / 保存（当前页、全部）/ 方向切换 / 缩略图条；底部页码角标。
+@MainActor
+struct ImageViewerScreen: View {
+    let urls: [String]
+    var startIndex: Int = 0
+    var aspectRatio: CGFloat = 0
+    var thumbs: [String] = []
+    var illustId: Int64 = 0
+    var zoomSourceID: String? = nil
+
+    @EnvironmentObject private var router: AppRouter
+    @Environment(\.pexMetrics) private var metrics
+    @Environment(\.pexiovTransitionNamespace) private var zoomNamespace
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var settings = SettingsStore.shared
+
+    @State private var chromeVisible = true
+    @State private var showThumbs = false
+    @State private var saving = false
+    @State private var saveState: String?
+    @State private var scrollID: Int?
+    @State private var scale: CGFloat = 1
+    @State private var offset: CGSize = .zero
+
+    private var pages: [String] {
+        urls.isEmpty ? [""] : urls
+    }
+
+    private var thumbsResolved: [String] {
+        thumbs.count == pages.count ? thumbs : pages
+    }
+
+    /// 单页不竖读：横向 pager 里 Fit 才是居中的；多页才按用户设置（竖读 / 侧翻）。
+    private var vertical: Bool {
+        pages.count > 1 && settings.readMode == 1
+    }
+
+    private var pageRatio: CGFloat {
+        aspectRatio > 0.05 ? aspectRatio : 0.7
+    }
+
+    private var clampedStart: Int {
+        min(max(startIndex, 0), max(pages.count - 1, 0))
+    }
+
+    private var currentPage: Int {
+        let raw = scrollID ?? clampedStart
+        return min(max(raw, 0), max(pages.count - 1, 0))
+    }
+
+    init(
+        urls: [String],
+        startIndex: Int = 0,
+        aspectRatio: CGFloat = 0,
+        thumbs: [String] = [],
+        illustId: Int64 = 0,
+        zoomSourceID: String? = nil
+    ) {
+        self.urls = urls
+        self.startIndex = startIndex
+        self.aspectRatio = aspectRatio
+        self.thumbs = thumbs
+        self.illustId = illustId
+        self.zoomSourceID = zoomSourceID
+        let resolved = urls.isEmpty ? [""] : urls
+        let start = min(max(startIndex, 0), max(resolved.count - 1, 0))
+        _scrollID = State(initialValue: start)
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            let pageW = geo.size.width
+            let pageH = geo.size.height
+            ZStack {
+                Color.black.ignoresSafeArea()
+
+                if vertical {
+                    verticalReader(pageW: pageW)
+                } else {
+                    horizontalReader(pageW: pageW, pageH: pageH)
+                }
+
+                // 顶栏
+                if chromeVisible {
+                    topChrome
+                        .frame(maxHeight: .infinity, alignment: .top)
+                        .padding(.top, metrics.safeTop)
+                        .transition(.opacity)
+                }
+
+                // 缩略图条
+                if showThumbs && pages.count > 1 {
+                    thumbnailStrip
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, metrics.safeBottom)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+
+                // 底部状态：保存进度优先，其次页码 + 方向
+                if let bottomText, chromeVisible || saveState != nil {
+                    Text(bottomText)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Color.white.opacity(0.92))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(Color.black.opacity(0.42)))
+                        .padding(.bottom, (showThumbs ? 86 : 24) + metrics.safeBottom)
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .allowsHitTesting(false)
+                }
+            }
+            .animation(reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.25), value: chromeVisible)
+            .animation(reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.25), value: showThumbs)
+        }
+        .ignoresSafeArea()
+        .preferredColorScheme(.dark)
+        .background(Color.black.ignoresSafeArea())
+        .onChange(of: scrollID) { oldValue, newValue in
+            withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.2)) {
+                scale = 1
+                offset = .zero
+            }
+            // 横向翻页落定给一次轻触感；竖读连续滚动不触发。
+            if !vertical, let oldValue, let newValue, oldValue != newValue {
+                Haptics.shared.select()
+            }
+        }
+        .onChange(of: settings.readMode) { _, _ in
+            scale = 1
+            offset = .zero
+        }
+        .zoomNavigationTransition(sourceID: zoomSourceID, namespace: zoomNamespace)
+    }
+
+    private var bottomText: String? {
+        if let saveState { return saveState }
+        if pages.count <= 1 { return nil }
+        return "\(currentPage + 1) / \(pages.count)" + (vertical ? " · 竖读" : " · 左右翻页")
+    }
+
+    // MARK: - 阅读器
+
+    @ViewBuilder
+    private func horizontalReader(pageW: CGFloat, pageH: CGFloat) -> some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 0) {
+                ForEach(pages.indices, id: \.self) { index in
+                    ZoomablePage(
+                        url: pages[index],
+                        width: pageW,
+                        height: pageH,
+                        scale: $scale,
+                        offset: $offset,
+                        onToggleChrome: toggleChrome
+                    )
+                    .frame(width: pageW, height: pageH)
+                    .id(index)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollTargetBehavior(.paging)
+        .scrollPosition(id: $scrollID)
+        .scrollDisabled(scale > 1.01)
+    }
+
+    @ViewBuilder
+    private func verticalReader(pageW: CGFloat) -> some View {
+        ScrollView(.vertical, showsIndicators: false) {
+            LazyVStack(spacing: 0) {
+                ForEach(pages.indices, id: \.self) { index in
+                    RemoteImage(url: pages[index], contentMode: .fit) {
+                        Color.black
+                    }
+                    .frame(width: pageW, height: pageW / pageRatio)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        toggleChrome()
+                    }
+                    .id(index)
+                }
+            }
+            .scrollTargetLayout()
+        }
+        .scrollPosition(id: $scrollID)
+    }
+
+    private func toggleChrome() {
+        chromeVisible.toggle()
+    }
+
+    private func goTo(_ index: Int) {
+        let target = min(max(index, 0), max(pages.count - 1, 0))
+        withAnimation(reduceMotion ? .easeOut(duration: 0.2) : .smooth(duration: 0.25)) {
+            scrollID = target
+        }
+    }
+
+    // MARK: - 顶栏 / 缩略图条
+
+    private var topChrome: some View {
+        HStack(spacing: 8) {
+            RoundIconButton(systemName: "xmark", label: "关闭") {
+                router.pop()
+            }
+            Spacer()
+            Menu {
+                Button("保存当前页（第 \(currentPage + 1) 页）") {
+                    savePages([currentPage])
+                }
+                if pages.count > 1 {
+                    Button("保存全部（\(pages.count) 页）") {
+                        savePages(Array(pages.indices))
+                    }
+                }
+            } label: {
+                roundIconLabel(systemName: "arrow.down.to.line")
+            }
+            .accessibilityLabel("保存")
+
+            if pages.count > 1 {
+                RoundIconButton(
+                    systemName: vertical ? "arrow.left.arrow.right" : "arrow.up.arrow.down",
+                    label: vertical ? "切换为侧翻" : "切换为竖读"
+                ) {
+                    settings.updateReadMode(vertical ? 0 : 1)
+                }
+                RoundIconButton(
+                    systemName: "square.grid.2x2",
+                    label: showThumbs ? "收起缩略图" : "展开缩略图"
+                ) {
+                    showThumbs.toggle()
+                }
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    private var thumbnailStrip: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(thumbsResolved.indices, id: \.self) { index in
+                    let selected = index == currentPage
+                    Button {
+                        goTo(index)
+                        showThumbs = false
+                    } label: {
+                        RemoteImage(url: thumbsResolved[index], contentMode: .fill) {
+                            Color.black.opacity(0.4)
+                        }
+                        .frame(width: 44, height: 60)
+                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                .stroke(Color.white, lineWidth: selected ? 2 : 0)
+                        )
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("第 \(index + 1) 页")
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+        }
+        .frame(height: 76)
+        .background(Color.black.opacity(0.72))
+    }
+
+    private func roundIconLabel(systemName: String) -> some View {
+        Image(systemName: systemName)
+            .font(.system(size: 16, weight: .semibold))
+            .foregroundStyle(Color.white)
+            .frame(width: 38, height: 38)
+            .background(Circle().fill(Color.black.opacity(0.42)))
+            .contentShape(Circle())
+    }
+
+    // MARK: - 保存
+
+    private func savePages(_ indices: [Int]) {
+        if saving || indices.isEmpty { return }
+        saving = true
+        saveState = nil
+        let snapshot = pages
+        Task {
+            var ok = 0
+            for (step, index) in indices.enumerated() {
+                saveState = "保存中 \(step + 1) / \(indices.count)"
+                let base = illustId > 0 ? "pixiv_\(illustId)_p\(index)" : "pixiv_p\(index)"
+                let url = snapshot.indices.contains(index) ? snapshot[index] : ""
+                let result = await ImageSaver.saveOriginal(
+                    candidates: PixivOriginal.candidates(url, index: index),
+                    fileNameBase: base
+                )
+                if case .success = result { ok += 1 }
+            }
+            saveState = "已保存 \(ok) / \(indices.count) 到相册"
+            saving = false
+        }
+    }
+}
+
+/// 单页缩放视图：双击 1x ↔ 2.5x、捏合 1x–6x、放大后拖动平移、单击切换顶栏。
+@MainActor
+private struct ZoomablePage: View {
+    let url: String
+    let width: CGFloat
+    let height: CGFloat
+    @Binding var scale: CGFloat
+    @Binding var offset: CGSize
+    let onToggleChrome: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var startScale: CGFloat?
+    @State private var dragBase: CGSize = .zero
+
+    var body: some View {
+        RemoteImage(url: url, contentMode: .fit) {
+            Color.black
+        }
+        .frame(width: width, height: height)
+        .scaleEffect(scale)
+        .offset(offset)
+        .contentShape(Rectangle())
+        .gesture(
+            MagnifyGesture()
+                .onChanged { value in
+                    if startScale == nil { startScale = scale }
+                    scale = min(max((startScale ?? 1) * value.magnification, 1), 6)
+                }
+                .onEnded { _ in
+                    startScale = nil
+                    if scale <= 1.01 {
+                        withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.3, dampingFraction: 0.8)) {
+                            scale = 1
+                            offset = .zero
+                        }
+                    }
+                }
+        )
+        .simultaneousGesture(
+            DragGesture()
+                .onChanged { value in
+                    guard scale > 1.01 else { return }
+                    offset = CGSize(
+                        width: dragBase.width + value.translation.width,
+                        height: dragBase.height + value.translation.height
+                    )
+                }
+                .onEnded { _ in
+                    if scale > 1.01 {
+                        dragBase = offset
+                    } else {
+                        dragBase = .zero
+                        offset = .zero
+                    }
+                }
+        )
+        .onTapGesture(count: 2) {
+            withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.3, dampingFraction: 0.8)) {
+                if scale > 1.01 {
+                    scale = 1
+                    offset = .zero
+                    dragBase = .zero
+                } else {
+                    scale = 2.5
+                }
+            }
+        }
+        .onTapGesture(count: 1) {
+            onToggleChrome()
+        }
+        .onChange(of: scale) { _, newScale in
+            if newScale <= 1.01 {
+                dragBase = .zero
+                if offset != .zero { offset = .zero }
+            }
+        }
+    }
+}
+
+/// 黑色半透明圆形图标按钮（全屏看图顶栏用）。
+@MainActor
+private struct RoundIconButton: View {
+    let systemName: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button {
+            Haptics.shared.impact(.light)
+            action()
+        } label: {
+            Image(systemName: systemName)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Color.white)
+                .frame(width: 38, height: 38)
+                .background(Circle().fill(Color.black.opacity(0.42)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}

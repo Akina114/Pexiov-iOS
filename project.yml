@@ -1,0 +1,117 @@
+name: Pexiov
+options:
+  bundleIdPrefix: com.nexio
+  deploymentTarget:
+    iOS: "17.0"
+  createIntermediateGroups: true
+  developmentLanguage: zh-Hans
+  xcodeVersion: "26.0"
+
+packages:
+  PexiovCore:
+    path: Packages/PexiovCore
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    # 脚本沙盒关闭：Decode App Icon 构建阶段需要把 AppIcon-1024.png.base64
+    # 解码回源码目录的 AppIcon.appiconset/AppIcon-1024.png（该 PNG 为生成产物，不入库）。
+    ENABLE_USER_SCRIPT_SANDBOXING: "NO"
+
+targets:
+  Pexiov:
+    type: application
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: Pexiov
+    dependencies:
+      - package: PexiovCore
+        product: PexiovCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nexio.pixiv.ios
+        PRODUCT_NAME: Pexiov
+        MARKETING_VERSION: "1.5.8"
+        CURRENT_PROJECT_VERSION: "158"
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: Config/Info.plist
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_IDENTITY: ""
+        DEVELOPMENT_TEAM: ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        ENABLE_PREVIEWS: YES
+    preBuildScripts:
+      - name: Decode App Icon
+        basedOnDependencyAnalysis: false
+        script: |
+          set -euo pipefail
+          ICON_DIR="${SRCROOT}/Pexiov/Resources/Assets.xcassets/AppIcon.appiconset"
+          ICON="${ICON_DIR}/AppIcon-1024.png"
+          SRC="${SRCROOT}/Pexiov/Resources/AppIcon-1024.png.base64"
+          if [ ! -f "${ICON}" ] || [ "${SRC}" -nt "${ICON}" ]; then
+            mkdir -p "${ICON_DIR}"
+            /usr/bin/base64 -D -i "${SRC}" -o "${ICON}"
+          fi
+    info:
+      path: Config/Info.plist
+      properties:
+        CFBundleDisplayName: Pexiov
+        CFBundleShortVersionString: "1.5.8"
+        CFBundleVersion: "158"
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        NSPhotoLibraryAddUsageDescription: "保存 pixiv 原图到相册"
+        NSPhotoLibraryUsageDescription: "保存 pixiv 原图到相册"
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoads: true
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        CFBundleURLTypes:
+          - CFBundleURLName: com.nexio.pixiv.ios
+            CFBundleURLSchemes:
+              - pixiv
+        ITSAppUsesNonExemptEncryption: false
+
+  PexiovTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: PexiovTests
+    dependencies:
+      - package: PexiovCore
+        product: PexiovCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.nexio.pixiv.ios.tests
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+
+schemes:
+  Pexiov:
+    build:
+      targets:
+        Pexiov: all
+        PexiovTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - PexiovTests
+    archive:
+      config: Release

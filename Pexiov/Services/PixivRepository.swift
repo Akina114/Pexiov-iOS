@@ -1,0 +1,458 @@
+import Foundation
+import PexiovCore
+
+/// 走 pixiv 网页版 / app-api 接口（对应 Android 原版 `data/PixivRepository.kt`）。
+/// 图片域 i.pximg.net 必须带 Referer（由 ImageLoader / ImageSaver 注入）。
+/// JSON 解析、URL 构建、搜索筛选规则在 PexiovCore 的 PixivParsers / PixivUrls / SearchRules。
+actor PixivRepository {
+    static let shared = PixivRepository()
+
+    private let session = AppHTTP.session
+    private let webSession: URLSession = {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 60
+        config.httpCookieStorage = HTTPCookieStorage.shared
+        config.httpShouldSetCookies = true
+        config.httpCookieAcceptPolicy = .always
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.urlCache = nil
+        return URLSession(configuration: config)
+    }()
+
+    private var warmUpTask: Task<Void, Never>?
+
+    private static let webUA = AuthCore.userAgentsDesktop
+    private static let appUA = AuthCore.appUA
+
+    // MARK: - 排行
+
+    func ranking(mode: RankingMode, page: Int = 1, date: String? = nil) async throws -> [Illust] {
+        var request = URLRequest(url: try url(PixivUrls.ranking(mode, page: page, date: date)))
+        request.setValue(Self.webUA, forHTTPHeaderField: "User-Agent")
+        request.setValue("https://www.pixiv.net/", forHTTPHeaderField: "Referer")
+        request.setValue("ja,en;q=0.8", forHTTPHeaderField: "Accept-Language")
+        let (data, response) = try await session.data(for: request)
+        try checkOK(response)
+        return PixivParsers.parseRankingWeb(String(data: data, encoding: .utf8) ?? "")
+    }
+
+    /// R18 排行需要登录态：走 App API。date 为 YYYYMMDD，可翻历史。
+    func rankingR18(mode: RankingMode, page: Int = 1, date: String? = nil) async throws -> [Illust] {
+        guard let token = await AuthManager.shared.accessToken() else {
+            throw PixivError.message("R18 排行需要先登录")
+        }
+        var request = URLRequest(url: try url(PixivUrls.r18Ranking(mode, page: page, date: date)))
+        request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        let (data, response) = try await session.data(for: request)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else {
+            throw PixivError.message("HTTP \(code)（可能需要账号开启 R-18 显示）")
+        }
+        return PixivParsers.parseAppRanking(String(data: data, encoding: .utf8) ?? "")
+    }
+
+    // MARK: - 收藏 / 关注
+
+    /// 把作品加入账号收藏（public）。
+    func addBookmark(id: Int64) async -> Result<Void, Error> {
+        await bookmarkRequest(urlString: PixivUrls.bookmarkAdd, form: ["illust_id": String(id), "restrict": "public"])
+    }
+
+    func deleteBookmark(id: Int64) async -> Result<Void, Error> {
+        await bookmarkRequest(urlString: PixivUrls.bookmarkDelete, form: ["illust_id": String(id)])
+    }
+
+    private func bookmarkRequest(urlString: String, form: [String: String]) async -> Result<Void, Error> {
+        do {
+            guard let token = await AuthManager.shared.accessToken() else {
+                throw PixivError.message("未登录")
+            }
+            var request = URLRequest(url: try url(urlString))
+            request.httpMethod = "POST"
+            request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            request.httpBody = Data(AuthCore.formEncode(form).utf8)
+            let (_, response) = try await session.data(for: request)
+            try checkOK(response)
+            return .success(())
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    /// 是否已关注该画师；未登录或失败返回 nil。
+    func isFollowing(userId: Int64) async -> Bool? {
+        if userId <= 0 { return nil }
+        guard let token = await AuthManager.shared.accessToken() else { return nil }
+        do {
+            var request = URLRequest(url: try url(PixivUrls.followDetail(userId)))
+            request.setValue(Self.webUA, forHTTPHeaderField: "User-Agent")
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                return nil
+            }
+            let text = String(data: data, encoding: .utf8) ?? ""
+            let regex = try NSRegularExpression(pattern: #""is_followed"\s*:\s*(true|false)"#)
+            let ns = text as NSString
+            guard let match = regex.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)),
+                  match.numberOfRanges > 1 else { return nil }
+            return ns.substring(with: match.range(at: 1)) == "true"
+        } catch {
+            return nil
+        }
+    }
+
+    /// 关注 / 取关画师（需要登录）。
+    func setFollowing(userId: Int64, follow: Bool) async -> Result<Void, Error> {
+        do {
+            guard let token = await AuthManager.shared.accessToken() else {
+                throw PixivError.message("未登录")
+            }
+            // 实测：v2/user/follow 返回「端点不存在」，关注用 v1/user/follow/add
+            let target = follow ? PixivUrls.followAdd : PixivUrls.followDelete
+            var request = URLRequest(url: try url(target))
+            request.httpMethod = "POST"
+            request.setValue(Self.webUA, forHTTPHeaderField: "User-Agent")
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            let form = ["user_id": String(userId), "restrict": "public"]
+            request.httpBody = Data(AuthCore.formEncode(form).utf8)
+            let (_, response) = try await session.data(for: request)
+            try checkOK(response)
+            return .success(())
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    /// 拉取账号公开收藏（单页，够本地合并）。
+    func bookmarks() async -> [Illust] {
+        guard let token = await AuthManager.shared.accessToken() else { return [] }
+        let uid = await AuthManager.shared.userId
+        if uid == 0 { return [] }
+        do {
+            var request = URLRequest(url: try url(PixivUrls.bookmarks(uid)))
+            request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                return []
+            }
+            return PixivParsers.parseAppRanking(String(data: data, encoding: .utf8) ?? "")
+        } catch {
+            return []
+        }
+    }
+
+    // MARK: - 推荐
+
+    /// 首页推荐：v1/illust/recommended（按账号口味，需要登录）。
+    func recommended(nextUrl: String? = nil) async throws -> RecommendBatch {
+        guard let token = await AuthManager.shared.accessToken() else {
+            return RecommendBatch(items: [], nextUrl: nil)
+        }
+        var request = URLRequest(url: try url(PixivUrls.recommended(nextUrl)))
+        request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        let (data, response) = try await session.data(for: request)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else {
+            throw PixivError.message("推荐加载失败 HTTP \(code)")
+        }
+        return PixivParsers.parseRecommendBatch(String(data: data, encoding: .utf8) ?? "")
+    }
+
+    /// 推荐标签：trending-tags 拿当前热门标签，再为每个标签取热度最高作品当缩略图。
+    func recommendedTags(limit: Int = 12) async -> [RecommendedTag] {
+        guard let token = await AuthManager.shared.accessToken() else {
+            return await fallbackTags(limit: limit)
+        }
+        var tags: [String] = []
+        do {
+            var request = URLRequest(url: try url(PixivUrls.trendingTags()))
+            request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+            let (data, response) = try await session.data(for: request)
+            if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) {
+                tags = Array(PixivParsers.parseTrendingTags(String(data: data, encoding: .utf8) ?? "").prefix(limit))
+            }
+        } catch {
+            tags = []
+        }
+
+        var result: [RecommendedTag] = []
+        for tag in tags {
+            var preview: Illust?
+            do {
+                var request = URLRequest(url: try url(PixivUrls.popularPreview(tag)))
+                request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
+                request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+                let (data, response) = try await session.data(for: request)
+                if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) {
+                    preview = PixivParsers.parseAppRanking(String(data: data, encoding: .utf8) ?? "").first
+                }
+            } catch {
+                preview = nil
+            }
+            result.append(RecommendedTag(tag: tag, thumbUrl: preview?.thumbUrl ?? "", bookmarkCount: preview?.bookmarkCount ?? 0))
+        }
+        return result
+    }
+
+    /// 相关推荐：v2/illust/related，无需登录。
+    func related(id: Int64) async -> [Illust] {
+        do {
+            var request = URLRequest(url: try url(PixivUrls.related(id)))
+            request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
+            request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+            if let token = await AuthManager.shared.accessToken() {
+                request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            }
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                return []
+            }
+            return PixivParsers.parseAppRanking(String(data: data, encoding: .utf8) ?? "")
+        } catch {
+            return []
+        }
+    }
+
+    // MARK: - 搜索
+
+    func search(query: String, page: Int = 1, popular: Bool = true) async throws -> [Illust] {
+        guard let token = await AuthManager.shared.accessToken() else {
+            return try await searchWeb(query: query, page: page)
+        }
+        let premium = await AuthManager.shared.isPremium
+        guard let urlString = PixivUrls.appSearch(query: query, page: page, popular: popular, isPremium: premium) else {
+            return []
+        }
+        var request = URLRequest(url: try url(urlString))
+        request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
+        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        let (data, response) = try await session.data(for: request)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else {
+            if page > 1 { return [] }
+            throw PixivError.message("搜索失败 HTTP \(code)")
+        }
+        return PixivParsers.parseAppRanking(String(data: data, encoding: .utf8) ?? "")
+    }
+
+    /// 搜索 + 本地收藏数 / 浏览量过滤；一页凑不够 target 条就继续往后翻（最多 pageBudget 页）。
+    func searchFiltered(
+        query: String,
+        startPage: Int = 1,
+        popular: Bool = true,
+        minBookmarks: Int = 0,
+        minViews: Int = 0,
+        target: Int = 20,
+        pageBudget: Int = 6
+    ) async throws -> SearchBatch {
+        var out: [Illust] = []
+        var seen = Set<Int64>()
+        var page = startPage
+        var end = false
+        var used = 0
+        let budget = SearchRules.pageBudget(minBookmarks: minBookmarks, minViews: minViews, requested: pageBudget)
+        while used < budget {
+            let batch = try await search(query: query, page: page, popular: popular)
+            if batch.isEmpty {
+                end = true
+                break
+            }
+            SearchRules.appendFiltered(&out, seen: &seen, batch: batch, minBookmarks: minBookmarks, minViews: minViews)
+            page += 1
+            used += 1
+            if SearchRules.isLastPage(batch.count) { end = true }
+            if end || out.count >= target { break }
+        }
+        return SearchBatch(items: out, nextPage: page, endReached: end)
+    }
+
+    // MARK: - 网页接口（未登录可用）
+
+    private func warmUp() async {
+        // 单飞：并发调用都等同一次首页请求结束，保证拿到 Cookie 后再发正式请求。
+        if let task = warmUpTask {
+            await task.value
+            return
+        }
+        let session = webSession
+        let task = Task<Void, Never> {
+            guard let target = URL(string: "https://www.pixiv.net/") else { return }
+            var request = URLRequest(url: target)
+            request.setValue(Self.webUA, forHTTPHeaderField: "User-Agent")
+            // 预热只求提前握手，连不上就算了，正式请求会自己重连。
+            _ = try? await session.data(for: request)
+        }
+        warmUpTask = task
+        await task.value
+    }
+
+    private func webGet(_ urlString: String) async throws -> String {
+        await warmUp()
+        var request = URLRequest(url: try url(urlString))
+        request.setValue(Self.webUA, forHTTPHeaderField: "User-Agent")
+        request.setValue("https://www.pixiv.net/", forHTTPHeaderField: "Referer")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        let (data, response) = try await webSession.data(for: request)
+        try checkOK(response)
+        return String(data: data, encoding: .utf8) ?? ""
+    }
+
+    /// 网页搜索（未登录可用）：order 只支持 date_d，收藏数筛不了。
+    func searchWeb(query: String, page: Int = 1) async throws -> [Illust] {
+        PixivParsers.parseWebSearch(try await webGet(PixivUrls.webSearch(query: query, page: page)))
+    }
+
+    /// 小说搜索（网页，未登录可用）。
+    func searchNovels(query: String, page: Int = 1) async throws -> [Novel] {
+        NovelParsers.parseSearch(try await webGet(PixivUrls.novelSearch(query: query, page: page)))
+    }
+
+    /// 小说详情 + 正文（网页，未登录可用）。
+    func novelDetail(id: Int64) async -> Novel? {
+        do {
+            return NovelParsers.parseDetail(try await webGet(PixivUrls.novelDetail(id)))
+        } catch {
+            return nil
+        }
+    }
+
+    /// 作品详情（网页，未登录可用）。
+    func illustDetail(id: Int64) async -> Illust? {
+        do {
+            return PixivParsers.parseWebIllust(try await webGet(PixivUrls.illustDetail(id)))
+        } catch {
+            return nil
+        }
+    }
+
+    // MARK: - 画师 / 用户
+
+    /// 用户搜索：网页没有该接口，只能走 app-api（需登录）。
+    func searchUsers(query: String) async throws -> [PixivUser] {
+        guard let token = await AuthManager.shared.accessToken() else { return [] }
+        var request = URLRequest(url: try url(PixivUrls.searchUsers(query)))
+        request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        let (data, response) = try await session.data(for: request)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else {
+            throw PixivError.message("用户搜索失败 HTTP \(code)")
+        }
+        return PixivParsers.parseUserPreviews(String(data: data, encoding: .utf8) ?? "")
+    }
+
+    /// 画师主页资料（网页，未登录可用）。
+    func userProfile(userId: Int64) async -> UserProfile? {
+        do {
+            return PixivParsers.parseUserProfile(try await webGet(PixivUrls.userInfo(userId)))
+        } catch {
+            return nil
+        }
+    }
+
+    /// 画师的作品列表（app-api，需登录；未登录返回空）。
+    func userIllusts(userId: Int64) async -> [Illust] {
+        guard let token = await AuthManager.shared.accessToken() else { return [] }
+        do {
+            var request = URLRequest(url: try url(PixivUrls.userIllusts(userId)))
+            request.setValue(Self.webUA, forHTTPHeaderField: "User-Agent")
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                return []
+            }
+            return PixivParsers.parseAppRanking(String(data: data, encoding: .utf8) ?? "")
+        } catch {
+            return []
+        }
+    }
+
+    /// 单独取画师头像（网页 ajax/user，未登录也能用）。
+    func userAvatar(userId: Int64) async -> String {
+        if userId <= 0 { return "" }
+        do {
+            return PixivParsers.parseUserAvatar(try await webGet(PixivUrls.userInfo(userId)))
+        } catch {
+            return ""
+        }
+    }
+
+    /// 给用户搜索结果补头像，失败就留空让界面用首字母兜底。
+    func fillUserAvatars(_ users: [PixivUser]) async -> [PixivUser] {
+        await withTaskGroup(of: (Int, PixivUser).self) { group in
+            for (index, user) in users.enumerated() {
+                group.addTask { [self] in
+                    if !user.avatarUrl.isEmpty { return (index, user) }
+                    let avatar = await self.userAvatar(userId: user.userId)
+                    var copy = user
+                    copy.avatarUrl = avatar
+                    return (index, copy)
+                }
+            }
+            var out = [PixivUser?](repeating: nil, count: users.count)
+            for await (index, user) in group {
+                out[index] = user
+            }
+            return out.compactMap { $0 }
+        }
+    }
+
+    /// 未登录也能用的标签墙：固定一批热门标签，各自取搜索结果首图当缩略图。
+    func fallbackTags(limit: Int) async -> [RecommendedTag] {
+        let seeds = [
+            "初音ミク", "オリジナル", "ブルーアーカイブ", "原神", "Fate/GrandOrder",
+            "女の子", "風景", "東方Project", "ウマ娘", "ポケモン",
+            "五等分の花嫁", "アイドルマスター",
+        ]
+        let chosen = Array(seeds.prefix(limit))
+        return await withTaskGroup(of: (Int, RecommendedTag).self) { group in
+            for (index, tag) in chosen.enumerated() {
+                group.addTask { [self] in
+                    let cover: Illust?
+                    do {
+                        cover = try await self.searchWeb(query: tag, page: 1).first
+                    } catch {
+                        cover = nil
+                    }
+                    return (index, RecommendedTag(tag: tag, thumbUrl: cover?.thumbUrl ?? "", bookmarkCount: cover?.bookmarkCount ?? 0))
+                }
+            }
+            var out = [RecommendedTag?](repeating: nil, count: chosen.count)
+            for await (index, item) in group {
+                out[index] = item
+            }
+            return out.compactMap { $0 }
+        }
+    }
+
+    // MARK: - 工具
+
+    private func url(_ string: String) throws -> URL {
+        guard let u = URL(string: string) else {
+            throw PixivError.message("地址无效")
+        }
+        return u
+    }
+
+    private func checkOK(_ response: URLResponse) throws {
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else {
+            throw PixivError.http(code)
+        }
+    }
+}

@@ -1,0 +1,355 @@
+import Foundation
+
+/// 排行榜里的一条作品。字段与 ranking.php?format=json 的 contents 一一对应。
+public struct Illust: Codable, Hashable, Sendable, Identifiable {
+    public var rank: Int
+    public var id: Int64
+    public var title: String
+    public var userName: String
+    public var userId: Int64
+    public var tags: [String]
+    public var width: Int
+    public var height: Int
+    public var viewCount: Int
+    public var thumbUrl: String
+    public var bookmarkCount: Int
+    /// 作品类型：0 插画、1 漫画、2 动图（app-api `illustType`）。
+    public var type: Int
+    /// 总页数，多页漫画 > 1。
+    public var pageCount: Int
+
+    public init(
+        rank: Int,
+        id: Int64,
+        title: String,
+        userName: String,
+        userId: Int64,
+        tags: [String],
+        width: Int,
+        height: Int,
+        viewCount: Int,
+        thumbUrl: String,
+        bookmarkCount: Int = 0,
+        type: Int = 0,
+        pageCount: Int = 1
+    ) {
+        self.rank = rank
+        self.id = id
+        self.title = title
+        self.userName = userName
+        self.userId = userId
+        self.tags = tags
+        self.width = width
+        self.height = height
+        self.viewCount = viewCount
+        self.thumbUrl = thumbUrl
+        self.bookmarkCount = bookmarkCount
+        self.type = type
+        self.pageCount = pageCount
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case rank, id, title, userName, userId, tags, width, height
+        case viewCount, thumbUrl, bookmarkCount, type, pageCount
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        rank = try c.decodeIfPresent(Int.self, forKey: .rank) ?? 0
+        id = try c.decodeIfPresent(Int64.self, forKey: .id) ?? 0
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        userName = try c.decodeIfPresent(String.self, forKey: .userName) ?? ""
+        userId = try c.decodeIfPresent(Int64.self, forKey: .userId) ?? 0
+        tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
+        width = try c.decodeIfPresent(Int.self, forKey: .width) ?? 0
+        height = try c.decodeIfPresent(Int.self, forKey: .height) ?? 0
+        viewCount = try c.decodeIfPresent(Int.self, forKey: .viewCount) ?? 0
+        thumbUrl = try c.decodeIfPresent(String.self, forKey: .thumbUrl) ?? ""
+        bookmarkCount = try c.decodeIfPresent(Int.self, forKey: .bookmarkCount) ?? 0
+        type = try c.decodeIfPresent(Int.self, forKey: .type) ?? 0
+        pageCount = max(try c.decodeIfPresent(Int.self, forKey: .pageCount) ?? 1, 1)
+    }
+
+    public var isManga: Bool { type == 1 }
+    public var isUgoira: Bool { type == 2 }
+
+    /// 多页作品角标文案（`3P` / `12P`），单页返回 nil。
+    public var pageLabel: String? {
+        pageCount > 1 ? "\(pageCount)P" : nil
+    }
+
+    /// 多页作品第 `index` 页（0 起）的地址。
+    public func pageUrl(_ index: Int, thumb: Bool = false) -> String {
+        let base = thumb ? coverUrl : masterUrl
+        if index <= 0 || base.isEmpty { return base }
+        guard let range = base.range(of: "_p\\d+_", options: .regularExpression) else { return base }
+        return base.replacingCharacters(in: range, with: "_p\(index)_")
+    }
+
+    /// 列表 / 缩略条用的等比小图：540 长边由服务端缩放，不做裁切。
+    public var coverUrl: String {
+        if masterUrl.isEmpty { return thumbUrl }
+        return masterUrl.replacingOccurrences(of: "/img-master/", with: "/c/540x540_70/img-master/")
+    }
+
+    /// 所有页的地址（单页作品只有一个元素）。
+    public var pageUrls: [String] {
+        (0..<max(pageCount, 1)).map { pageUrl($0) }
+    }
+
+    /// 等比完整图（1200px 长边）。
+    public var masterUrl: String {
+        let parts = thumbUrl.split(separator: "/", omittingEmptySubsequences: false).map(String.init)
+        let noCrop: String
+        if parts.count > 5 && parts[3] == "c" && parts[4].contains("x") {
+            noCrop = (Array(parts[0..<3]) + Array(parts[5..<parts.count])).joined(separator: "/")
+        } else {
+            noCrop = thumbUrl
+        }
+        var result = noCrop
+            .replacingOccurrences(of: "/custom-thumb/", with: "/img-master/")
+        if let regex = try? NSRegularExpression(pattern: "_(square|custom)1200(\\.\\w+)$") {
+            let range = NSRange(result.startIndex..<result.endIndex, in: result)
+            result = regex.stringByReplacingMatches(in: result, range: range, withTemplate: "_master1200$2")
+        }
+        return result
+    }
+}
+
+/// 一次推荐批量：本页作品 + 下一页地址（响应 next_url，为空/缺失表示到底）。
+public struct RecommendBatch: Hashable, Sendable {
+    public var items: [Illust]
+    public var nextUrl: String?
+
+    public init(items: [Illust], nextUrl: String?) {
+        self.items = items
+        self.nextUrl = nextUrl
+    }
+}
+
+/// 一次搜索批量：结果 + 下一批起始页 + 是否到底。
+public struct SearchBatch: Hashable, Sendable {
+    public var items: [Illust]
+    public var nextPage: Int
+    public var endReached: Bool
+
+    public init(items: [Illust], nextPage: Int, endReached: Bool) {
+        self.items = items
+        self.nextPage = nextPage
+        self.endReached = endReached
+    }
+}
+
+/// 推荐标签：标签名 + 代表缩略图 + 该标签热度最高作品的收藏数。
+public struct RecommendedTag: Hashable, Sendable, Identifiable {
+    public var tag: String
+    public var thumbUrl: String
+    public var bookmarkCount: Int
+
+    public var id: String { tag }
+
+    public init(tag: String, thumbUrl: String, bookmarkCount: Int) {
+        self.tag = tag
+        self.thumbUrl = thumbUrl
+        self.bookmarkCount = bookmarkCount
+    }
+}
+
+/// 排行档位。声明顺序必须与 Android 原版 `RankingMode.entries` 一致（R18 档用于分段控件）。
+public enum RankingMode: String, CaseIterable, Codable, Hashable, Sendable {
+    case daily
+    case weekly
+    case monthly
+    case rookie
+    case original
+    case male
+    case female
+    case dailyR18
+    case weeklyR18
+    case maleR18
+    case femaleR18
+
+    public var apiValue: String {
+        switch self {
+        case .daily: return "daily"
+        case .weekly: return "weekly"
+        case .monthly: return "monthly"
+        case .rookie: return "rookie"
+        case .original: return "original"
+        case .male: return "male"
+        case .female: return "female"
+        case .dailyR18: return "daily_r18"
+        case .weeklyR18: return "weekly_r18"
+        case .maleR18: return "male_r18"
+        case .femaleR18: return "female_r18"
+        }
+    }
+
+    public var label: String {
+        switch self {
+        case .daily: return "日排行"
+        case .weekly: return "周排行"
+        case .monthly: return "月排行"
+        case .rookie: return "新人"
+        case .original: return "原创"
+        case .male: return "男性向"
+        case .female: return "女性向"
+        case .dailyR18: return "日"
+        case .weeklyR18: return "周"
+        case .maleR18: return "男性向"
+        case .femaleR18: return "女性向"
+        }
+    }
+
+    public var r18: Bool {
+        switch self {
+        case .dailyR18, .weeklyR18, .maleR18, .femaleR18: return true
+        default: return false
+        }
+    }
+}
+
+/// pixiv 小说：搜索列表项与详情共用一套字段，`content` 只有详情接口才带正文。
+public struct Novel: Codable, Hashable, Sendable, Identifiable {
+    public var id: Int64
+    public var title: String
+    public var userName: String
+    public var userId: Int64
+    public var description: String
+    public var tags: [String]
+    /// 搜索接口给的字数（详情接口换成 `characterCount`）。
+    public var textCount: Int
+    public var bookmarkCount: Int
+    public var coverUrl: String
+    public var createDate: String
+    public var isOriginal: Bool
+    public var seriesId: Int64?
+    public var seriesTitle: String?
+    public var seriesOrder: Int?
+    public var content: String
+    public var characterCount: Int
+    public var readingTime: Int
+    public var viewCount: Int
+
+    public init(
+        id: Int64,
+        title: String,
+        userName: String,
+        userId: Int64,
+        description: String,
+        tags: [String],
+        textCount: Int,
+        bookmarkCount: Int,
+        coverUrl: String,
+        createDate: String,
+        isOriginal: Bool = false,
+        seriesId: Int64? = nil,
+        seriesTitle: String? = nil,
+        seriesOrder: Int? = nil,
+        content: String = "",
+        characterCount: Int = 0,
+        readingTime: Int = 0,
+        viewCount: Int = 0
+    ) {
+        self.id = id
+        self.title = title
+        self.userName = userName
+        self.userId = userId
+        self.description = description
+        self.tags = tags
+        self.textCount = textCount
+        self.bookmarkCount = bookmarkCount
+        self.coverUrl = coverUrl
+        self.createDate = createDate
+        self.isOriginal = isOriginal
+        self.seriesId = seriesId
+        self.seriesTitle = seriesTitle
+        self.seriesOrder = seriesOrder
+        self.content = content
+        self.characterCount = characterCount
+        self.readingTime = readingTime
+        self.viewCount = viewCount
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, title, userName, userId, description, tags, textCount, bookmarkCount
+        case coverUrl, createDate, isOriginal, seriesId, seriesTitle, seriesOrder
+        case content, characterCount, readingTime, viewCount
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(Int64.self, forKey: .id) ?? 0
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        userName = try c.decodeIfPresent(String.self, forKey: .userName) ?? ""
+        userId = try c.decodeIfPresent(Int64.self, forKey: .userId) ?? 0
+        description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
+        tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
+        textCount = try c.decodeIfPresent(Int.self, forKey: .textCount) ?? 0
+        bookmarkCount = try c.decodeIfPresent(Int.self, forKey: .bookmarkCount) ?? 0
+        coverUrl = try c.decodeIfPresent(String.self, forKey: .coverUrl) ?? ""
+        createDate = try c.decodeIfPresent(String.self, forKey: .createDate) ?? ""
+        isOriginal = try c.decodeIfPresent(Bool.self, forKey: .isOriginal) ?? false
+        seriesId = try c.decodeIfPresent(Int64.self, forKey: .seriesId)
+        seriesTitle = try c.decodeIfPresent(String.self, forKey: .seriesTitle)
+        seriesOrder = try c.decodeIfPresent(Int.self, forKey: .seriesOrder)
+        content = try c.decodeIfPresent(String.self, forKey: .content) ?? ""
+        characterCount = try c.decodeIfPresent(Int.self, forKey: .characterCount) ?? 0
+        readingTime = try c.decodeIfPresent(Int.self, forKey: .readingTime) ?? 0
+        viewCount = try c.decodeIfPresent(Int.self, forKey: .viewCount) ?? 0
+    }
+
+    /// 字数文案（`5613 字`），没有数据时为空串。
+    public var charLabel: String {
+        let count = characterCount > 0 ? characterCount : textCount
+        return count > 0 ? "\(count) 字" : ""
+    }
+
+    /// 阅读时长（分钟），不足一分钟返回 0。
+    public var readMinutes: Int { readingTime / 60 }
+}
+
+/// 搜索到的画师。
+public struct PixivUser: Codable, Hashable, Sendable, Identifiable {
+    public var userId: Int64
+    public var name: String
+    public var avatarUrl: String
+
+    public var id: Int64 { userId }
+    public var profileUrl: String { "https://www.pixiv.net/users/\(userId)" }
+
+    public init(userId: Int64, name: String, avatarUrl: String = "") {
+        self.userId = userId
+        self.name = name
+        self.avatarUrl = avatarUrl
+    }
+}
+
+/// 画师主页用的资料（网页 `ajax/user/{id}?full=1`）。
+public struct UserProfile: Codable, Hashable, Sendable {
+    public var userId: Int64
+    public var name: String
+    public var avatarUrl: String
+    public var comment: String
+    public var isFollowed: Bool
+    public var following: Int
+    public var illustCount: Int
+
+    public init(
+        userId: Int64,
+        name: String,
+        avatarUrl: String,
+        comment: String,
+        isFollowed: Bool,
+        following: Int,
+        illustCount: Int = 0
+    ) {
+        self.userId = userId
+        self.name = name
+        self.avatarUrl = avatarUrl
+        self.comment = comment
+        self.isFollowed = isFollowed
+        self.following = following
+        self.illustCount = illustCount
+    }
+}

@@ -1,0 +1,45 @@
+import Foundation
+import PexiovCore
+
+/// 全部偏好键名的唯一出处（对齐 Android 原版 `data/PrefsKeys.kt`）。
+/// Android 用多份 SharedPreferences 文件，iOS 映射为 UserDefaults 键前缀；令牌与 AI Key 存 Keychain。
+enum PrefsKeys {
+    // ── app_settings ──────────────────────────────────────────
+    static let masterImage = "master_image"
+    static let haptic = "haptic"
+    static let r18Enabled = "r18_enabled"
+    static let gridColumns = "grid_columns"
+    static let gridRowScale = "grid_row_scale"
+    static let minBookmarks = "min_bookmarks"
+    static let minViews = "min_views"
+    static let searchSort = "search_sort"
+    static let popularSearch = "popular_search"
+    static let appMaterial = "app_material"
+    static let darkTheme = "dark_theme"
+    static let readMode = "read_mode"
+    static let legacyMaterialLevel = "material_level"
+    static let tabletSidebarExpanded = "tablet_nav_sidebar_expanded"
+    static let tabletTopBarMode = "tablet_nav_top_bar_mode"
+
+    // ── pixiv_auth（非敏感的用户资料；令牌在 Keychain） ─────────
+    static let userName = "user_name"
+    static let userId = "user_id"
+    static let isPremium = "is_premium"
+
+    // ── pixiv_favorites / search_history ──────────────────────
+    static let favoritesItems = "pixiv_favorites_items"
+    static let searchHistoryItems = "search_history_items"
+
+    // ── AI 翻译（Key 在 Keychain，其余在 UserDefaults） ──────────
+    static let aiEnabled = "ai_translate_enabled"
+    static let aiEndpoint = "ai_translate_endpoint"
+    static let aiModel = "ai_translate_model"
+    static let aiTarget = "ai_translate_target"
+    static let aiNoThinking = "ai_translate_no_thinking"
+
+    // ── Keychain 账号 ─────────────────────────────────────────
+    static let kcAccessToken = "pixiv_access_token"
+    static let kcRefreshToken = "pixiv_refresh_token"
+    static let kcExpiresAt = "pixiv_expires_at"
+    static let kcAiApiKey = "ai_translate_key"
+}

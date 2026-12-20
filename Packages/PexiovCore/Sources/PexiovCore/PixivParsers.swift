@@ -1,0 +1,254 @@
+import Foundation
+
+/// pixiv 各接口 JSON 响应的纯解析函数：只依赖 Foundation，可直接单测。
+/// 数组缺失 / 结构不符时返回空列表或 nil，不抛异常（字段缺省按 0 / 空串处理）。
+public enum PixivParsers {
+
+    /// 网页排行 `ranking.php?format=json` 的 `contents`。
+    public static func parseRankingWeb(_ body: String) -> [Illust] {
+        guard let root = parseObject(body),
+              let contents = root["contents"] as? [Any] else { return [] }
+        return contents.compactMap { element in
+            guard let obj = element as? [String: Any] else { return nil }
+            return Illust(
+                rank: intOrZero(obj, "rank"),
+                id: longOrZero(obj, "illust_id"),
+                title: stringOrEmpty(obj, "title"),
+                userName: stringOrEmpty(obj, "user_name"),
+                userId: longOrZero(obj, "user_id"),
+                tags: stringArray(obj["tags"]) ?? [],
+                width: intOrZero(obj, "width"),
+                height: intOrZero(obj, "height"),
+                viewCount: intOrZero(obj, "view_count"),
+                thumbUrl: stringOrEmpty(obj, "url"),
+                bookmarkCount: intOrZero(obj, "bookmark_count"),
+                type: intOrZero(obj, "illust_type"),
+                pageCount: max(flexIntOr(obj, "illust_page_count", 1), 1)
+            )
+        }
+    }
+
+    /// app-api 通用 `illusts` 数组（排行 / 推荐 / 相关 / 收藏 / 搜索）。
+    public static func parseAppRanking(_ body: String) -> [Illust] {
+        parseAppIllusts(body)
+    }
+
+    /// 推荐接口响应：`illusts` + 翻页游标 `next_url`（缺失 / 空串 / null 视为到底）。
+    public static func parseRecommendBatch(_ body: String) -> RecommendBatch {
+        guard let root = parseObject(body) else { return RecommendBatch(items: [], nextUrl: nil) }
+        var next: String?
+        if let raw = root["next_url"], !(raw is NSNull), let s = raw as? String,
+           !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            next = s
+        }
+        return RecommendBatch(items: parseAppIllusts(body), nextUrl: next)
+    }
+
+    private static func parseAppIllusts(_ body: String) -> [Illust] {
+        guard let root = parseObject(body),
+              let illusts = root["illusts"] as? [Any] else { return [] }
+        return illusts.enumerated().compactMap { index, element in
+            guard let obj = element as? [String: Any] else { return nil }
+            let images = obj["image_urls"] as? [String: Any]
+            let user = obj["user"] as? [String: Any]
+            let tagNames: [String] = (obj["tags"] as? [Any])?.compactMap { el in
+                guard let tagObj = el as? [String: Any], let name = tagObj["name"], !(name is NSNull) else {
+                    return nil
+                }
+                return stringValue(name)
+            } ?? []
+            return Illust(
+                rank: index + 1,
+                id: longOrZero(obj, "id"),
+                title: stringOrEmpty(obj, "title"),
+                userName: user.map { stringOrEmpty($0, "name") } ?? "",
+                userId: user.map { longOrZero($0, "id") } ?? 0,
+                tags: tagNames,
+                width: intOrZero(obj, "width"),
+                height: intOrZero(obj, "height"),
+                viewCount: intOrZero(obj, "total_view"),
+                thumbUrl: images.map { stringOrEmpty($0, "medium") } ?? "",
+                bookmarkCount: intOrZero(obj, "total_bookmarks"),
+                type: intOrZero(obj, "illustType"),
+                pageCount: max(flexIntOr(obj, "pageCount", 1), 1)
+            )
+        }
+    }
+
+    /// 网页搜索 `ajax/search/artworks/{q}` 的 `body.illustManga.data`（无浏览量，收藏数可能缺失）。
+    public static func parseWebSearch(_ body: String) -> [Illust] {
+        guard let root = parseObject(body),
+              let bodyObj = root["body"] as? [String: Any],
+              let illustManga = bodyObj["illustManga"] as? [String: Any],
+              let data = illustManga["data"] as? [Any] else { return [] }
+        return data.enumerated().compactMap { index, element in
+            guard let obj = element as? [String: Any] else { return nil }
+            return Illust(
+                rank: index + 1,
+                id: Int64(stringOrEmpty(obj, "id")) ?? 0,
+                title: stringOrEmpty(obj, "title"),
+                userName: stringOrEmpty(obj, "userName"),
+                userId: Int64(stringOrEmpty(obj, "userId")) ?? 0,
+                tags: (obj["tags"] as? [Any])?.compactMap { el -> String? in
+                    guard !(el is NSNull) else { return nil }
+                    return stringValue(el)
+                } ?? [],
+                width: intOrZero(obj, "width"),
+                height: intOrZero(obj, "height"),
+                viewCount: 0,
+                thumbUrl: stringOrEmpty(obj, "url"),
+                bookmarkCount: intOrZero(obj, "bookmarkCount"),
+                type: intOrZero(obj, "illustType"),
+                pageCount: max(flexIntOr(obj, "pageCount", 1), 1)
+            )
+        }
+    }
+
+    /// 网页作品详情 `ajax/illust/{id}`：`tags` 是对象 `{ tags: [{ tag }] }`，不是数组。
+    public static func parseWebIllust(_ body: String) -> Illust? {
+        guard let root = parseObject(body),
+              let b = root["body"] as? [String: Any] else { return nil }
+        guard let id = Int64(stringOrEmpty(b, "id")), id != 0 else { return nil }
+        let tags: [String]
+        if let tagsObj = b["tags"] as? [String: Any],
+           let tagArr = tagsObj["tags"] as? [Any] {
+            tags = tagArr.compactMap { el -> String? in
+                guard let tagObj = el as? [String: Any] else { return nil }
+                let tag = stringOrEmpty(tagObj, "tag")
+                return tag.isEmpty ? nil : tag
+            }
+        } else {
+            tags = []
+        }
+        let urls = b["urls"] as? [String: Any]
+        return Illust(
+            rank: 1,
+            id: id,
+            title: stringOrEmpty(b, "title"),
+            userName: stringOrEmpty(b, "userName"),
+            userId: Int64(stringOrEmpty(b, "userId")) ?? 0,
+            tags: tags,
+            width: intOrZero(b, "width"),
+            height: intOrZero(b, "height"),
+            viewCount: intOrZero(b, "viewCount"),
+            thumbUrl: urls.map { stringOrEmpty($0, "thumb") } ?? "",
+            bookmarkCount: intOrZero(b, "bookmarkCount"),
+            type: intOrZero(b, "illustType"),
+            pageCount: max(flexIntOr(b, "pageCount", 1), 1)
+        )
+    }
+
+    /// 热门标签 `trending-tags/illust` 的 `trend_tags[].tag`。
+    public static func parseTrendingTags(_ body: String) -> [String] {
+        guard let root = parseObject(body),
+              let tags = root["trend_tags"] as? [Any] else { return [] }
+        return tags.compactMap { el in
+            guard let obj = el as? [String: Any], let value = obj["tag"], !(value is NSNull) else {
+                return nil
+            }
+            return stringValue(value)
+        }
+    }
+
+    /// 用户搜索 `v1/search/user` 的 `user_previews[].user`。
+    public static func parseUserPreviews(_ body: String) -> [PixivUser] {
+        guard let root = parseObject(body),
+              let previews = root["user_previews"] as? [Any] else { return [] }
+        return previews.compactMap { el in
+            guard let obj = el as? [String: Any],
+                  let user = obj["user"] as? [String: Any] else { return nil }
+            let images = user["profile_image_urls"] as? [String: Any]
+            return PixivUser(
+                userId: longOrZero(user, "id"),
+                name: stringOrEmpty(user, "name"),
+                avatarUrl: images.map { stringOrEmpty($0, "px_170x170") } ?? ""
+            )
+        }
+    }
+
+    /// 画师主页资料 `ajax/user/{id}?full=1` 的 `body`。
+    public static func parseUserProfile(_ body: String) -> UserProfile? {
+        guard let root = parseObject(body),
+              let b = root["body"] as? [String: Any] else { return nil }
+        guard let id = Int64(stringOrEmpty(b, "userId")), id != 0 else { return nil }
+        let comment = stringOrEmpty(b, "comment")
+            .replacingOccurrences(of: "\r\n", with: "\n")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let followed: Bool
+        if let raw = b["isFollowed"], !(raw is NSNull), let v = raw as? Bool {
+            followed = v
+        } else {
+            followed = false
+        }
+        return UserProfile(
+            userId: id,
+            name: stringOrEmpty(b, "name"),
+            avatarUrl: stringOrEmpty(b, "image"),
+            comment: comment,
+            isFollowed: followed,
+            following: intOrZero(b, "following"),
+            illustCount: intOrZero(b, "illusts")
+        )
+    }
+
+    /// 网页用户信息 `ajax/user/{id}?full=1` 的 `body.image`（画师头像）。
+    public static func parseUserAvatar(_ body: String) -> String {
+        guard let root = parseObject(body),
+              let b = root["body"] as? [String: Any] else { return "" }
+        return stringOrEmpty(b, "image")
+    }
+
+    // ── JSON 兼容工具（口径对齐 Gson） ───────────────────────────────────
+
+    static func parseObject(_ body: String) -> [String: Any]? {
+        let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, let data = body.data(using: .utf8) else { return nil }
+        guard let obj = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) else {
+            return nil
+        }
+        return obj as? [String: Any]
+    }
+
+    /// 数字字段可能是 `3`，也可能是 `"3"`（网页接口常见），两种都认。
+    static func flexIntOr(_ obj: [String: Any], _ key: String, _ fallback: Int) -> Int {
+        guard let value = obj[key], !(value is NSNull) else { return fallback }
+        if let num = value as? NSNumber { return num.intValue }
+        if let s = value as? String { return Int(s) ?? fallback }
+        return fallback
+    }
+
+    static func intOrZero(_ obj: [String: Any], _ key: String) -> Int {
+        guard let value = obj[key], !(value is NSNull) else { return 0 }
+        if let num = value as? NSNumber { return num.intValue }
+        if let s = value as? String { return Int(s) ?? 0 }
+        return 0
+    }
+
+    static func longOrZero(_ obj: [String: Any], _ key: String) -> Int64 {
+        guard let value = obj[key], !(value is NSNull) else { return 0 }
+        if let num = value as? NSNumber { return num.int64Value }
+        if let s = value as? String { return Int64(s) ?? 0 }
+        return 0
+    }
+
+    static func stringOrEmpty(_ obj: [String: Any], _ key: String) -> String {
+        guard let value = obj[key], !(value is NSNull) else { return "" }
+        return stringValue(value)
+    }
+
+    static func stringValue(_ value: Any) -> String {
+        if let s = value as? String { return s }
+        if let num = value as? NSNumber { return num.stringValue }
+        return ""
+    }
+
+    static func stringArray(_ raw: Any?) -> [String]? {
+        guard let arr = raw as? [Any] else { return nil }
+        return arr.compactMap { el in
+            guard !(el is NSNull) else { return nil }
+            if let s = el as? String { return s }
+            if let n = el as? NSNumber { return n.stringValue }
+            return nil
+        }
+    }
+}

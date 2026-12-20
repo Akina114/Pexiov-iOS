@@ -1,0 +1,40 @@
+Pexiov for iOS
+Copyright (C) 2026 Akina114 and contributors
+
+This repository is an unofficial native iOS port (fork) of Pexiov:
+  Upstream project: https://github.com/Rinrroy/Pexiov
+  Upstream copyright: Copyright (C) Rinrroy and contributors
+
+Pexiov for iOS is a modified version of the upstream work. It was independently
+reimplemented in Swift 6 and SwiftUI for iOS 17.0+ in 2026, and is distributed
+under the same license as the upstream project, the GNU Affero General Public
+License, version 3 (AGPL-3.0). A summary of the differences from the Android
+version is available in DIFFERENCES.md.
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, version 3 of the License.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+The full license text is included in the LICENSE file in this repository.
+The corresponding source code for this fork is published at:
+  https://github.com/Akina114/Pexiov-iOS
+
+Third-party and upstream credits:
+  - NexioUI: https://github.com/HaoZai000/NexioUI
+  - SoftGlass: https://github.com/HaoZai000/SoftGlass
+  - Application icon design: Alittlejelly (from the upstream Pexiov project)
+  - Additional credits are listed in the in-app "About" screen and in the
+    upstream project's README.
+
+Pexiov for iOS is not affiliated with, endorsed by, or sponsored by pixiv Inc.
+"pixiv" is a trademark of its respective owner. Request headers, API rules,
+and rate limits follow pixiv's terms of service; this app does not include any
+API keys, tokens, analytics SDKs, or intermediary servers.

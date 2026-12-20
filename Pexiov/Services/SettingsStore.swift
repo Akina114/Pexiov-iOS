@@ -1,0 +1,109 @@
+import SwiftUI
+import PexiovCore
+
+/// 全局开关（持久化），对应 Android 原版 `data/AppSettings.kt`（PrefsKeys → SettingsStore）。
+@MainActor
+final class SettingsStore: ObservableObject {
+    static let shared = SettingsStore()
+
+    private let defaults = UserDefaults.standard
+
+    /// 列表加载 1200px 长边图（关掉用 540px 缩略图）。
+    @Published private(set) var masterImage: Bool = false
+    @Published private(set) var haptic: Bool = true
+    @Published private(set) var r18Enabled: Bool = false
+    /// 1 = 单列大卡；2 ~ 5 = 非对称瀑布流列数。
+    @Published private(set) var gridColumns: Int = 2
+    /// 瀑布流格子的行高系数：0 紧凑 / 1 标准 / 2 宽松。
+    @Published private(set) var gridRowScale: Int = 1
+    /// 搜索时的最低收藏数筛选，0 = 不限。
+    @Published private(set) var minBookmarks: Int = 0
+    /// 搜索时的最低浏览量筛选，0 = 不限。
+    @Published private(set) var minViews: Int = 0
+    /// 搜索排序：0 = 热度（服务端收藏序前 30），1 = 最新。
+    @Published private(set) var searchSort: Int = 0
+    /// 搜索是否按热度排序；关掉就退回日期序。
+    @Published private(set) var popularSearch: Bool = true
+    /// 漫画阅读方向：0 = 横向翻页，1 = 纵向连续滚动。
+    @Published private(set) var readMode: Int = 0
+    /// 深色主题：手动控制浅色 / 深色外观（替代原版的莫奈取色开关）。默认关（浅色）。
+    @Published private(set) var darkTheme: Bool = false
+
+    private init() {
+        masterImage = defaults.bool(forKey: PrefsKeys.masterImage)
+        if defaults.object(forKey: PrefsKeys.haptic) != nil {
+            haptic = defaults.bool(forKey: PrefsKeys.haptic)
+        } else {
+            haptic = true
+        }
+        r18Enabled = defaults.bool(forKey: PrefsKeys.r18Enabled)
+        gridColumns = min(max(defaults.object(forKey: PrefsKeys.gridColumns) == nil ? 2 : defaults.integer(forKey: PrefsKeys.gridColumns), 1), 5)
+        gridRowScale = min(max(defaults.object(forKey: PrefsKeys.gridRowScale) == nil ? 1 : defaults.integer(forKey: PrefsKeys.gridRowScale), 0), 2)
+        minBookmarks = max(defaults.integer(forKey: PrefsKeys.minBookmarks), 0)
+        minViews = max(defaults.integer(forKey: PrefsKeys.minViews), 0)
+        searchSort = min(max(defaults.integer(forKey: PrefsKeys.searchSort), 0), 1)
+        if defaults.object(forKey: PrefsKeys.popularSearch) != nil {
+            popularSearch = defaults.bool(forKey: PrefsKeys.popularSearch)
+        } else {
+            popularSearch = true
+        }
+        readMode = min(max(defaults.integer(forKey: PrefsKeys.readMode), 0), 1)
+        defaults.removeObject(forKey: "monet_color")
+        darkTheme = defaults.bool(forKey: PrefsKeys.darkTheme)
+    }
+
+    func updateMasterImage(_ value: Bool) {
+        masterImage = value
+        defaults.set(value, forKey: PrefsKeys.masterImage)
+    }
+
+    func updateHaptic(_ value: Bool) {
+        haptic = value
+        defaults.set(value, forKey: PrefsKeys.haptic)
+    }
+
+    func updateGridColumns(_ value: Int) {
+        gridColumns = min(max(value, 1), 5)
+        defaults.set(gridColumns, forKey: PrefsKeys.gridColumns)
+    }
+
+    func updateGridRowScale(_ value: Int) {
+        gridRowScale = min(max(value, 0), 2)
+        defaults.set(gridRowScale, forKey: PrefsKeys.gridRowScale)
+    }
+
+    func updateDarkTheme(_ value: Bool) {
+        darkTheme = value
+        defaults.set(value, forKey: PrefsKeys.darkTheme)
+    }
+
+    func updateReadMode(_ value: Int) {
+        readMode = min(max(value, 0), 1)
+        defaults.set(readMode, forKey: PrefsKeys.readMode)
+    }
+
+    func updatePopularSearch(_ value: Bool) {
+        popularSearch = value
+        defaults.set(value, forKey: PrefsKeys.popularSearch)
+    }
+
+    func updateSearchSort(_ value: Int) {
+        searchSort = min(max(value, 0), 1)
+        defaults.set(searchSort, forKey: PrefsKeys.searchSort)
+    }
+
+    func updateMinBookmarks(_ value: Int) {
+        minBookmarks = max(value, 0)
+        defaults.set(minBookmarks, forKey: PrefsKeys.minBookmarks)
+    }
+
+    func updateMinViews(_ value: Int) {
+        minViews = max(value, 0)
+        defaults.set(minViews, forKey: PrefsKeys.minViews)
+    }
+
+    func updateR18Enabled(_ value: Bool) {
+        r18Enabled = value
+        defaults.set(value, forKey: PrefsKeys.r18Enabled)
+    }
+}

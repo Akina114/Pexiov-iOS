@@ -1,0 +1,71 @@
+# 差异清单（iOS vs Android 原版）
+
+本清单记录 iOS 复刻版与 Android 原版无法 100% 一致、或做了替代实现的地方。
+
+## 构建 / 验证环境
+- 已在 Xcode 27.3 + iOS 27.3 模拟器（iPhone 17）完成验收：
+  - `xcodebuild -scheme Pexiov -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO`：BUILD SUCCEEDED
+  - `xcodebuild -scheme Pexiov -destination 'generic/platform=iOS' build CODE_SIGNING_ALLOWED=NO`：BUILD SUCCEEDED
+  - `xcodebuild test`（iPhone 17 模拟器）：XCTest 63 条全部通过
+  - `swift test --package-path Packages/PexiovCore`：63 条通过
+  - `Shaders.metal` 经 Metal Toolchain 编译进 `default.metallib` 成功
+- 模拟器冒烟截图对照：排行页（含倒影玻璃卡片 / 热门标签）、搜索标签墙与结果页、作品详情、全屏看图、画师页、小说阅读页、AI 翻译设置、关于页、设置页、星标空态、深色排行页。
+- 详情页主图在本机网络下需 ~17s 下载（master1200 约 1.7MB），属于网络耗时；卡片与搜索缩略图正常。
+- 平板宽屏（iPad 侧栏 / 避让）代码已实现 `PexiovNavigationRail` 与宽屏布局，但本轮暂不继续适配与截图验收。
+- DEBUG 构建支持启动参数直达页面（验收用）：`-pexiovInitialTab 1..3`、`-pexiovInitialRoute search|about|ai|login|user:<uid>|detail:<pid>|novel:<id>|viewer:<pid>`、`-pexiovInitialQuery <词>`。
+
+## 登录
+- Android 是内嵌 WebView 截获 `pixiv://` 回调里的 `code`；iOS 改用 `ASWebAuthenticationSession`（`callbackURLScheme = "pixiv"`）拉起系统授权页，
+  本页只做宿主与状态提示（不再有内嵌网页）。回调 scheme 依赖 pixiv 登录页重定向到 `pixiv://`，需真机再核。
+- 令牌存储：Android 放 SharedPreferences；iOS 把 access / refresh / expires_at 放 Keychain（更安全），用户资料放 UserDefaults。
+
+## 玻璃与材质
+- 四档材质选择（应用材质效果）与「渐进模糊样式」选择均已按需求取消：其他玻璃控件固定使用柔光观感（`ultraThinMaterial` + 高光描边），顶栏渐进模糊固定单档；
+  **Dock 栏在 iOS 26+ 直接使用原生 Liquid Glass**：`glassEffect(.regular, in: Capsule)` 胶囊底 + `glassEffect(.regular.interactive(), in: Capsule)` 选中滑块；
+  iOS 17–25 退回 `ultraThinMaterial` 胶囊与白色半透明滑块。
+- Dock 仍保留原版的 0.84 宽度居中胶囊、拖动跟手位移、按压放大（tab 1.2x / 条体 16pt）与 `jellyStretch` Metal 果冻回弹。
+- `PexiovNavigationRail` 的侧栏 ↔ 顶栏胶囊 morph 转场未做，只保留展开 / 收起 + 「顶栏模式」切换及持久化。
+
+## 图片 / 卡片
+- 卡片倒影：按原版参数（5×5 mesh、96px、饱和度 ×1.5、两层 30% 黑、三遍半径 8 盒式模糊、2/3 处 DST_IN 渐变）逐项移植，
+  但 mesh 扭曲用软件双线性反解实现（非 Skia `drawBitmapMesh`），边缘采样可能有像素级差别。
+- 主色：Android 用 `androidx.palette.Palette` 的 DominantColor；iOS 用 5-bit 量化直方图取最大桶再压暗 48%，颜色可能略有偏差。
+- 图片缓存：自写 `ImageLoader`（NSCache + 磁盘 + URLCache）；卡片两段加载（64px 预览 → 512px 完整）与淡入动画保留。
+- 图标：NexioIcons 换成 SF Symbols（近似映射），如设置图标为 `gearshape.fill`、星标 heart。
+
+## 保存
+- 原图保存到系统相册（`PHPhotoLibrary`，addOnly 权限），**不创建 `NexioPixiv` 自定义相册**（addOnly 权限无法建相册），
+  文案改为「已保存 N 张原图到相册」。文件名保持 `pixiv_{id}_p{index}.{ext}`。
+- 小说保存为 txt：写到 App 的 `Documents/NexioPixiv/`（通过 Info.plist 的 `UIFileSharingEnabled` 在「文件」App 的「我的 iPhone › Pexiov」可见），
+  而不是 Android 的 `Download/NexioPixiv`。
+
+## 界面细节
+- 页面栈转场：使用 `NavigationStack` + iOS 18+ 原生 zoom 转场（卡片 → 详情、详情主图 → 看图，sourceID 按来源上下文 + 作品 id 防重名）；
+  iOS 17 退回系统默认 push/pop。未复刻 NexioNavStack 的自定义/预测性返回转场与底图视差。
+- 切 tab：自绘水平分页的原生 paging 拖动时，底栏液态玻璃滑块随分页进度实时跟手；底栏点击 / 拖动松手统一用 `.snappy(0.34, extraBounce: 0.04)` 落位；
+  仅在落位时给一次 selection 触感。开启 Reduce Motion 时降级为短淡入 / 无缩放形变。
+- 图片与内容加载：`RemoteImage` 内存缓存命中同步直出，否则 0.2s 淡入；搜索阶段切换、详情相关推荐、画师作品、小说正文加载完成用 0.2s 交叉淡入。
+- 搜索页：顶栏（搜索框 / 类型 / 排序筛选）固定在上方，内容在下方滚动（热门标签仍整块 sticky 在列表顶部）；
+  Android 是内容从玻璃顶栏下方穿过并由 ProgressiveBlurTopBar 实时模糊。
+- 主页四个 tab 已改为 edge-to-edge：滚动内容会滑到状态栏与顶栏下方，`MainTopBar` 的大标题随滚动折叠、切换为居中紧凑标题，
+  模糊层（`ultraThinMaterial` + 渐变遮罩 + 表面色轻染）覆盖状态栏 + 顶栏区域实时模糊。二级页（详情 / 小说 / 画师 / AI）
+  仍限制在安全区内滚动，顶栏折叠与模糊只作用于状态栏以下区域。
+- 日历弹层用系统 `.sheet`（50% detent + ultraThinMaterial 背景），选项行高与按钮布局按原版数值迁移。
+- 原版「莫奈取色」已按需求改为「深色主题」手动开关：开启为深色、关闭为浅色，通过 `preferredColorScheme` 联动语板、状态栏与系统材质；不再跟随系统外观，也没有壁纸动态取色。
+- 筛选弹层、日期弹层的玻璃质感是系统 sheet 材质，不是原版 `BlurBottomSheet` 的全屏模糊采样。
+- 全屏看图：竖读用 `ScrollView` + `.scrollPosition`，侧翻用分页 `ScrollView`（`.scrollTargetBehavior(.paging)`）；
+  手势复刻了双击 1x↔2.5x、捏合 1–6x、放大后拖动、单击切顶栏，未实现 Android 的越界回弹细节。
+- 小说页复制 / 保存结果用自绘 Toast 替代 Android `Toast`。
+- 关于页流光背景是时间驱动的模糊色团近似（非 NexioUI BgEffectBackground 同款着色器）。
+- 宽屏判定：`宽度 >= 600` 视为平板；竖屏宽屏恒为折叠轨，横屏按展开状态避让内容（对齐原版口径）。
+
+## 功能口径（与 Android 原版保持一致，未改动）
+- `next_url` 白名单前缀、非会员热度搜索前 30 且后续页返回 nil、搜索筛选翻页预算 1..10 与 20 条末页判定、
+  R18 需登录 + 设置开启、AI Key 只进 Keychain、无日志输出 Key/Token、所有请求带 Referer。
+
+## 底部安全区 / 留白
+- 主页四个 tab 用自绘水平分页（`ScrollView(.paging)` + `scrollPosition(id:)` + 四页 `HStack`）替代系统 `TabView(.page)`：
+  系统分页容器会把页内容裁剪在底部安全区之上，导致底栏（Dock）下方露出约 34pt 空白；自绘分页铺满整屏，内容顶/底都 edge-to-edge，
+  卡片可以滑到底栏和 home indicator 手势条后方，和原版观感一致。
+- 底栏固定在 `safeBottom + 8pt` 上方；列表底部留白为 `56 + 8 + safeBottom + 12`（自绘分页下 ScrollView 不再带自动底部 inset）。
+- 列表末尾最后一张卡片距底栏约 12pt；详情 / 小说 / 画师 / AI / 关于页尾部去掉了重复的 `safeBottom` 占位。

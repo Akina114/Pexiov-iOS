@@ -1,0 +1,11 @@
+.DS_Store
+build/
+DerivedData/
+.build/
+.swiftpm/
+xcuserdata/
+*.xcuserstate
+package.resolved
+
+# Generated from Pexiov/Resources/AppIcon-1024.png.base64 by the Decode App Icon build phase
+Pexiov/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png

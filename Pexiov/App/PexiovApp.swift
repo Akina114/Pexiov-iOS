@@ -1,0 +1,138 @@
+import SwiftUI
+import PexiovCore
+
+@main
+@MainActor
+struct PexiovApp: App {
+    var body: some Scene {
+        WindowGroup {
+            RootView()
+        }
+    }
+}
+
+/// 根视图：系统深浅色 → 语板；GeometryReader 取安全区与宽屏判定注入环境；
+/// NavigationStack 承载二级页面栈（路由在 AppRouter）。
+@MainActor
+struct RootView: View {
+    @StateObject private var router = AppRouter()
+    @Namespace private var zoomNamespace
+    @ObservedObject private var settings = SettingsStore.shared
+    @State private var didApplyLaunchRoute = false
+
+    var body: some View {
+        GeometryReader { geo in
+            let metrics = PexiovMetrics(
+                safeTop: geo.safeAreaInsets.top,
+                safeBottom: geo.safeAreaInsets.bottom,
+                width: geo.size.width,
+                height: geo.size.height,
+                leadingInset: 0,
+                isWide: geo.size.width >= 600,
+                isPortrait: geo.size.height >= geo.size.width
+            )
+            let isDark = settings.darkTheme
+            let palette = PexiovPalette.resolve(isDark: isDark)
+            NavigationStack(path: $router.path) {
+                MainContainer()
+                    .navigationDestination(for: Page.self) { page in
+                        destination(for: page)
+                    }
+                    .toolbar(.hidden, for: .navigationBar)
+            }
+            .environment(\.pexMetrics, metrics)
+            .environment(\.pexiovColors, palette)
+            .environment(\.pexiovIsDark, isDark)
+            .environmentObject(router)
+            .environment(\.pexiovTransitionNamespace, zoomNamespace)
+            .tint(palette.primary)
+            .preferredColorScheme(isDark ? .dark : .light)
+            .background { palette.pageBackground.ignoresSafeArea() }
+            .task {
+                #if DEBUG
+                await applyLaunchRouteIfNeeded()
+                #endif
+            }
+        }
+    }
+
+    /// 仅 DEBUG：UI 验收可通过启动参数直达页面（`-pexiovInitialRoute search|about|ai|login|user:<id>|detail:<id>|novel:<id>`）。
+    private func applyLaunchRouteIfNeeded() async {
+        #if DEBUG
+        if didApplyLaunchRoute { return }
+        didApplyLaunchRoute = true
+        guard let route = UserDefaults.standard.string(forKey: "pexiovInitialRoute"), !route.isEmpty else { return }
+        let parts = route.split(separator: ":", maxSplits: 1).map(String.init)
+        let name = parts.first ?? route
+        let arg = parts.count > 1 ? parts[1] : ""
+        switch name {
+        case "search":
+            if let query = UserDefaults.standard.string(forKey: "pexiovInitialQuery"), !query.isEmpty {
+                SearchSession.shared.pendingQuery = query
+            }
+            router.push(.search)
+        case "about":
+            router.push(.about)
+        case "ai":
+            router.push(.aiSettings)
+        case "login":
+            router.push(.login)
+        case "user":
+            if let id = Int64(arg) { router.push(.user(id)) }
+        case "detail":
+            if let id = Int64(arg), let illust = await PixivRepository.shared.illustDetail(id: id) {
+                router.pushDetail(illust)
+            }
+        case "novel":
+            if let id = Int64(arg), let novel = await PixivRepository.shared.novelDetail(id: id) {
+                router.push(.novel(novel))
+            }
+        case "viewer":
+            if let id = Int64(arg), let illust = await PixivRepository.shared.illustDetail(id: id) {
+                let spec = ViewerSpec(
+                    urls: illust.pageUrls,
+                    startIndex: 0,
+                    aspectRatio: illust.height > 0 ? CGFloat(illust.width) / CGFloat(illust.height) : 0,
+                    thumbs: illust.pageUrls.indices.map { illust.pageUrl($0, thumb: true) },
+                    illustId: illust.id
+                )
+                router.push(.viewer(spec))
+            }
+        default:
+            break
+        }
+        #endif
+    }
+
+    @ViewBuilder
+    private func destination(for page: Page) -> some View {
+        Group {
+            switch page {
+            case .detail(let route):
+                DetailScreen(illust: route.illust, zoomSourceID: route.zoomSourceID)
+            case .viewer(let spec):
+                ImageViewerScreen(
+                    urls: spec.urls,
+                    startIndex: spec.startIndex,
+                    aspectRatio: spec.aspectRatio,
+                    thumbs: spec.thumbs,
+                    illustId: spec.illustId,
+                    zoomSourceID: spec.zoomSourceID
+                )
+            case .aiSettings:
+                AiScreen()
+            case .user(let userId):
+                UserScreen(userId: userId)
+            case .novel(let novel):
+                NovelScreen(novel: novel)
+            case .login:
+                LoginScreen()
+            case .about:
+                AboutScreen()
+            case .search:
+                SearchScreen()
+            }
+        }
+        .toolbar(.hidden, for: .navigationBar)
+    }
+}
