@@ -245,41 +245,48 @@ struct TagTile: View {
     @Environment(\.pexiovColors) private var colors
 
     var body: some View {
-        ZStack(alignment: .bottomLeading) {
-            if tag.thumbUrl.isEmpty {
-                LinearGradient(
-                    colors: [colors.primary.opacity(0.85), colors.primary.opacity(0.45)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            } else {
-                RemoteImage(url: tag.thumbUrl, contentMode: .fill) {
-                    colors.primary.opacity(0.4)
+        GeometryReader { geo in
+            let size = geo.size
+            ZStack(alignment: .bottomLeading) {
+                if tag.thumbUrl.isEmpty {
+                    LinearGradient(
+                        colors: [colors.primary.opacity(0.85), colors.primary.opacity(0.45)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                } else {
+                    // fill 模式的图片会超出提议尺寸；先固定到卡片尺寸并裁切，
+                    // 避免内容溢出盖住标题或与上下相邻标签重叠。
+                    RemoteImage(url: tag.thumbUrl, contentMode: .fill) {
+                        colors.primary.opacity(0.4)
+                    }
+                    .frame(width: size.width, height: size.height)
+                    .clipped()
                 }
-            }
-            LinearGradient(colors: [.clear, Color.black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(tag.tag)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                if tag.bookmarkCount > 0 {
-                    Text("\(formatCount(tag.bookmarkCount)) 收藏")
-                        .font(.system(size: 9))
-                        .foregroundStyle(.white.opacity(0.85))
+                LinearGradient(colors: [.clear, Color.black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(tag.tag)
+                        .font(.system(size: 10))
+                        .foregroundStyle(.white)
                         .lineLimit(1)
+                        .truncationMode(.tail)
+                    if tag.bookmarkCount > 0 {
+                        Text("\(formatCount(tag.bookmarkCount)) 收藏")
+                            .font(.system(size: 9))
+                            .foregroundStyle(.white.opacity(0.85))
+                            .lineLimit(1)
+                    }
                 }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .onTapGesture {
-            Haptics.shared.impact(.light)
-            onClick()
+            .frame(width: size.width, height: size.height, alignment: .bottomLeading)
+            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .onTapGesture {
+                Haptics.shared.impact(.light)
+                onClick()
+            }
         }
     }
 }
