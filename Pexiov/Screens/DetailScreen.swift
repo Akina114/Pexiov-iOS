@@ -17,6 +17,7 @@ struct DetailScreen: View {
 
     @EnvironmentObject private var router: AppRouter
     @Environment(\.openURL) private var openURL
+    @Environment(\.pexMetrics) private var metrics
     @Environment(\.pexiovColors) private var colors
     @Environment(\.pexiovTransitionNamespace) private var zoomNamespace
     @ObservedObject private var favorites = FavoritesStore.shared
@@ -27,6 +28,10 @@ struct DetailScreen: View {
     @State private var detail: Illust
     @State private var pageIndex = 0
     @State private var related: [Illust] = []
+    @State private var relatedQueue: [Int64] = []
+    @State private var relatedExpanded: Set<Int64> = []
+    @State private var relatedLoading = false
+    @State private var relatedEndReached = false
     @State private var authorWorks: [Illust] = []
     @State private var scrollOffset: CGFloat = 0
     @State private var saving = false
@@ -270,10 +275,20 @@ struct DetailScreen: View {
             }
         }
         .task(id: illust.id) {
+            related = []
+            relatedQueue = []
+            relatedExpanded = []
+            relatedEndReached = false
+            relatedLoading = true
             let list = await repository.related(id: illust.id)
+            guard !Task.isCancelled else { return }
+            relatedExpanded.insert(illust.id)
+            let filtered = list.filter { $0.id != illust.id }
             withAnimation(.easeOut(duration: 0.2)) {
-                related = Array(list.prefix(12))
+                related = filtered
             }
+            enqueueRelatedSources(filtered)
+            relatedLoading = false
         }
         .task(id: "\(illust.id)-\(detail.userId)") {
             let userId = detail.userId
@@ -803,18 +818,108 @@ struct DetailScreen: View {
         .transition(.opacity)
     }
 
+    @ViewBuilder
     private var relatedSection: some View {
+        let columns = min(max(settings.gridColumns, 1), 5)
         VStack(alignment: .leading, spacing: 12) {
             SmallTitle(text: I18n.t("相关推荐"))
                 .padding(.top, 4)
-            ForEach(shownRelated) { item in
-                IllustCard(illust: item) {
-                    router.pushDetail(item, sourceContext: ZoomContext.related(illust.id))
+            if columns <= 1 {
+                ForEach(shownRelated) { item in
+                    IllustCard(illust: item) {
+                        router.pushDetail(item, sourceContext: ZoomContext.related(illust.id))
+                    }
                 }
+            } else {
+                // 多列：跟搜索页 / 排行页同一套瀑布流（IllustTile 卡片）
+                MasonryGrid(
+                    items: shownRelated,
+                    columns: columns,
+                    availableWidth: max(1, metrics.contentWidth - 32),
+                    spacing: 10,
+                    heightFor: { illust, colWidth in
+                        Masonry.tileHeight(
+                            illust,
+                            columnWidth: colWidth,
+                            rowScale: settings.gridRowScale,
+                            columns: columns
+                        )
+                    }
+                ) { item in
+                    IllustTile(illust: item) {
+                        router.pushDetail(item, sourceContext: ZoomContext.related(illust.id))
+                    }
+                }
+            }
+            if !shownRelated.isEmpty {
+                relatedFooter
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .transition(.opacity)
+    }
+
+    @ViewBuilder
+    private var relatedFooter: some View {
+        if relatedLoading {
+            HStack {
+                Spacer(minLength: 0)
+                ProgressView()
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 10)
+        } else if !relatedEndReached {
+            Color.clear
+                .frame(height: 1)
+                .onAppear {
+                    Task { await loadMoreRelated() }
+                }
+        }
+    }
+
+    /// 把一批作品 id 排进「待扩展」队列，供上滑到底时继续拉相关推荐。
+    private func enqueueRelatedSources(_ items: [Illust]) {
+        var known = Set(relatedQueue)
+        for item in items where item.id != illust.id && !relatedExpanded.contains(item.id) && !known.contains(item.id) {
+            relatedQueue.append(item.id)
+            known.insert(item.id)
+        }
+    }
+
+    /// 滑到底部时继续扩展相关推荐：拿队列里的作品去拉它们的相关推荐，去重后追加（可一直往下翻）。
+    private func loadMoreRelated() async {
+        guard !relatedLoading, !relatedEndReached else { return }
+        relatedLoading = true
+        var added: [Illust] = []
+        var seen = Set(related.map(\.id))
+        seen.insert(illust.id)
+        var attempts = 0
+        while attempts < 3, !relatedQueue.isEmpty {
+            let sourceId = relatedQueue.removeFirst()
+            guard !relatedExpanded.contains(sourceId) else { continue }
+            relatedExpanded.insert(sourceId)
+            attempts += 1
+            let list = await repository.related(id: sourceId)
+            if Task.isCancelled {
+                relatedLoading = false
+                return
+            }
+            var fresh: [Illust] = []
+            for item in list where item.id != illust.id && seen.insert(item.id).inserted {
+                if ContentFilter.visible(item) { fresh.append(item) }
+            }
+            added.append(contentsOf: fresh)
+            enqueueRelatedSources(fresh)
+        }
+        if !added.isEmpty {
+            withAnimation(.easeOut(duration: 0.2)) {
+                related.append(contentsOf: added)
+            }
+        }
+        if relatedQueue.isEmpty {
+            relatedEndReached = true
+        }
+        relatedLoading = false
     }
 
     // MARK: - 动作
