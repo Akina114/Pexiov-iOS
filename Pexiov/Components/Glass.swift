@@ -125,13 +125,19 @@ struct GlassIconButton: View {
     var size: CGFloat = 40
     var iconSize: CGFloat = 20
     var iconOffset: CGSize = .zero
+    var onLongPress: (() -> Void)? = nil
     let action: () -> Void
 
     @Environment(\.pexiovColors) private var colors
     @State private var pressed = false
+    @State private var longPressHandled = false
 
     var body: some View {
         Button {
+            if longPressHandled {
+                longPressHandled = false
+                return
+            }
             Haptics.shared.impact(.light)
             action()
         } label: {
@@ -149,6 +155,19 @@ struct GlassIconButton: View {
             DragGesture(minimumDistance: 0)
                 .onChanged { _ in pressed = true }
                 .onEnded { _ in pressed = false }
+        )
+        .simultaneousGesture(
+            LongPressGesture(minimumDuration: 0.45)
+                .onEnded { _ in
+                    guard let onLongPress else { return }
+                    longPressHandled = true
+                    Haptics.shared.impact(.medium)
+                    onLongPress()
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 600_000_000)
+                        longPressHandled = false
+                    }
+                }
         )
         .accessibilityLabel(label)
     }

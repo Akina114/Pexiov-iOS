@@ -8,13 +8,14 @@ struct DetailScreen: View {
     let illust: Illust
     /// 从卡片点击进来时的 zoom 来源 ID（iOS 18+ 原生 zoom 转场用）。
     let zoomSourceID: String?
+    /// 私密收藏等入口进入时不写入浏览历史。
+    let recordHistory: Bool
 
     @EnvironmentObject private var router: AppRouter
     @Environment(\.pexMetrics) private var metrics
     @Environment(\.pexiovColors) private var colors
     @Environment(\.pexiovTransitionNamespace) private var zoomNamespace
     @ObservedObject private var favorites = FavoritesStore.shared
-    @ObservedObject private var auth = AuthManager.shared
     @ObservedObject private var settings = SettingsStore.shared
     @ObservedObject private var mutes = MuteStore.shared
 
@@ -31,9 +32,10 @@ struct DetailScreen: View {
         ContentFilter.visible(related)
     }
 
-    init(illust: Illust, zoomSourceID: String? = nil) {
+    init(illust: Illust, zoomSourceID: String? = nil, recordHistory: Bool = true) {
         self.illust = illust
         self.zoomSourceID = zoomSourceID
+        self.recordHistory = recordHistory
         _detail = State(initialValue: illust)
     }
 
@@ -151,6 +153,12 @@ struct DetailScreen: View {
                     HStack(spacing: 8) {
                         Menu {
                             Button {
+                                favorites.edit(detail)
+                            } label: {
+                                Label("收藏与标签…", systemImage: "heart.text.square")
+                            }
+                            Divider()
+                            Button {
                                 if let entry = MuteEntry.work(id: detail.id, title: detail.title) {
                                     mute(entry, leave: true)
                                 }
@@ -187,22 +195,26 @@ struct DetailScreen: View {
                         GlassIconButton(
                             systemName: starred ? "heart.fill" : "heart",
                             label: starred ? "取消星标" : "加星标",
-                            action: { toggleStar() }
-                        )
+                            onLongPress: { favorites.edit(detail) }
+                        ) {
+                            toggleStar()
+                        }
                     }
                 )
             )
             .frame(maxWidth: .infinity, alignment: .top)
         }
         .task(id: illust.id) {
-            HistoryStore.shared.record(
-                kind: .artwork,
-                id: String(illust.id),
-                title: illust.title,
-                cover: illust.thumbUrl,
-                authorId: illust.userId,
-                tags: illust.tags
-            )
+            if recordHistory {
+                HistoryStore.shared.record(
+                    kind: .artwork,
+                    id: String(illust.id),
+                    title: illust.title,
+                    cover: illust.thumbUrl,
+                    authorId: illust.userId,
+                    tags: illust.tags
+                )
+            }
             if let loaded = await repository.illustDetail(id: illust.id) {
                 var updated = illust
                 updated.pageCount = max(loaded.pageCount, 1)
@@ -309,18 +321,8 @@ struct DetailScreen: View {
     }
 
     private func toggleStar() {
-        favorites.toggle(illust)
+        favorites.toggle(detail)
         Haptics.shared.impact(.light)
-        if auth.isLoggedIn {
-            let added = favorites.contains(illust.id)
-            Task {
-                if added {
-                    _ = await repository.addBookmark(id: illust.id)
-                } else {
-                    _ = await repository.deleteBookmark(id: illust.id)
-                }
-            }
-        }
     }
 
     private func openViewer(at index: Int) {

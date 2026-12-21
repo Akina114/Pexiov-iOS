@@ -94,6 +94,7 @@ struct FlatTextButton: View {
     var primary: Bool = false
     var enabled: Bool = true
     var fullWidth: Bool = false
+    var destructive: Bool = false
     var icon: String? = nil
     let action: () -> Void
 
@@ -127,12 +128,20 @@ struct FlatTextButton: View {
     }
 
     private var foreground: Color {
-        if !enabled { return primary ? colors.onPrimary.opacity(0.5) : colors.onSurface.opacity(0.38) }
+        if !enabled {
+            if destructive { return colors.error.opacity(0.38) }
+            return primary ? colors.onPrimary.opacity(0.5) : colors.onSurface.opacity(0.38)
+        }
+        if destructive { return colors.error }
         return primary ? colors.onPrimary : colors.onSurface
     }
 
     private var background: Color {
-        if !enabled { return primary ? colors.primary.opacity(0.38) : colors.onSurface.opacity(0.04) }
+        if !enabled {
+            if destructive { return colors.error.opacity(0.04) }
+            return primary ? colors.primary.opacity(0.38) : colors.onSurface.opacity(0.04)
+        }
+        if destructive { return colors.error.opacity(0.1) }
         return primary ? colors.primary : colors.onSurface.opacity(0.065)
     }
 }

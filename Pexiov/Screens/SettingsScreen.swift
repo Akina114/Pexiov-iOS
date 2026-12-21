@@ -98,11 +98,15 @@ struct SettingsScreen: View {
                 }
                 .preferenceClip(.first)
 
-                ArrowRow(title: "同步账号收藏", summary: "把账号公开收藏合并进本地星标") {
+                ArrowRow(title: "同步公开收藏", summary: "拉取账号公开收藏与标签，不混入本地星标") {
                     Task {
-                        let remote = await PixivRepository.shared.bookmarks()
-                        favorites.mergeFromAccount(remote)
-                        toast.show(remote.isEmpty ? "没有拉到账号收藏" : "已同步 \(remote.count) 条账号收藏")
+                        let result = await favorites.syncPublic()
+                        switch result {
+                        case .success(let count):
+                            toast.show("已同步公开收藏 · \(count)")
+                        case .failure:
+                            toast.show("同步失败，已保留原有收藏")
+                        }
                     }
                 }
                 .preferenceClip(.middle)

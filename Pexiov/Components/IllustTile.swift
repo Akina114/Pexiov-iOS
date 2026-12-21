@@ -7,6 +7,7 @@ import PexiovCore
 @MainActor
 struct IllustTile: View {
     let illust: Illust
+    var showRank: Bool = true
     var onClick: () -> Void = {}
 
     @ObservedObject private var settings = SettingsStore.shared
@@ -83,6 +84,10 @@ struct IllustTile: View {
                 }
             }
         }
+        .overlay(alignment: .topLeading) {
+            FavoriteBadge(illust: illust, size: dense ? 26 : 30, iconSize: dense ? 12 : 14)
+                .padding(8)
+        }
         .overlay(alignment: .topTrailing) {
             if let label = illust.pageLabel {
                 Text(label)
@@ -119,7 +124,7 @@ struct IllustTile: View {
                 .foregroundStyle(.white)
                 .lineLimit(1)
             HStack(spacing: 4) {
-                if illust.rank > 0 {
+                if showRank && illust.rank > 0 {
                     Text("#\(illust.rank)")
                         .font(.system(size: 10))
                         .foregroundStyle(.white.opacity(0.68))

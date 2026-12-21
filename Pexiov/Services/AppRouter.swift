@@ -16,6 +16,8 @@ struct ViewerSpec: Hashable {
 struct DetailRoute: Hashable {
     let illust: Illust
     var zoomSourceID: String? = nil
+    /// 从私密收藏等入口进入时不写入浏览历史。
+    var recordHistory: Bool = true
 }
 
 /// 二级页面栈条目（对应原版 NexioPixivApp.kt 的 sealed interface Page）。
@@ -49,9 +51,9 @@ final class AppRouter: ObservableObject {
     }
 
     /// 从列表卡片进入详情：按来源上下文生成 zoom sourceID（iOS 18+ 原生 zoom 用）。
-    func pushDetail(_ illust: Illust, sourceContext: String? = nil) {
+    func pushDetail(_ illust: Illust, sourceContext: String? = nil, recordHistory: Bool = true) {
         let sourceID = sourceContext.map { ZoomContext.sourceID(context: $0, illustId: illust.id) }
-        path.append(.detail(DetailRoute(illust: illust, zoomSourceID: sourceID)))
+        path.append(.detail(DetailRoute(illust: illust, zoomSourceID: sourceID, recordHistory: recordHistory)))
     }
 
     func pop() {

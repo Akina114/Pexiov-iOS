@@ -11,7 +11,6 @@ struct MainContainer: View {
     @Environment(\.pexiovColors) private var colors
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var settings = SettingsStore.shared
-    @ObservedObject private var auth = AuthManager.shared
     @ObservedObject private var navState = TabletNavState.shared
 
     // 默认落在推荐 tab；UI 自动化可通过启动参数 `-pexiovInitialTab 1` 直达指定 tab。
@@ -76,6 +75,10 @@ struct MainContainer: View {
 
                                 FavoritesScreen(
                                     onOpenDetail: { router.pushDetail($0, sourceContext: ZoomContext.favorites) },
+                                    onOpenPrivateDetail: {
+                                        router.pushDetail($0, sourceContext: ZoomContext.favorites, recordHistory: false)
+                                    },
+                                    onOpenLogin: { router.push(.login) },
                                     onScrollOffset: { scrollOffsets[2] = $0 }
                                 )
                                 .frame(width: pagerGeo.size.width, height: pagerGeo.size.height)
@@ -165,16 +168,6 @@ struct MainContainer: View {
                 Haptics.shared.select()
             }
         }
-        .onChange(of: auth.isLoggedIn) { _, loggedIn in
-            if loggedIn {
-                Task {
-                    let remote = await PixivRepository.shared.bookmarks()
-                    if !remote.isEmpty {
-                        FavoritesStore.shared.mergeFromAccount(remote)
-                    }
-                }
-            }
-        }
     }
 
     @ViewBuilder
@@ -200,6 +193,10 @@ struct MainContainer: View {
         case 2:
             FavoritesScreen(
                 onOpenDetail: { router.pushDetail($0, sourceContext: ZoomContext.favorites) },
+                onOpenPrivateDetail: {
+                    router.pushDetail($0, sourceContext: ZoomContext.favorites, recordHistory: false)
+                },
+                onOpenLogin: { router.push(.login) },
                 onScrollOffset: { scrollOffsets[2] = $0 }
             )
             .environment(\.pexiovZoomContext, ZoomContext.favorites)

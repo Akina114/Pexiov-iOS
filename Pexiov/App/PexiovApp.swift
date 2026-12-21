@@ -18,6 +18,7 @@ struct RootView: View {
     @StateObject private var router = AppRouter()
     @Namespace private var zoomNamespace
     @ObservedObject private var settings = SettingsStore.shared
+    @ObservedObject private var auth = AuthManager.shared
     @State private var didApplyLaunchRoute = false
 
     var body: some View {
@@ -48,6 +49,9 @@ struct RootView: View {
             .tint(palette.primary)
             .preferredColorScheme(isDark ? .dark : .light)
             .background { palette.pageBackground.ignoresSafeArea() }
+            .overlay { BookmarkEditorHost() }
+            .onChange(of: auth.isLoggedIn) { _, _ in FavoritesStore.shared.resetAccount() }
+            .onChange(of: auth.userId) { _, _ in FavoritesStore.shared.resetAccount() }
             .task {
                 #if DEBUG
                 await applyLaunchRouteIfNeeded()
@@ -109,7 +113,11 @@ struct RootView: View {
         Group {
             switch page {
             case .detail(let route):
-                DetailScreen(illust: route.illust, zoomSourceID: route.zoomSourceID)
+                DetailScreen(
+                    illust: route.illust,
+                    zoomSourceID: route.zoomSourceID,
+                    recordHistory: route.recordHistory
+                )
             case .viewer(let spec):
                 ImageViewerScreen(
                     urls: spec.urls,

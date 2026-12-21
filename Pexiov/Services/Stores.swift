@@ -2,54 +2,6 @@ import Combine
 import Foundation
 import PexiovCore
 
-/// 本地星标存储（对应 Android 原版 `data/FavoritesStore.kt`）；登录后可与账号收藏合并。
-@MainActor
-final class FavoritesStore: ObservableObject {
-    static let shared = FavoritesStore()
-
-    @Published private(set) var items: [Illust] = []
-    private let defaults = UserDefaults.standard
-    private let key = PrefsKeys.favoritesItems
-
-    private init() {
-        load()
-    }
-
-    private func load() {
-        guard let data = defaults.data(forKey: key) else {
-            items = []
-            return
-        }
-        items = (try? JSONDecoder().decode([Illust].self, from: data)) ?? []
-    }
-
-    private func persist() {
-        if let data = try? JSONEncoder().encode(items) {
-            defaults.set(data, forKey: key)
-        }
-    }
-
-    func contains(_ id: Int64) -> Bool {
-        items.contains { $0.id == id }
-    }
-
-    func toggle(_ illust: Illust) {
-        if contains(illust.id) {
-            items.removeAll { $0.id == illust.id }
-        } else {
-            items.insert(illust, at: 0)
-        }
-        persist()
-    }
-
-    /// 账号收藏合并进本地（按 id 去重，账号的在前）。
-    func mergeFromAccount(_ remote: [Illust]) {
-        var seen = Set<Int64>()
-        items = (remote + items).filter { seen.insert($0.id).inserted }
-        persist()
-    }
-}
-
 /// 搜索历史：去重、最新在前、上限 30 条，可单条删除（对应 `data/SearchHistory.kt`）。
 @MainActor
 final class SearchHistory: ObservableObject {
