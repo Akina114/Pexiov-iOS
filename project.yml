@@ -83,11 +83,6 @@ targets:
           NSAllowsArbitraryLoads: true
         UIFileSharingEnabled: true
         LSSupportsOpeningDocumentsInPlace: true
-        CFBundleURLTypes:
-          - CFBundleURLName: com.nexio.pixiv.ios
-            CFBundleURLSchemes:
-              - pixiv
-              - pexiov
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes:
           - fetch

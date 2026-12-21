@@ -22,18 +22,6 @@
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
 	<string>1.6.116</string>
-	<key>CFBundleURLTypes</key>
-	<array>
-		<dict>
-			<key>CFBundleURLName</key>
-			<string>com.nexio.pixiv.ios</string>
-			<key>CFBundleURLSchemes</key>
-			<array>
-				<string>pixiv</string>
-				<string>pexiov</string>
-			</array>
-		</dict>
-	</array>
 	<key>CFBundleVersion</key>
 	<string>286</string>
 	<key>ITSAppUsesNonExemptEncryption</key>

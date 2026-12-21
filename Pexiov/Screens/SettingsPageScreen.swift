@@ -90,7 +90,6 @@ struct SettingsPageScreen: View {
                             .foregroundStyle(colors.onSurfaceVariant)
                             .padding(.horizontal, 4)
                     }
-                    externalLinksGroup
                     aiGroup
                     Spacer().frame(height: 24)
                 }
@@ -326,27 +325,6 @@ struct SettingsPageScreen: View {
             ArrowRow(title: I18n.t("清理缓存"), summary: cacheSummary) {
                 confirmClearCache = true
             }
-            .preferenceClip(.last)
-        }
-    }
-
-    @ViewBuilder
-    private var externalLinksGroup: some View {
-        SettingsGroup(title: I18n.t("外部链接与跳转")) {
-            SwitchRow(
-                title: I18n.t("响应外部 pixiv 链接"),
-                summary: I18n.t("从其它应用打开 pexiov:// 或 pixiv:// 链接时在应用内跳转喵"),
-                isOn: Binding(
-                    get: { settings.linkHandleExternal },
-                    set: { settings.updateLinkHandleExternal($0) }
-                )
-            )
-            .preferenceClip(.first)
-
-            BasicRow(
-                title: I18n.t("划词菜单显示「用 Pexiov 打开」"),
-                summary: I18n.t("iOS 需要分享扩展，当前版本暂未提供")
-            )
             .preferenceClip(.last)
         }
     }
