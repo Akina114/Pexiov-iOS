@@ -412,6 +412,17 @@ actor PixivRepository {
         return String(data: data, encoding: .utf8) ?? ""
     }
 
+    /// 标签元信息（pixpedia 词条）。失败返回 nil。
+    func tagInfo(tag: String) async -> TagInfo? {
+        let name = tag.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return nil }
+        do {
+            return TagInfoParsers.parse(try await webGet(PixivUrls.tagInfo(name)), fallbackTag: name)
+        } catch {
+            return nil
+        }
+    }
+
     /// 标签在线联想：`v2/search/autocomplete`。未登录或失败返回 nil（由调用方退回本地候选）。
     func tagSuggestions(word: String) async -> [SuggestedTag]? {
         guard let token = await AuthManager.shared.accessToken() else { return nil }

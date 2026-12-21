@@ -31,6 +31,8 @@ struct SearchScreen: View {
     @State private var suggestionWord = ""
     @State private var suggestionRemoteFailed = false
     @State private var suggestionTask: Task<Void, Never>?
+    @State private var tagInfo: TagInfo?
+    @State private var tagInfoTask: Task<Void, Never>?
     @FocusState private var searchFocused: Bool
 
     private let repository = PixivRepository.shared
@@ -428,6 +430,14 @@ struct SearchScreen: View {
             }
         } else if shownResults.isEmpty {
             VStack(spacing: 10) {
+                if let info = tagInfo, info.hasPixpedia, !mutes.hiddenTag(info.tag) {
+                    TagInfoCard(
+                        info: info,
+                        isFavorite: tagFavorites.contains(info.tag)
+                    ) {
+                        tagFavorites.toggle(info.tag)
+                    }
+                }
                 StateCard(text: emptyResultText)
                 if !session.endReached {
                     FlatTextButton(text: loadingMore ? "继续查找中…" : "继续往后找") {
@@ -479,6 +489,14 @@ struct SearchScreen: View {
         let items = shownResults
         ScrollView(showsIndicators: false) {
             LazyVStack(spacing: 10) {
+                if let info = tagInfo, info.hasPixpedia, !mutes.hiddenTag(info.tag) {
+                    TagInfoCard(
+                        info: info,
+                        isFavorite: tagFavorites.contains(info.tag)
+                    ) {
+                        tagFavorites.toggle(info.tag)
+                    }
+                }
                 ForEach(Array(items.enumerated()), id: \.offset) { index, illust in
                     IllustCard(illust: illust, showRank: false, showBookmarks: true) {
                         router.pushDetail(illust, sourceContext: ZoomContext.search)
@@ -689,6 +707,8 @@ struct SearchScreen: View {
         }
         let wantUser = session.searchType == 1 && auth.isLoggedIn
         let wantNovel = session.searchType == 2
+        tagInfo = nil
+        tagInfoTask?.cancel()
         // 纯数字且够长（且不是 #标签）：当作作品 PID，直接开详情页（画师 / 小说模式不拦）
         if !wantUser && !wantNovel && parsed.isKeywordOnly,
            parsed.keywords.count == 1,
@@ -710,6 +730,14 @@ struct SearchScreen: View {
         }
         history.add(w)
         session.lastQuery = w
+        if !wantUser && !wantNovel && parsed.isTagOnly && parsed.tags.count == 1 {
+            let tag = parsed.tags[0]
+            tagInfoTask = Task {
+                let info = await repository.tagInfo(tag: tag)
+                guard !Task.isCancelled, session.lastQuery == w else { return }
+                tagInfo = info
+            }
+        }
         loading = true
         session.searched = true
         session.page = 1
@@ -817,6 +845,59 @@ private struct FilterButtonFrameKey: PreferenceKey {
     static let defaultValue: CGRect = .zero
     static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
         value = nextValue()
+    }
+}
+
+@MainActor
+private struct TagInfoCard: View {
+    let info: TagInfo
+    let isFavorite: Bool
+    let onToggleFavorite: () -> Void
+
+    @Environment(\.pexiovColors) private var colors
+
+    var body: some View {
+        NexioCard(cornerRadius: 20, padding: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                if !info.coverUrl.isEmpty {
+                    RemoteImage(url: info.coverUrl, contentMode: .fill) {
+                        colors.surfaceVariant
+                    }
+                    .frame(maxWidth: .infinity)
+                    .frame(height: 140)
+                    .clipped()
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(spacing: 8) {
+                        Text("#\(info.tag)")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(colors.onSurface)
+                            .lineLimit(1)
+                        Spacer(minLength: 0)
+                        Button {
+                            Haptics.shared.impact(.light)
+                            onToggleFavorite()
+                        } label: {
+                            Image(systemName: isFavorite ? "star.fill" : "star")
+                                .font(.system(size: 16, weight: .semibold))
+                                .foregroundStyle(isFavorite ? colors.primary : colors.onSurfaceVariant)
+                                .frame(width: 36, height: 36)
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(isFavorite ? "取消收藏标签" : "收藏标签")
+                    }
+                    Text(info.abstract)
+                        .font(.system(size: 13))
+                        .foregroundStyle(colors.onSurfaceVariant)
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.horizontal, 14)
+                .padding(.top, 8)
+                .padding(.bottom, 14)
+            }
+        }
     }
 }
 
