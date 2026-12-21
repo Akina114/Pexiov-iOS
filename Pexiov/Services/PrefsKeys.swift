@@ -11,6 +11,7 @@ enum PrefsKeys {
     static let r18gEnabled = "r18g_enabled"
     static let showAi = "show_ai"
     static let muteRules = "mute_rules_items"
+    static let tagFavorites = "tag_favorites_items"
     static let gridColumns = "grid_columns"
     static let gridRowScale = "grid_row_scale"
     static let minBookmarks = "min_bookmarks"

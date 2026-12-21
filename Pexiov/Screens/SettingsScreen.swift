@@ -8,12 +8,14 @@ struct SettingsScreen: View {
     let onOpenAbout: () -> Void
     let onLogin: () -> Void
     let onOpenAiTranslate: () -> Void
+    var onOpenMutes: () -> Void = {}
     var onScrollOffset: (CGFloat) -> Void = { _ in }
 
     @ObservedObject private var settings = SettingsStore.shared
     @ObservedObject private var auth = AuthManager.shared
     @ObservedObject private var ai = AiSettings.shared
     @ObservedObject private var favorites = FavoritesStore.shared
+    @ObservedObject private var mutes = MuteStore.shared
     @Environment(\.pexMetrics) private var metrics
     @Environment(\.pexiovColors) private var colors
     @Environment(\.openURL) private var openURL
@@ -214,6 +216,14 @@ struct SettingsScreen: View {
                     set: { settings.updateShowAi($0) }
                 )
             )
+            .preferenceClip(.middle)
+
+            ArrowRow(
+                title: "屏蔽管理",
+                summary: mutes.entries.isEmpty ? "未屏蔽任何作品、画师或标签" : "已屏蔽 \(mutes.entries.count) 项"
+            ) {
+                onOpenMutes()
+            }
             .preferenceClip(.middle)
 
             BasicRow(title: "排行来源", summary: "pixiv.net / ranking.php")

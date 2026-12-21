@@ -171,6 +171,30 @@ struct UserScreen: View {
                         .lineLimit(6)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                if let entry = MuteEntry.user(id: userId, name: profile?.name ?? "画师 \(userId)") {
+                    HStack {
+                        Spacer(minLength: 0)
+                        if mutes.contains(entry) {
+                            Text("已屏蔽此画师")
+                                .font(.system(size: 11))
+                                .foregroundStyle(colors.onSurfaceVariant)
+                        } else {
+                            Button {
+                                Haptics.shared.impact(.light)
+                                mutes.setMuted(entry, true)
+                                router.pop()
+                            } label: {
+                                Text("屏蔽画师")
+                                    .font(.system(size: 11, weight: .medium))
+                                    .foregroundStyle(colors.onSurfaceVariant)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 5)
+                                    .background(Capsule().fill(colors.onSurface.opacity(0.07)))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
             }
         }
     }

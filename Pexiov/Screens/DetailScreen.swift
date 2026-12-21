@@ -148,11 +148,48 @@ struct DetailScreen: View {
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() },
                 trailing: AnyView(
-                    GlassIconButton(
-                        systemName: starred ? "heart.fill" : "heart",
-                        label: starred ? "取消星标" : "加星标",
-                        action: { toggleStar() }
-                    )
+                    HStack(spacing: 8) {
+                        Menu {
+                            Button {
+                                if let entry = MuteEntry.work(id: detail.id, title: detail.title) {
+                                    mute(entry, leave: true)
+                                }
+                            } label: {
+                                Label("屏蔽此作品", systemImage: "eye.slash")
+                            }
+                            if let entry = MuteEntry.user(id: detail.userId, name: detail.userName) {
+                                Button {
+                                    mute(entry, leave: false)
+                                } label: {
+                                    Label("屏蔽画师", systemImage: "person.crop.circle.badge.xmark")
+                                }
+                            }
+                            if !detail.tags.isEmpty {
+                                Divider()
+                                ForEach(detail.tags, id: \.self) { tag in
+                                    Button {
+                                        if let entry = MuteEntry.tag(name: tag) {
+                                            mute(entry, leave: false)
+                                        }
+                                    } label: {
+                                        Text("屏蔽标签 #\(tag)")
+                                    }
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "ellipsis")
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(colors.onSurface)
+                                .frame(width: 40, height: 40)
+                                .contentShape(Circle())
+                        }
+                        .pexiovGlass(Circle())
+                        GlassIconButton(
+                            systemName: starred ? "heart.fill" : "heart",
+                            label: starred ? "取消星标" : "加星标",
+                            action: { toggleStar() }
+                        )
+                    }
                 )
             )
             .frame(maxWidth: .infinity, alignment: .top)
@@ -250,6 +287,16 @@ struct DetailScreen: View {
                     .foregroundStyle(colors.onSurfaceVariant)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func mute(_ entry: MuteEntry, leave: Bool) {
+        Haptics.shared.impact(.light)
+        mutes.setMuted(entry, true)
+        if leave {
+            router.pop()
+        } else {
+            saveResult = "已屏蔽：\(entry.label)"
         }
     }
 

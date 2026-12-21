@@ -11,6 +11,10 @@ struct AboutScreen: View {
     @Environment(\.openURL) private var openURL
 
     @State private var thanksOpen = true
+    @State private var checkingUpdate = false
+    @State private var updateMessage = ""
+    @State private var updateURL: URL?
+    @State private var showUpdateAlert = false
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -37,6 +41,12 @@ struct AboutScreen: View {
 
                     NexioCard(cornerRadius: 20, padding: 0) {
                         VStack(spacing: 0) {
+                            ArrowRow(
+                                title: "检查更新",
+                                summary: checkingUpdate ? "检查中…" : "当前 v\(AppInfo.version)"
+                            ) {
+                                checkForUpdate()
+                            }
                             ArrowRow(title: "原版仓库（Android）") {
                                 open("https://github.com/Rinrroy/Pexiov")
                             }
@@ -126,6 +136,40 @@ struct AboutScreen: View {
             .padding(.leading, 12)
             .padding(.top, 4)
             .accessibilityLabel("返回")
+        }
+        .alert("检查更新", isPresented: $showUpdateAlert) {
+            if let updateURL {
+                Button("打开下载页") { openURL(updateURL) }
+                Button("关闭", role: .cancel) {}
+            } else {
+                Button("好", role: .cancel) {}
+            }
+        } message: {
+            Text(updateMessage)
+        }
+    }
+
+    private func checkForUpdate() {
+        guard !checkingUpdate else { return }
+        checkingUpdate = true
+        Task {
+            defer { checkingUpdate = false }
+            do {
+                if let release = try await UpdateChecker.latest() {
+                    let notes = release.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+                    updateMessage = notes.isEmpty
+                        ? "发现新版本 \(release.tag)（当前 v\(AppInfo.version)）"
+                        : "发现新版本 \(release.tag)（当前 v\(AppInfo.version)）\n\n\(notes.prefix(240))"
+                    updateURL = URL(string: release.url)
+                } else {
+                    updateMessage = "当前已是最新版本（v\(AppInfo.version)）"
+                    updateURL = nil
+                }
+            } catch {
+                updateMessage = "检查更新失败：\(ErrorText.of(error))"
+                updateURL = nil
+            }
+            showUpdateAlert = true
         }
     }
 

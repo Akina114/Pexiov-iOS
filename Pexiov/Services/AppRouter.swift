@@ -23,6 +23,7 @@ enum Page: Hashable {
     case detail(DetailRoute)
     case viewer(ViewerSpec)
     case aiSettings
+    case mutes
     case user(Int64)
     case novel(Novel)
     case login

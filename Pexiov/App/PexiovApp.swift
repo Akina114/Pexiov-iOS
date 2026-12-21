@@ -121,6 +121,8 @@ struct RootView: View {
                 )
             case .aiSettings:
                 AiScreen()
+            case .mutes:
+                MuteScreen()
             case .user(let userId):
                 UserScreen(userId: userId)
             case .novel(let novel):

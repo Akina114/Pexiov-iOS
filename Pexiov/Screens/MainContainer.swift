@@ -86,6 +86,7 @@ struct MainContainer: View {
                                     onOpenAbout: { router.push(.about) },
                                     onLogin: { router.push(.login) },
                                     onOpenAiTranslate: { router.push(.aiSettings) },
+                                    onOpenMutes: { router.push(.mutes) },
                                     onScrollOffset: { scrollOffsets[3] = $0 }
                                 )
                                 .frame(width: pagerGeo.size.width, height: pagerGeo.size.height)
@@ -206,6 +207,7 @@ struct MainContainer: View {
                 onOpenAbout: { router.push(.about) },
                 onLogin: { router.push(.login) },
                 onOpenAiTranslate: { router.push(.aiSettings) },
+                onOpenMutes: { router.push(.mutes) },
                 onScrollOffset: { scrollOffsets[3] = $0 }
             )
         }
