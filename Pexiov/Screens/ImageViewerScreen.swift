@@ -20,6 +20,7 @@ struct ImageViewerScreen: View {
     @Environment(\.pexMetrics) private var metrics
     @Environment(\.pexiovTransitionNamespace) private var zoomNamespace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
     @ObservedObject private var settings = SettingsStore.shared
     @ObservedObject private var ai = AiSettings.shared
 
@@ -271,6 +272,7 @@ struct ImageViewerScreen: View {
 
     @ViewBuilder
     private func verticalReader(pageW: CGFloat) -> some View {
+        let pageMaxPixel = Int(max(pageW, pageW / max(pageRatio, 1)) * displayScale)
         ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(spacing: 0) {
                 ForEach(pages.indices, id: \.self) { index in
@@ -278,11 +280,12 @@ struct ImageViewerScreen: View {
                         if let text = lettering(for: index) {
                             MangaPageImageView(
                                 url: pages[index],
+                                maxPixel: pageMaxPixel,
                                 lettering: text,
                                 onMissed: { plan in recordMissed(index, plan) }
                             )
                         } else {
-                            RemoteImage(url: pages[index], contentMode: .fit) {
+                            RemoteImage(url: pages[index], contentMode: .fit, maxPixel: pageMaxPixel) {
                                 Color.black
                             }
                         }
@@ -378,7 +381,7 @@ struct ImageViewerScreen: View {
                         goTo(index)
                         showThumbs = false
                     } label: {
-                        RemoteImage(url: thumbsResolved[index], contentMode: .fill) {
+                        RemoteImage(url: thumbsResolved[index], contentMode: .fill, maxPixel: Int(60 * displayScale)) {
                             Color.black.opacity(0.4)
                         }
                         .frame(width: 44, height: 60)
@@ -679,7 +682,8 @@ struct ImageViewerScreen: View {
                                 ZStack(alignment: .bottomLeading) {
                                     RemoteImage(
                                         url: thumbs.indices.contains(index) ? thumbs[index] : "",
-                                        contentMode: .fill
+                                        contentMode: .fill,
+                                        maxPixel: Int(80 * displayScale)
                                     ) {
                                         Color.white.opacity(0.12)
                                     }
@@ -789,6 +793,7 @@ private struct MangaAutoKey: Hashable {
 @MainActor
 private struct MangaPageImageView: View {
     let url: String
+    let maxPixel: Int
     let lettering: String
     let onMissed: (MangaPlan?) -> Void
 
@@ -801,7 +806,7 @@ private struct MangaPageImageView: View {
                     .resizable()
                     .aspectRatio(contentMode: .fit)
             } else {
-                RemoteImage(url: url, contentMode: .fit) {
+                RemoteImage(url: url, contentMode: .fit, maxPixel: maxPixel) {
                     Color.black
                 }
             }
@@ -848,15 +853,17 @@ private struct ZoomablePage: View {
     let onToggleChrome: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.displayScale) private var displayScale
     @State private var startScale: CGFloat?
     @State private var dragBase: CGSize = .zero
 
     var body: some View {
+        let pageMaxPixel = Int(max(width, height) * displayScale)
         Group {
             if let lettering {
-                MangaPageImageView(url: url, lettering: lettering, onMissed: onMissed)
+                MangaPageImageView(url: url, maxPixel: pageMaxPixel, lettering: lettering, onMissed: onMissed)
             } else {
-                RemoteImage(url: url, contentMode: .fit) {
+                RemoteImage(url: url, contentMode: .fit, maxPixel: pageMaxPixel) {
                     Color.black
                 }
             }

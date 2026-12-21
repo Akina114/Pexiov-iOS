@@ -13,6 +13,7 @@ struct IllustCard: View {
     @Environment(\.pexiovColors) private var colors
     @Environment(\.pexiovTransitionNamespace) private var zoomNamespace
     @Environment(\.pexiovZoomContext) private var zoomContext
+    @Environment(\.displayScale) private var displayScale
 
     private static let thumbWidth: CGFloat = 76
     private static let thumbMinHeight: CGFloat = 84
@@ -51,7 +52,11 @@ struct IllustCard: View {
         } label: {
             NexioCard(cornerRadius: 20, padding: 12) {
                 HStack(alignment: .center, spacing: 12) {
-                    RemoteImage(url: imageURL, contentMode: .fill) {
+                    RemoteImage(
+                        url: imageURL,
+                        contentMode: .fill,
+                        maxPixel: Int(max(Self.thumbWidth, Self.thumbMaxHeight) * displayScale)
+                    ) {
                         colors.surfaceVariant
                     }
                     .frame(width: Self.thumbWidth, height: thumbHeight)

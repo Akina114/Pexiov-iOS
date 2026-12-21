@@ -20,6 +20,7 @@ struct DetailScreen: View {
     @Environment(\.pexMetrics) private var metrics
     @Environment(\.pexiovColors) private var colors
     @Environment(\.pexiovTransitionNamespace) private var zoomNamespace
+    @Environment(\.displayScale) private var displayScale
     @ObservedObject private var favorites = FavoritesStore.shared
     @ObservedObject private var settings = SettingsStore.shared
     @ObservedObject private var mutes = MuteStore.shared
@@ -564,7 +565,11 @@ struct DetailScreen: View {
                 Button {
                     openViewer(at: pageIndex)
                 } label: {
-                    RemoteImage(url: detail.pageUrl(pageIndex), contentMode: .fit) {
+                    RemoteImage(
+                        url: detail.pageUrl(pageIndex),
+                        contentMode: .fit,
+                        maxPixel: Int(max(1, metrics.contentWidth - 32) * displayScale)
+                    ) {
                         colors.surfaceVariant
                     }
                     .frame(maxWidth: .infinity)
@@ -601,7 +606,11 @@ struct DetailScreen: View {
                         Haptics.shared.impact(.light)
                         pageIndex = index
                     } label: {
-                        RemoteImage(url: detail.pageUrl(index, thumb: true), contentMode: .fill) {
+                        RemoteImage(
+                            url: detail.pageUrl(index, thumb: true),
+                            contentMode: .fill,
+                            maxPixel: Int(64 * displayScale)
+                        ) {
                             colors.surfaceVariant
                         }
                         .frame(width: 64, height: 64)
@@ -797,7 +806,11 @@ struct DetailScreen: View {
                             Haptics.shared.impact(.light)
                             router.pushDetail(work, sourceContext: ZoomContext.authorWorks(illust.id))
                         } label: {
-                            RemoteImage(url: work.coverUrl, contentMode: .fill) {
+                            RemoteImage(
+                                url: work.coverUrl,
+                                contentMode: .fill,
+                                maxPixel: Int((96 / 0.72) * displayScale)
+                            ) {
                                 colors.surfaceVariant
                             }
                             .frame(width: 96, height: 96 / 0.72)

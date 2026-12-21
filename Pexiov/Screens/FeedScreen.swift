@@ -16,6 +16,7 @@ struct FeedScreen: View {
     @ObservedObject private var mutes = MuteStore.shared
     @Environment(\.pexMetrics) private var metrics
     @Environment(\.pexiovColors) private var colors
+    @Environment(\.displayScale) private var displayScale
 
     private var owner: Int64 {
         auth.isLoggedIn && auth.userId > 0 ? auth.userId : 0
@@ -67,6 +68,7 @@ struct FeedScreen: View {
                     ForEach(entries, id: \.work.id) { entry in
                         FeedCard(
                             entry: entry,
+                            maxPixel: Int(max(1, metrics.contentWidth - 32) * displayScale),
                             onOpenDetail: onOpenDetail,
                             onOpenUser: onOpenUser
                         )
@@ -132,6 +134,7 @@ struct FeedScreen: View {
 @MainActor
 private struct FeedCard: View {
     let entry: FeedEntry
+    let maxPixel: Int
     let onOpenDetail: (Illust) -> Void
     let onOpenUser: (Int64) -> Void
 
@@ -201,7 +204,11 @@ private struct FeedCard: View {
                     onOpenDetail(work)
                 } label: {
                     VStack(spacing: 0) {
-                        RemoteImage(url: settings.masterImage ? work.masterUrl : work.coverUrl, contentMode: .fit) {
+                        RemoteImage(
+                            url: settings.masterImage ? work.masterUrl : work.coverUrl,
+                            contentMode: .fit,
+                            maxPixel: maxPixel
+                        ) {
                             colors.onSurfaceVariant.opacity(0.06)
                         }
                         .frame(maxWidth: .infinity)
