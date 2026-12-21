@@ -70,7 +70,9 @@ public enum PixivParsers {
                 thumbUrl: images.map { stringOrEmpty($0, "medium") } ?? "",
                 bookmarkCount: intOrZero(obj, "total_bookmarks"),
                 type: intOrZero(obj, "illustType"),
-                pageCount: max(flexIntOr(obj, "pageCount", 1), 1)
+                pageCount: max(flexIntOr(obj, "pageCount", 1), 1),
+                xRestrict: intOrZero(obj, "x_restrict"),
+                aiType: flexIntOr(obj, "illust_ai_type", intOrZero(obj, "ai_type"))
             )
         }
     }
@@ -99,7 +101,9 @@ public enum PixivParsers {
                 thumbUrl: stringOrEmpty(obj, "url"),
                 bookmarkCount: intOrZero(obj, "bookmarkCount"),
                 type: intOrZero(obj, "illustType"),
-                pageCount: max(flexIntOr(obj, "pageCount", 1), 1)
+                pageCount: max(flexIntOr(obj, "pageCount", 1), 1),
+                xRestrict: intOrZero(obj, "xRestrict"),
+                aiType: intOrZero(obj, "aiType")
             )
         }
     }
@@ -134,7 +138,9 @@ public enum PixivParsers {
             thumbUrl: urls.map { stringOrEmpty($0, "thumb") } ?? "",
             bookmarkCount: intOrZero(b, "bookmarkCount"),
             type: intOrZero(b, "illustType"),
-            pageCount: max(flexIntOr(b, "pageCount", 1), 1)
+            pageCount: max(flexIntOr(b, "pageCount", 1), 1),
+            xRestrict: intOrZero(b, "xRestrict"),
+            aiType: intOrZero(b, "aiType")
         )
     }
 

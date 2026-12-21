@@ -17,6 +17,10 @@ public struct Illust: Codable, Hashable, Sendable, Identifiable {
     public var type: Int
     /// 总页数，多页漫画 > 1。
     public var pageCount: Int
+    /// 年龄分级：0 全年龄、1 R-18、2 R-18G（`xRestrict`）。
+    public var xRestrict: Int
+    /// AI 生成标记：1 非 AI、2 AI 生成（`aiType`）。
+    public var aiType: Int
 
     public init(
         rank: Int,
@@ -31,7 +35,9 @@ public struct Illust: Codable, Hashable, Sendable, Identifiable {
         thumbUrl: String,
         bookmarkCount: Int = 0,
         type: Int = 0,
-        pageCount: Int = 1
+        pageCount: Int = 1,
+        xRestrict: Int = 0,
+        aiType: Int = 0
     ) {
         self.rank = rank
         self.id = id
@@ -46,11 +52,14 @@ public struct Illust: Codable, Hashable, Sendable, Identifiable {
         self.bookmarkCount = bookmarkCount
         self.type = type
         self.pageCount = pageCount
+        self.xRestrict = xRestrict
+        self.aiType = aiType
     }
 
     enum CodingKeys: String, CodingKey {
         case rank, id, title, userName, userId, tags, width, height
         case viewCount, thumbUrl, bookmarkCount, type, pageCount
+        case xRestrict, aiType
     }
 
     public init(from decoder: Decoder) throws {
@@ -68,6 +77,8 @@ public struct Illust: Codable, Hashable, Sendable, Identifiable {
         bookmarkCount = try c.decodeIfPresent(Int.self, forKey: .bookmarkCount) ?? 0
         type = try c.decodeIfPresent(Int.self, forKey: .type) ?? 0
         pageCount = max(try c.decodeIfPresent(Int.self, forKey: .pageCount) ?? 1, 1)
+        xRestrict = try c.decodeIfPresent(Int.self, forKey: .xRestrict) ?? 0
+        aiType = try c.decodeIfPresent(Int.self, forKey: .aiType) ?? 0
     }
 
     public var isManga: Bool { type == 1 }
