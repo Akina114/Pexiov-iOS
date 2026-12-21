@@ -35,10 +35,10 @@ struct IllustCard: View {
     private var metaText: String {
         var text = ""
         if showBookmarks && illust.bookmarkCount > 0 {
-            text += "\(formatCount(illust.bookmarkCount)) 收藏 · "
+            text += I18n.f("{0} 收藏 · ", String(describing: formatCount(illust.bookmarkCount)))
         }
         if illust.viewCount > 0 {
-            text += "\(illust.viewCount) 浏览 · "
+            text += I18n.f("{0} 浏览 · ", String(describing: illust.viewCount))
         }
         text += "\(illust.width)×\(illust.height)"
         return text

@@ -23,7 +23,7 @@ struct FavoritesScreen: View {
     @State private var showTagPicker = false
     @State private var refresh = 0
 
-    private let options = ["本地", "公开", "私密"]
+    private var options: [String] { [I18n.t("本地"), I18n.t("公开"), I18n.t("私密")] }
 
     private var owner: Int64 { favorites.currentOwner }
 
@@ -49,8 +49,8 @@ struct FavoritesScreen: View {
     }
 
     private var tagLabel: String {
-        guard let tag else { return "所有标签" }
-        if tag == BookmarkTagPickerView.untagged { return "未分类" }
+        guard let tag else { return I18n.t("所有标签") }
+        if tag == BookmarkTagPickerView.untagged { return I18n.t("未分类") }
         return "#\(tag)"
     }
 
@@ -116,10 +116,10 @@ struct FavoritesScreen: View {
             if owner <= 0 {
                 NexioCard(cornerRadius: 20, padding: 16) {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text("登录后就能给收藏分标签，找起来更快喵")
+                        Text(I18n.t("登录后就能给收藏分标签，找起来更快喵"))
                             .font(.system(size: 13))
                             .foregroundStyle(colors.onSurfaceVariant)
-                        FlatTextButton(text: "登录") {
+                        FlatTextButton(text: I18n.t("登录")) {
                             onOpenLogin()
                         }
                     }
@@ -160,7 +160,7 @@ struct FavoritesScreen: View {
                     .buttonStyle(.plain)
                     .disabled(pages.loading)
                     .opacity(pages.loading ? 0.45 : 1)
-                    .accessibilityLabel("刷新")
+                    .accessibilityLabel(I18n.t("刷新"))
                 }
                 .padding(.trailing, 2)
             }
@@ -186,10 +186,10 @@ struct FavoritesScreen: View {
         if let visibility, owner > 0 {
             if pages.failed, pages.items.isEmpty {
                 emptyCard {
-                    Text("加载失败，请重试。")
+                    Text(I18n.t("加载失败，请重试。"))
                         .font(.system(size: 12))
                         .foregroundStyle(colors.onSurfaceVariant)
-                    FlatTextButton(text: "重试") {
+                    FlatTextButton(text: I18n.t("重试")) {
                         Task { await pages.loadMore() }
                     }
                 }
@@ -199,26 +199,26 @@ struct FavoritesScreen: View {
                     .padding(.vertical, 48)
             } else if !rawItems.isEmpty {
                 emptyCard {
-                    Text("按你的偏好，这些作品先藏起来了喵")
+                    Text(I18n.t("按你的偏好，这些作品先藏起来了喵"))
                         .font(.system(size: 12))
                         .foregroundStyle(colors.onSurfaceVariant)
                 }
             } else {
                 emptyCard {
-                    Text(visibility == .private ? "没有匹配的私密收藏，换个标签试试喵" : "没找到匹配的收藏，换个标签试试喵")
+                    Text(visibility == .private ? I18n.t("没有匹配的私密收藏，换个标签试试喵") : I18n.t("没找到匹配的收藏，换个标签试试喵"))
                         .font(.system(size: 12))
                         .foregroundStyle(colors.onSurfaceVariant)
                 }
             }
         } else if favorites.items.isEmpty {
             emptyCard {
-                Text("还没有收藏作品喵，轻点封面左上角的爱心试试")
+                Text(I18n.t("还没有收藏作品喵，轻点封面左上角的爱心试试"))
                     .font(.system(size: 12))
                     .foregroundStyle(colors.onSurfaceVariant)
             }
         } else {
             emptyCard {
-                Text("按你的偏好，这些作品先藏起来了喵")
+                Text(I18n.t("按你的偏好，这些作品先藏起来了喵"))
                     .font(.system(size: 12))
                     .foregroundStyle(colors.onSurfaceVariant)
             }
@@ -285,10 +285,10 @@ struct FavoritesScreen: View {
     private var remoteFooter: some View {
         if pages.failed {
             VStack(spacing: 8) {
-                Text("加载失败，请重试。")
+                Text(I18n.t("加载失败，请重试。"))
                     .font(.system(size: 12))
                     .foregroundStyle(colors.onSurfaceVariant)
-                FlatTextButton(text: "重试") {
+                FlatTextButton(text: I18n.t("重试")) {
                     Task { await pages.loadMore() }
                 }
             }

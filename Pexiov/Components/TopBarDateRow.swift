@@ -38,7 +38,7 @@ enum TokyoDate {
 
     static func monthDayLabel(_ date: Date) -> String {
         let c = calendar.dateComponents([.month, .day], from: date)
-        return "\(c.month ?? 1)月\(c.day ?? 1)日"
+        return I18n.f("{0}月{1}日", String(describing: c.month ?? 1), String(describing: c.day ?? 1))
     }
 
     static func startOfMonth(_ date: Date) -> Date {
@@ -60,7 +60,7 @@ struct TopBarDateRow: View {
     private var cal: Calendar { TokyoDate.calendar }
     private var latest: Date { TokyoDate.latest }
     private var current: Date { TokyoDate.date(fromCompact: date) ?? latest }
-    private var label: String { date == nil ? "最新一期" : TokyoDate.monthDayLabel(current) }
+    private var label: String { date == nil ? I18n.t("最新一期") : TokyoDate.monthDayLabel(current) }
 
     var body: some View {
         HStack(spacing: 0) {
@@ -76,7 +76,7 @@ struct TopBarDateRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("前一天")
+            .accessibilityLabel(I18n.t("前一天"))
 
             Button {
                 showCalendar = true
@@ -105,7 +105,7 @@ struct TopBarDateRow: View {
             }
             .buttonStyle(.plain)
             .disabled(date == nil)
-            .accessibilityLabel("后一天")
+            .accessibilityLabel(I18n.t("后一天"))
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 2)
@@ -248,7 +248,7 @@ struct CalendarSheet: View {
 
             Spacer(minLength: 0)
 
-            FlatTextButton(text: "回到最新一期", fullWidth: true) {
+            FlatTextButton(text: I18n.t("回到最新一期"), fullWidth: true) {
                 onLatest()
             }
             .padding(.horizontal, 16)

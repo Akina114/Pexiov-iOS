@@ -8,7 +8,7 @@ enum ImageSaver {
 
     static func saveToGallery(url: String, fileName: String) async -> Result<Void, Error> {
         guard let u = URL(string: url) else {
-            return .failure(PixivError.message("无效地址"))
+            return .failure(PixivError.message(I18n.t("无效地址")))
         }
         var request = URLRequest(url: u)
         request.setValue(AuthCore.userAgentsDesktop, forHTTPHeaderField: "User-Agent")
@@ -20,11 +20,11 @@ enum ImageSaver {
                 throw PixivError.http(code)
             }
             guard !data.isEmpty else {
-                throw PixivError.message("空响应")
+                throw PixivError.message(I18n.t("空响应"))
             }
             let status = await PHPhotoLibrary.requestAuthorization(for: .addOnly)
             guard status == .authorized || status == .limited else {
-                throw PixivError.message("没有相册写入权限")
+                throw PixivError.message(I18n.t("没有相册写入权限"))
             }
             let ext = (fileName as NSString).pathExtension.lowercased()
             let uti: String
@@ -44,7 +44,7 @@ enum ImageSaver {
                     if success {
                         continuation.resume()
                     } else {
-                        continuation.resume(throwing: error ?? PixivError.message("保存失败"))
+                        continuation.resume(throwing: error ?? PixivError.message(I18n.t("保存失败")))
                     }
                 })
             }
@@ -57,7 +57,7 @@ enum ImageSaver {
     /// 保存**原图**：依次尝试 candidates 里的地址（原图扩展名不确定），第一个成功的就留下。
     static func saveOriginal(candidates: [String], fileNameBase: String) async -> Result<Void, Error> {
         if candidates.isEmpty {
-            return .failure(PixivError.message("没有可用的原图地址"))
+            return .failure(PixivError.message(I18n.t("没有可用的原图地址")))
         }
         var last: Error?
         for url in candidates {
@@ -68,7 +68,7 @@ enum ImageSaver {
             }
             last = result.failureError
         }
-        return .failure(last ?? PixivError.message("原图下载失败"))
+        return .failure(last ?? PixivError.message(I18n.t("原图下载失败")))
     }
 }
 

@@ -12,10 +12,10 @@ struct MuteScreen: View {
 
     private var grouped: [(MuteKind, String, [MuteEntry])] {
         let kinds: [(MuteKind, String)] = [
-            (.work, "屏蔽的作品"),
-            (.user, "屏蔽的画师"),
-            (.tag, "屏蔽的标签"),
-            (.novel, "屏蔽的小说"),
+            (.work, I18n.t("屏蔽的作品")),
+            (.user, I18n.t("屏蔽的画师")),
+            (.tag, I18n.t("屏蔽的标签")),
+            (.novel, I18n.t("屏蔽的小说")),
         ]
         return kinds.compactMap { kind, title in
             let items = mutes.entries.filter { $0.kind == kind }
@@ -31,7 +31,7 @@ struct MuteScreen: View {
                 VStack(alignment: .leading, spacing: 12) {
                     ScrollOffsetReporter()
                     if grouped.isEmpty {
-                        StateCard(text: "还没有屏蔽任何作品、画师或标签")
+                        StateCard(text: I18n.t("还没有屏蔽任何作品、画师或标签"))
                             .padding(.top, 24)
                     } else {
                         ForEach(Array(grouped.enumerated()), id: \.offset) { _, group in
@@ -52,7 +52,7 @@ struct MuteScreen: View {
                                                         .lineLimit(1)
                                                 }
                                                 Spacer(minLength: 0)
-                                                FlatTextButton(text: "解除") {
+                                                FlatTextButton(text: I18n.t("解除")) {
                                                     Haptics.shared.impact(.light)
                                                     withAnimation(.easeOut(duration: 0.18)) {
                                                         mutes.setMuted(entry, false)
@@ -75,7 +75,7 @@ struct MuteScreen: View {
             .trackScrollOffset { scrollOffset = $0 }
 
             DetailTopBar(
-                title: "屏蔽管理",
+                title: I18n.t("屏蔽管理"),
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() }

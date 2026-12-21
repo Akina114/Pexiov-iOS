@@ -29,7 +29,7 @@ struct TagBlock: View {
         let bandHeight = Self.blockFraction * colW + Self.spacing * CGFloat(Self.rows - 1)
         let chunkSize = Self.columns * Self.rows
         VStack(alignment: .leading, spacing: 8) {
-            SmallTitle(text: auth.isLoggedIn ? "热门标签" : "推荐标签")
+            SmallTitle(text: auth.isLoggedIn ? I18n.t("热门标签") : I18n.t("推荐标签"))
             ForEach(Array(tags.chunked(into: chunkSize).enumerated()), id: \.offset) { _, chunk in
                 HStack(alignment: .top, spacing: Self.spacing) {
                     ForEach(0..<Self.columns, id: \.self) { col in
@@ -90,9 +90,9 @@ struct TagWall: View {
                     if !favorites.items.isEmpty {
                         VStack(alignment: .leading, spacing: 8) {
                             HStack(spacing: 8) {
-                                SmallTitle(text: "我的标签")
+                                SmallTitle(text: I18n.t("我的标签"))
                                 Spacer(minLength: 0)
-                                Text("点选叠加 · 长按移除")
+                                Text(I18n.t("点选叠加 · 长按移除"))
                                     .font(.system(size: 10.5))
                                     .foregroundStyle(colors.onSurfaceVariant)
                                     .padding(.trailing, 8)
@@ -128,12 +128,12 @@ struct TagWall: View {
                     }
                     if !history.items.isEmpty {
                         HStack(spacing: 8) {
-                            SmallTitle(text: "搜索历史")
+                            SmallTitle(text: I18n.t("搜索历史"))
                             Spacer(minLength: 0)
-                            Text("长按删除")
+                            Text(I18n.t("长按删除"))
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(colors.onSurfaceVariant)
-                            FlatTextButton(text: "清空") {
+                            FlatTextButton(text: I18n.t("清空")) {
                                 history.clear()
                             }
                         }
@@ -220,17 +220,17 @@ struct SearchFilterMenu: View {
 
     /// 排序：0 = 热度、1 = 最新（日期递减）、2 = 最早（日期递增）。顺序与原版菜单一致。
     private static let sortOptions: [(Int, String)] = [
-        (1, "日期递减"),
-        (2, "日期递增"),
-        (0, "热门排序"),
+        (1, I18n.t("日期递减")),
+        (2, I18n.t("日期递增")),
+        (0, I18n.t("热门排序")),
     ]
 
     static func periodLabel(_ period: Int) -> String {
         switch period {
-        case SearchPeriod.week: return "最近一周"
-        case SearchPeriod.month: return "最近一月"
-        case SearchPeriod.year: return "最近一年"
-        default: return "全部时间"
+        case SearchPeriod.week: return I18n.t("最近一周")
+        case SearchPeriod.month: return I18n.t("最近一月")
+        case SearchPeriod.year: return I18n.t("最近一年")
+        default: return I18n.t("全部时间")
         }
     }
 
@@ -289,14 +289,14 @@ struct SearchFilterMenu: View {
             divider
 
             if isLoggedIn {
-                groupHeader(.bookmarks, title: "收藏筛选", summary: SearchRules.levelLabel(minBookmarks))
-                groupHeader(.views, title: "浏览筛选", summary: minViews > 0 ? "≥ \(minViews)" : "不限")
+                groupHeader(.bookmarks, title: I18n.t("收藏筛选"), summary: SearchRules.levelLabel(minBookmarks))
+                groupHeader(.views, title: I18n.t("浏览筛选"), summary: minViews > 0 ? "≥ \(minViews)" : I18n.t("不限"))
             }
-            groupHeader(.period, title: "时间范围", summary: Self.periodLabel(period))
+            groupHeader(.period, title: I18n.t("时间范围"), summary: Self.periodLabel(period))
 
             divider
 
-            optionRow(label: "刷新当前结果", selected: false, showCheck: false) {
+            optionRow(label: I18n.t("刷新当前结果"), selected: false, showCheck: false) {
                 onRefresh()
             }
         }
@@ -438,25 +438,25 @@ struct SearchFilterMenu: View {
         let onPick: (Int) -> Void
         switch group {
         case .bookmarks:
-            title = "收藏筛选"
+            title = I18n.t("收藏筛选")
             summary = SearchRules.levelLabel(minBookmarks)
             options = SearchRules.bookmarkLevels.map { ($0, SearchRules.levelLabel($0)) }
             selected = minBookmarks
             onPick = onMinBookmarks
         case .views:
-            title = "浏览筛选"
-            summary = minViews > 0 ? "≥ \(minViews)" : "不限"
+            title = I18n.t("浏览筛选")
+            summary = minViews > 0 ? "≥ \(minViews)" : I18n.t("不限")
             options = SearchRules.viewLevels.map { ($0, SearchRules.levelLabel($0)) }
             selected = minViews
             onPick = onMinViews
         case .period:
-            title = "时间范围"
+            title = I18n.t("时间范围")
             summary = Self.periodLabel(period)
             options = [
-                (SearchPeriod.all, "全部时间"),
-                (SearchPeriod.week, "最近一周"),
-                (SearchPeriod.month, "最近一月"),
-                (SearchPeriod.year, "最近一年"),
+                (SearchPeriod.all, I18n.t("全部时间")),
+                (SearchPeriod.week, I18n.t("最近一周")),
+                (SearchPeriod.month, I18n.t("最近一月")),
+                (SearchPeriod.year, I18n.t("最近一年")),
             ]
             selected = period
             onPick = onPeriod

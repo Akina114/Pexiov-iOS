@@ -16,16 +16,16 @@ struct FollowButton: View {
     private let repository = PixivRepository.shared
 
     private var label: String {
-        if !auth.isLoggedIn { return "登录后关注" }
-        if busy { return "处理中…" }
-        return following == true ? "已关注" : "关注"
+        if !auth.isLoggedIn { return I18n.t("登录后关注") }
+        if busy { return I18n.t("处理中…") }
+        return following == true ? I18n.t("已关注") : I18n.t("关注")
     }
 
     var body: some View {
         FlatTextButton(text: hint ?? label, enabled: !busy) {
             if userId <= 0 { return }
             if !auth.isLoggedIn {
-                showHint("先在设置里登录")
+                showHint(I18n.t("先在设置里登录"))
                 return
             }
             if busy { return }
@@ -36,7 +36,7 @@ struct FollowButton: View {
                 if case .success = result {
                     following = target
                 } else {
-                    showHint("操作失败")
+                    showHint(I18n.t("操作失败"))
                 }
                 busy = false
             }

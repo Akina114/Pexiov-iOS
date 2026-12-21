@@ -10,11 +10,12 @@ actor PixivisionService {
     private static let desktopUA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 
     static func langCode() -> String {
-        let language = Locale.current.language.languageCode?.identifier ?? "en"
-        let region = Locale.current.region?.identifier ?? ""
+        let locale = LanguageSettings.shared.resolvedLocale
+        let language = locale.language.languageCode?.identifier ?? "en"
+        let region = locale.region?.identifier ?? ""
         if language == "ja" { return "ja" }
         if language == "zh" {
-            return (region == "TW" || region == "HK") ? "zh-tw" : "zh"
+            return (region == "TW" || region == "HK" || region == "MO") ? "zh-tw" : "zh"
         }
         return "en"
     }

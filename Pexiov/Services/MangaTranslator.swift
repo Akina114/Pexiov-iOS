@@ -23,7 +23,7 @@ final class MangaTranslator {
         let rules = settings.activeRules
         let language = settings.targetLang
         guard settings.isReady else {
-            return .failure(TranslationFailure(.service, message: "请先配置当前翻译引擎"))
+            return .failure(TranslationFailure(.service, message: I18n.t("请先配置当前翻译引擎")))
         }
         if let error = engine.requestError() {
             return .failure(TranslationFailure(.service, message: error))
@@ -32,10 +32,10 @@ final class MangaTranslator {
         do {
             imageData = try await ImageLoader.shared.rawData(for: url)
         } catch {
-            return .failure(TranslationFailure(.network, message: "读取漫画页失败"))
+            return .failure(TranslationFailure(.network, message: I18n.t("读取漫画页失败")))
         }
         guard !imageData.isEmpty, imageData.count <= 12 * 1024 * 1024 else {
-            return .failure(TranslationFailure(.format, message: "漫画页过大或为空"))
+            return .failure(TranslationFailure(.format, message: I18n.t("漫画页过大或为空")))
         }
         if !force,
            let cached = MangaTranslationCache.load(illustId: illustId, page: pageIndex, lang: language, rules: rules),
@@ -43,7 +43,7 @@ final class MangaTranslator {
             return .success(MangaPageResult(bubbles: bubbles, imageData: imageData))
         }
         guard let chatURL = URL(string: engine.chatUrl) else {
-            return .failure(TranslationFailure(.service, message: "请填写有效的服务地址"))
+            return .failure(TranslationFailure(.service, message: I18n.t("请填写有效的服务地址")))
         }
         let base64 = imageData.base64EncodedString()
         let mime = Self.mimeType(imageData)
@@ -72,9 +72,9 @@ final class MangaTranslator {
             do {
                 (data, response) = try await AppHTTP.aiSession.data(for: request)
             } catch let error as URLError where error.code == .cancelled {
-                return .failure(TranslationFailure(.network, message: "已取消"))
+                return .failure(TranslationFailure(.network, message: I18n.t("已取消")))
             } catch is CancellationError {
-                return .failure(TranslationFailure(.network, message: "已取消"))
+                return .failure(TranslationFailure(.network, message: I18n.t("已取消")))
             } catch {
                 return .failure(TranslationFailure(.network))
             }

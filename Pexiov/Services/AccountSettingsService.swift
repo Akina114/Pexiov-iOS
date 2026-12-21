@@ -23,10 +23,10 @@ actor AccountSettingsService {
 
     private func set(urlString: String, key: String, value: String) async -> Result<Void, Error> {
         guard let token = await AuthManager.shared.accessToken(), !token.isEmpty else {
-            return .failure(PixivError.message("未登录"))
+            return .failure(PixivError.message(I18n.t("未登录")))
         }
         guard let url = URL(string: urlString) else {
-            return .failure(PixivError.message("地址无效"))
+            return .failure(PixivError.message(I18n.t("地址无效")))
         }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"

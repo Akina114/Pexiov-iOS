@@ -29,9 +29,9 @@ struct LoginScreen: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("关闭")
+                    .accessibilityLabel(I18n.t("关闭"))
 
-                    Text(status ?? "登录 pixiv")
+                    Text(status ?? I18n.t("登录 pixiv"))
                         .font(.system(size: 20, weight: .semibold))
                         .foregroundStyle(colors.onSurface)
                         .lineLimit(1)
@@ -46,10 +46,10 @@ struct LoginScreen: View {
                     Image(systemName: "person.crop.circle.badge.checkmark")
                         .font(.system(size: 56, weight: .light))
                         .foregroundStyle(colors.primary)
-                    Text("使用 pixiv 官方登录页授权")
+                    Text(I18n.t("使用 pixiv 官方登录页授权"))
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(colors.onSurface)
-                    Text("登录走 OAuth PKCE，不经过任何第三方服务器；令牌只保存在本机钥匙串。")
+                    Text(I18n.t("登录走 OAuth PKCE，不经过任何第三方服务器；令牌只保存在本机钥匙串。"))
                         .font(.system(size: 13))
                         .foregroundStyle(colors.onSurfaceVariant)
                         .multilineTextAlignment(.center)
@@ -65,7 +65,7 @@ struct LoginScreen: View {
                             .padding(.horizontal, 12)
                     }
                     FlatTextButton(
-                        text: working ? "请稍候…" : (failed == nil ? "打开 pixiv 登录页" : "重新登录"),
+                        text: working ? I18n.t("请稍候…") : (failed == nil ? I18n.t("打开 pixiv 登录页") : I18n.t("重新登录")),
                         primary: true,
                         enabled: !working
                     ) {
@@ -73,7 +73,7 @@ struct LoginScreen: View {
                     }
                     .padding(.top, 4)
                     if failed != nil {
-                        FlatTextButton(text: "改用 Refresh Token 登录") {
+                        FlatTextButton(text: I18n.t("改用 Refresh Token 登录")) {
                             router.push(.tokenLogin)
                         }
                     }
@@ -96,18 +96,18 @@ struct LoginScreen: View {
         if working { return }
         working = true
         failed = nil
-        status = "正在打开 pixiv 登录页…"
+        status = I18n.t("正在打开 pixiv 登录页…")
         Task {
             let result = await AuthManager.shared.login()
             working = false
             switch result {
             case .success:
-                status = "登录成功"
+                status = I18n.t("登录成功")
                 Haptics.shared.success()
                 router.pop()
             case .failure(let error):
                 let message = (error as? PixivError)?.message ?? error.localizedDescription
-                status = "登录失败，请重试"
+                status = I18n.t("登录失败，请重试")
                 failed = message
             }
         }

@@ -85,7 +85,7 @@ final class BackgroundRefreshManager {
         defaults.set(Date().timeIntervalSince1970, forKey: PrefsKeys.followLastCheck)
         guard !baselineOnly, !fresh.isEmpty else { return }
         let first = fresh[0]
-        let title = fresh.count == 1 ? "\(first.userName) 有新作" : "关注的新作 \(fresh.count) 件"
+        let title = fresh.count == 1 ? I18n.f("{0} 有新作", String(describing: first.userName)) : I18n.f("关注的新作 {0} 件", String(describing: fresh.count))
         let detail = fresh.prefix(5).map { "\($0.userName)：\($0.title)" }.joined(separator: "\n")
         await AppNotifier.post(id: "follow-new", title: title, body: detail)
     }
@@ -118,11 +118,11 @@ final class BackgroundRefreshManager {
         }
         guard !fresh.isEmpty else { return }
         let first = fresh[0]
-        let name = first.0.ref.title.isEmpty ? "追更的连载" : first.0.ref.title
-        let title = fresh.count == 1 ? "《\(name)》更新了" : "追更的连载有 \(fresh.count) 部更新"
+        let name = first.0.ref.title.isEmpty ? I18n.t("追更的连载") : first.0.ref.title
+        let title = fresh.count == 1 ? I18n.f("《{0}》更新了", String(describing: name)) : I18n.f("追更的连载有 {0} 部更新", String(describing: fresh.count))
         let detail = fresh.prefix(5).map { pair in
-            let seriesTitle = pair.0.ref.title.isEmpty ? "追更的连载" : pair.0.ref.title
-            return "《\(seriesTitle)》：\(pair.1.title)"
+            let seriesTitle = pair.0.ref.title.isEmpty ? I18n.t("追更的连载") : pair.0.ref.title
+            return I18n.f("《{0}》：{1}", String(describing: seriesTitle), String(describing: pair.1.title))
         }.joined(separator: "\n")
         await AppNotifier.post(id: "series-update", title: title, body: detail)
     }
@@ -141,7 +141,7 @@ final class BackgroundRefreshManager {
         defaults.set(merged, forKey: PrefsKeys.pixivisionSeen)
         guard !baselineOnly, !fresh.isEmpty else { return }
         let first = fresh[0]
-        let title = fresh.count == 1 ? "《\(first.title)》" : "Pixivision 有 \(fresh.count) 篇新特辑"
+        let title = fresh.count == 1 ? I18n.f("《{0}》", String(describing: first.title)) : I18n.f("Pixivision 有 {0} 篇新特辑", String(describing: fresh.count))
         let detail = fresh.prefix(5).map(\.title).joined(separator: "\n")
         await AppNotifier.post(id: "pixivision-update", title: title, body: detail)
     }
@@ -156,8 +156,8 @@ final class BackgroundRefreshManager {
         defaults.set(release.version, forKey: PrefsKeys.notifiedUpdateVersion)
         await AppNotifier.post(
             id: "app-update",
-            title: "Pexiov 有新版本 v\(release.version)",
-            body: "点击查看更新内容"
+            title: I18n.f("Pexiov 有新版本 v{0}", String(describing: release.version)),
+            body: I18n.t("点击查看更新内容")
         )
     }
 

@@ -5,6 +5,7 @@ import PexiovCore
 @MainActor
 struct PexiovApp: App {
     init() {
+        _ = LanguageSettings.shared
         AppNotifier.setup()
         BackgroundRefreshManager.shared.register()
         BackgroundRefreshManager.shared.scheduleNextIfNeeded()
@@ -56,6 +57,7 @@ struct RootView: View {
             .environment(\.pexMetrics, metrics)
             .environment(\.pexiovColors, palette)
             .environment(\.pexiovIsDark, isDark)
+            .environment(\.locale, LanguageSettings.shared.resolvedLocale)
             .environmentObject(router)
             .environment(\.pexiovTransitionNamespace, zoomNamespace)
             .tint(palette.primary)
@@ -84,19 +86,19 @@ struct RootView: View {
                 handleExternalLink(url)
             }
             .alert(
-                updateRelease.map { "发现新版本 v\($0.version)" } ?? "发现新版本",
+                updateRelease.map { I18n.f("发现新版本 v{0}", String(describing: $0.version)) } ?? I18n.t("发现新版本"),
                 isPresented: $showUpdateAlert
             ) {
-                Button("去下载") {
+                Button(I18n.t("去下载")) {
                     if let urlString = updateRelease?.url, let url = URL(string: urlString) {
                         openURL(url)
                     }
                 }
-                Button("稍后", role: .cancel) {}
+                Button(I18n.t("稍后"), role: .cancel) {}
             } message: {
                 Text(updateRelease?.notes.isEmpty == false
                      ? String((updateRelease?.notes ?? "").prefix(200))
-                     : "有新版本可用")
+                     : I18n.t("有新版本可用"))
             }
         }
     }
@@ -185,7 +187,7 @@ struct RootView: View {
         showUpdateAlert = true
     }
 
-    /// 仅 DEBUG：UI 验收可通过启动参数直达页面（`-pexiovInitialRoute search|about|ai|login|user:<id>|detail:<id>|novel:<id>`）。
+    /// 仅 DEBUG：UI 验收可通过启动参数直达页面（`-pexiovInitialRoute search|about|ai|settings|login|user:<id>|detail:<id>|novel:<id>`）。
     private func applyLaunchRouteIfNeeded() async {
         #if DEBUG
         if didApplyLaunchRoute { return }
@@ -204,6 +206,8 @@ struct RootView: View {
             router.push(.about)
         case "ai":
             router.push(.aiSettings)
+        case "settings":
+            router.push(.settings)
         case "login":
             router.push(.login)
         case "user":

@@ -28,6 +28,7 @@ enum PrefsKeys {
     static let searchPeriod = "search_period"
     static let popularSearch = "popular_search"
     static let appMaterial = "app_material"
+    static let appLanguage = LanguageSettings.storageKey
     static let darkTheme = "dark_theme"
     static let readMode = "read_mode"
     static let legacyMaterialLevel = "material_level"

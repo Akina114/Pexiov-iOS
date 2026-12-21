@@ -55,35 +55,35 @@ struct NovelScreen: View {
     private var authorMeta: String {
         var meta = ""
         if !shown.charLabel.isEmpty { meta += "\(shown.charLabel) · " }
-        if shown.readMinutes > 0 { meta += "约 \(shown.readMinutes) 分钟 · " }
+        if shown.readMinutes > 0 { meta += I18n.f("约 {0} 分钟 · ", String(describing: shown.readMinutes)) }
         meta += "PID \(shown.id)"
         return meta
     }
 
     private var aiButtonText: String {
-        if translating { return "取消翻译" }
+        if translating { return I18n.t("取消翻译") }
         if let progress = translationProgress, progress.complete {
-            return showingTranslation ? "看原文" : "看译文"
+            return showingTranslation ? I18n.t("看原文") : I18n.t("看译文")
         }
         if let progress = translationProgress, progress.done > 0 || !progress.issues.isEmpty {
-            return "继续翻译"
+            return I18n.t("继续翻译")
         }
-        return "AI 翻译"
+        return I18n.t("AI 翻译")
     }
 
     private var aiStatusText: String? {
         if translating {
-            return translateProgress.isEmpty ? "翻译中…" : translateProgress
+            return translateProgress.isEmpty ? I18n.t("翻译中…") : translateProgress
         }
         if let progress = translationProgress, progress.lines.count == paragraphs.count {
             if progress.complete {
-                return showingTranslation ? "已完成 · \(progressCount)" : "原文"
+                return showingTranslation ? I18n.f("已完成 · {0}", String(describing: progressCount)) : I18n.t("原文")
             }
             if progress.done > 0 || !progress.issues.isEmpty {
-                return "已译 \(progress.done)/\(progressCount) · 待译 \(progress.remaining) 段"
+                return I18n.f("已译 {0}/{1} · 待译 {2} 段", String(describing: progress.done), String(describing: progressCount), String(describing: progress.remaining))
             }
         }
-        if !ai.isReady { return "未配置" }
+        if !ai.isReady { return I18n.t("未配置") }
         return nil
     }
 
@@ -99,7 +99,7 @@ struct NovelScreen: View {
                         infoCard
 
                         if let sid = shown.seriesId, sid > 0 {
-                            FlatTextButton(text: "系列目录与追更", fullWidth: true) {
+                            FlatTextButton(text: I18n.t("系列目录与追更"), fullWidth: true) {
                                 router.push(.series(SeriesRef(id: sid, title: shown.seriesTitle ?? "", novel: true)))
                             }
                         }
@@ -145,11 +145,11 @@ struct NovelScreen: View {
                             }()
                             if canShowTranslation, translatedLine == nil {
                                 HStack(spacing: 8) {
-                                    Text("第 \(index + 1) 段 · \(translationProgress?.issues[index]?.label ?? "待翻译") · 原文")
+                                    Text(I18n.f("第 {0} 段 · {1} · 原文", String(describing: index + 1), String(describing: translationProgress?.issues[index]?.label ?? I18n.t("待翻译"))))
                                         .font(.system(size: 11))
                                         .foregroundStyle(colors.onSurfaceVariant)
                                     if !translating {
-                                        FlatTextButton(text: "重试此段") {
+                                        FlatTextButton(text: I18n.t("重试此段")) {
                                             translate(only: index)
                                         }
                                     }
@@ -173,7 +173,7 @@ struct NovelScreen: View {
                                     }
                                 )
                             if index == paragraphs.count - 1 {
-                                Text("— 完 —")
+                                Text(I18n.t("— 完 —"))
                                     .font(.system(size: 12))
                                     .foregroundStyle(colors.onSurfaceVariant)
                                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -227,7 +227,7 @@ struct NovelScreen: View {
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() },
                 trailing: AnyView(
-                    GlassIconButton(systemName: "arrow.down.to.line", label: "保存为 txt") {
+                    GlassIconButton(systemName: "arrow.down.to.line", label: I18n.t("保存为 txt")) {
                         saveTxt()
                     }
                 )
@@ -243,7 +243,7 @@ struct NovelScreen: View {
                 if let loaded {
                     detail = loaded
                 } else {
-                    error = ErrorText.of(message: "加载失败")
+                    error = ErrorText.of(message: I18n.t("加载失败"))
                 }
             }
             if let seriesId = loaded?.seriesId ?? novel.seriesId, seriesId > 0 {
@@ -300,7 +300,7 @@ struct NovelScreen: View {
                         onOpenUser: { router.push(.user($0)) }
                     )
                     if let series = shown.seriesTitle {
-                        Text("系列：\(series)" + (shown.seriesOrder.map { " · 第 \($0) 话" } ?? ""))
+                        Text(I18n.f("系列：{0}", String(describing: series)) + (shown.seriesOrder.map { I18n.f(" · 第 {0} 话", String(describing: $0)) } ?? ""))
                             .font(.system(size: 10.5))
                             .foregroundStyle(colors.onSurfaceVariant)
                     }
@@ -317,8 +317,8 @@ struct NovelScreen: View {
                 // 卡片右上角：复制全文（普通圆钮，不用玻璃控件）
                 Button {
                     UIPasteboard.general.string = detail?.content ?? ""
-                    hint = "已复制到剪贴板"
-                    toast.show("已复制全文")
+                    hint = I18n.t("已复制到剪贴板")
+                    toast.show(I18n.t("已复制全文"))
                     Haptics.shared.impact(.light)
                 } label: {
                     Image(systemName: "doc.on.doc")
@@ -330,7 +330,7 @@ struct NovelScreen: View {
                 }
                 .buttonStyle(.plain)
                 .padding(8)
-                .accessibilityLabel("复制全文")
+                .accessibilityLabel(I18n.t("复制全文"))
             }
         }
     }
@@ -348,15 +348,15 @@ struct NovelScreen: View {
                             showingTranslation.toggle()
                         }
                     } else if !ai.isReady {
-                        hint = "先到 AI 翻译页里启用并配置当前引擎"
-                        toast.show("先配置 AI 翻译")
+                        hint = I18n.t("先到 AI 翻译页里启用并配置当前引擎")
+                        toast.show(I18n.t("先配置 AI 翻译"))
                         router.push(.aiSettings)
                     } else {
                         translate()
                     }
                 }
                 if !translating, translationProgress?.complete != true, !paragraphs.isEmpty {
-                    FlatTextButton(text: "切换引擎") {
+                    FlatTextButton(text: I18n.t("切换引擎")) {
                         router.push(.aiSettings)
                     }
                 }
@@ -403,8 +403,8 @@ struct NovelScreen: View {
         let source = paragraphs
         guard !source.isEmpty else { return }
         guard ai.isReady else {
-            hint = "先到 AI 翻译页里启用并配置当前引擎"
-            toast.show("先配置 AI 翻译")
+            hint = I18n.t("先到 AI 翻译页里启用并配置当前引擎")
+            toast.show(I18n.t("先配置 AI 翻译"))
             router.push(.aiSettings)
             return
         }
@@ -433,7 +433,7 @@ struct NovelScreen: View {
             showingTranslation = true
         }
         translating = true
-        translateProgress = "翻译中 \(current.done)/\(source.count)"
+        translateProgress = I18n.f("翻译中 {0}/{1}", String(describing: current.done), String(describing: source.count))
         translateRatio = source.count > 0 ? CGFloat(current.done) / CGFloat(source.count) : 0
         let novelId = novel.id
         let task = Task { @MainActor in
@@ -445,7 +445,7 @@ struct NovelScreen: View {
                 rules: rules,
                 language: language,
                 onProgress: { done, total in
-                    self.translateProgress = "翻译中 \(done)/\(total)"
+                    self.translateProgress = I18n.f("翻译中 {0}/{1}", String(describing: done), String(describing: total))
                     self.translateRatio = total > 0 ? CGFloat(done) / CGFloat(total) : 0
                 },
                 checkpoint: { snapshot in
@@ -477,12 +477,12 @@ struct NovelScreen: View {
                 : 0
             if outcome.progress.complete {
                 self.showingTranslation = true
-                self.hint = "已翻译并缓存"
+                self.hint = I18n.t("已翻译并缓存")
             } else if let failure = outcome.failure {
-                self.hint = "翻译未完成：\(failure.message)"
-                self.toast.show("翻译未完成：\(failure.issue.label)")
+                self.hint = I18n.f("翻译未完成：{0}", String(describing: failure.message))
+                self.toast.show(I18n.f("翻译未完成：{0}", String(describing: failure.issue.label)))
             } else if outcome.progress.remaining > 0 {
-                self.hint = "还有 \(outcome.progress.remaining) 段待翻译"
+                self.hint = I18n.f("还有 {0} 段待翻译", String(describing: outcome.progress.remaining))
             }
         }
         translationTask = task
@@ -491,12 +491,12 @@ struct NovelScreen: View {
     private func saveTxt() {
         guard let content = detail?.content,
               !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            hint = "正文还没加载好"
-            toast.show("正文还没加载好")
+            hint = I18n.t("正文还没加载好")
+            toast.show(I18n.t("正文还没加载好"))
             return
         }
-        hint = "保存中…"
-        toast.show("开始保存…")
+        hint = I18n.t("保存中…")
+        toast.show(I18n.t("开始保存…"))
         let snapshot = shown
         Task {
             var text = ""
@@ -509,14 +509,14 @@ struct NovelScreen: View {
             text += content
             let result = await NovelSaver.saveText(
                 fileName: "pixiv_novel_\(snapshot.id).txt",
-                subDir: SettingsStore.shared.saveByType ? "小说" : "",
+                subDir: SettingsStore.shared.saveByType ? I18n.t("小说") : "",
                 text: text
             )
             switch result {
             case .success:
-                hint = "已保存到 文件 App › Pexiov › NexioPixiv"
+                hint = I18n.t("已保存到 文件 App › Pexiov › NexioPixiv")
             case .failure(let error):
-                hint = "保存失败：\(error.localizedDescription)"
+                hint = I18n.f("保存失败：{0}", String(describing: error.localizedDescription))
             }
             toast.show(hint ?? "")
         }

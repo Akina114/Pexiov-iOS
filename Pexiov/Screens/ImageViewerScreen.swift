@@ -152,11 +152,11 @@ struct ImageViewerScreen: View {
         }
         .zoomNavigationTransition(sourceID: zoomSourceID, namespace: zoomNamespace)
         .alert(mangaAlertText, isPresented: $showMangaAlert) {
-            Button("去配置") {
+            Button(I18n.t("去配置")) {
                 showMangaAlert = false
                 router.push(.aiSettings)
             }
-            Button("取消", role: .cancel) {}
+            Button(I18n.t("取消"), role: .cancel) {}
         }
     }
 
@@ -164,7 +164,7 @@ struct ImageViewerScreen: View {
         if let saveState { return saveState }
         var parts: [String] = []
         if pages.count > 1 {
-            parts.append("\(currentPage + 1) / \(pages.count)" + (vertical ? " · 竖读" : " · 左右翻页"))
+            parts.append("\(currentPage + 1) / \(pages.count)" + (vertical ? I18n.t(" · 竖读") : I18n.t(" · 左右翻页")))
         }
         if let mangaStatus {
             parts.append(mangaStatus)
@@ -174,10 +174,10 @@ struct ImageViewerScreen: View {
 
     private var mangaStatus: String? {
         guard isManga else { return nil }
-        if translatingPages.contains(currentPage) { return "翻译中…" }
-        if let error = mangaErrors[currentPage] { return "翻译失败：\(error)" }
+        if translatingPages.contains(currentPage) { return I18n.t("翻译中…") }
+        if let error = mangaErrors[currentPage] { return I18n.f("翻译失败：{0}", String(describing: error)) }
         if showTranslated {
-            return translatedPages[currentPage] != nil ? "嵌字" : "尚未翻译"
+            return translatedPages[currentPage] != nil ? I18n.t("嵌字") : I18n.t("尚未翻译")
         }
         return nil
     }
@@ -253,56 +253,56 @@ struct ImageViewerScreen: View {
 
     private var topChrome: some View {
         HStack(spacing: 8) {
-            RoundIconButton(systemName: "xmark", label: "关闭") {
+            RoundIconButton(systemName: "xmark", label: I18n.t("关闭")) {
                 router.pop()
             }
             Spacer()
             Menu {
-                Button("保存当前页（第 \(currentPage + 1) 页）") {
+                Button(I18n.f("保存当前页（第 {0} 页）", String(describing: currentPage + 1))) {
                     savePages([currentPage])
                 }
                 if pages.count > 1 {
-                    Button("保存全部（\(pages.count) 页）") {
+                    Button(I18n.f("保存全部（{0} 页）", String(describing: pages.count))) {
                         savePages(Array(pages.indices))
                     }
                 }
             } label: {
                 roundIconLabel(systemName: "arrow.down.to.line")
             }
-            .accessibilityLabel("保存")
+            .accessibilityLabel(I18n.t("保存"))
 
             if isManga {
                 Menu {
-                    Button(showTranslated ? "查看原图" : "查看嵌字") {
+                    Button(showTranslated ? I18n.t("查看原图") : I18n.t("查看嵌字")) {
                         showTranslated.toggle()
                         if showTranslated, translatedPages[currentPage] == nil {
                             translatePage(currentPage)
                         }
                     }
-                    Button(translatedPages[currentPage] == nil ? "翻译当前页" : "重译当前页") {
+                    Button(translatedPages[currentPage] == nil ? I18n.t("翻译当前页") : I18n.t("重译当前页")) {
                         translatePage(currentPage, force: translatedPages[currentPage] != nil)
                     }
                     if pages.count > 1 {
-                        Button("翻译全部页") {
+                        Button(I18n.t("翻译全部页")) {
                             translateAllPages()
                         }
                     }
                 } label: {
                     roundIconLabel(systemName: "character.book.closed")
                 }
-                .accessibilityLabel("漫画翻译")
+                .accessibilityLabel(I18n.t("漫画翻译"))
             }
 
             if pages.count > 1 {
                 RoundIconButton(
                     systemName: vertical ? "arrow.left.arrow.right" : "arrow.up.arrow.down",
-                    label: vertical ? "切换为侧翻" : "切换为竖读"
+                    label: vertical ? I18n.t("切换为侧翻") : I18n.t("切换为竖读")
                 ) {
                     settings.updateReadMode(vertical ? 0 : 1)
                 }
                 RoundIconButton(
                     systemName: "square.grid.2x2",
-                    label: showThumbs ? "收起缩略图" : "展开缩略图"
+                    label: showThumbs ? I18n.t("收起缩略图") : I18n.t("展开缩略图")
                 ) {
                     showThumbs.toggle()
                 }
@@ -332,7 +332,7 @@ struct ImageViewerScreen: View {
                         )
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("第 \(index + 1) 页")
+                    .accessibilityLabel(I18n.f("第 {0} 页", String(describing: index + 1)))
                 }
             }
             .padding(.horizontal, 12)
@@ -356,7 +356,7 @@ struct ImageViewerScreen: View {
     private func translatePage(_ index: Int, force: Bool = false) {
         guard isManga else { return }
         guard ai.isReady else {
-            mangaAlertText = "先启用翻译并配置当前引擎喵"
+            mangaAlertText = I18n.t("先启用翻译并配置当前引擎喵")
             showMangaAlert = true
             return
         }
@@ -368,7 +368,7 @@ struct ImageViewerScreen: View {
     private func translateAllPages() {
         guard isManga else { return }
         guard ai.isReady else {
-            mangaAlertText = "先启用翻译并配置当前引擎喵"
+            mangaAlertText = I18n.t("先启用翻译并配置当前引擎喵")
             showMangaAlert = true
             return
         }
@@ -400,7 +400,7 @@ struct ImageViewerScreen: View {
                 translatedPages[index] = rendered
                 showTranslated = true
             } else {
-                mangaErrors[index] = "嵌字失败，已保留原图"
+                mangaErrors[index] = I18n.t("嵌字失败，已保留原图")
             }
         }
         translatingPages.remove(index)
@@ -416,7 +416,7 @@ struct ImageViewerScreen: View {
         Task {
             var ok = 0
             for (step, index) in indices.enumerated() {
-                saveState = "保存中 \(step + 1) / \(indices.count)"
+                saveState = I18n.f("保存中 {0} / {1}", String(describing: step + 1), String(describing: indices.count))
                 let base = illustId > 0 ? "pixiv_\(illustId)_p\(index)" : "pixiv_p\(index)"
                 let url = snapshot.indices.contains(index) ? snapshot[index] : ""
                 let result = await ImageSaver.saveOriginal(
@@ -425,7 +425,7 @@ struct ImageViewerScreen: View {
                 )
                 if case .success = result { ok += 1 }
             }
-            saveState = "已保存 \(ok) / \(indices.count) 到相册"
+            saveState = I18n.f("已保存 {0} / {1} 到相册", String(describing: ok), String(describing: indices.count))
             saving = false
         }
     }

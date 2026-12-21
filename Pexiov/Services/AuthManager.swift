@@ -56,7 +56,7 @@ final class AuthManager: ObservableObject {
     func login() async -> Result<Void, Error> {
         let urlString = buildLoginUrl()
         guard let url = URL(string: urlString) else {
-            return .failure(PixivError.message("登录地址无效"))
+            return .failure(PixivError.message(I18n.t("登录地址无效")))
         }
         let callback: URL?
         do {
@@ -65,7 +65,7 @@ final class AuthManager: ObservableObject {
             return .failure(error)
         }
         guard let callback, let code = AuthCore.extractCode(from: callback) else {
-            return .failure(PixivError.message("登录失败，请重试"))
+            return .failure(PixivError.message(I18n.t("登录失败，请重试")))
         }
         return await exchangeCode(code)
     }
@@ -78,7 +78,7 @@ final class AuthManager: ObservableObject {
             ) { callbackURL, error in
                 if let error {
                     if let asError = error as? ASWebAuthenticationSessionError, asError.code == .canceledLogin {
-                        continuation.resume(throwing: PixivError.message("已取消登录"))
+                        continuation.resume(throwing: PixivError.message(I18n.t("已取消登录")))
                     } else {
                         continuation.resume(throwing: error)
                     }
@@ -91,7 +91,7 @@ final class AuthManager: ObservableObject {
             self.webAuthSession = session
             if !session.start() {
                 self.webAuthSession = nil
-                continuation.resume(throwing: PixivError.message("无法打开登录页"))
+                continuation.resume(throwing: PixivError.message(I18n.t("无法打开登录页")))
             }
         }
     }
@@ -188,7 +188,7 @@ final class AuthManager: ObservableObject {
     func loginWithRefreshToken(_ raw: String) async -> Result<Void, Error> {
         let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty, !cleaned.contains(where: { $0.isWhitespace }) else {
-            return .failure(PixivError.message("请输入完整的 Refresh Token"))
+            return .failure(PixivError.message(I18n.t("请输入完整的 Refresh Token")))
         }
         do {
             let token = try await postToken(form: AuthCore.refreshForm(refreshToken: cleaned))
@@ -201,17 +201,17 @@ final class AuthManager: ObservableObject {
 
     /// 主动换一枚新凭证（会轮换 refresh token）；失败时旧令牌仍可用。
     func refreshAccount() async -> Result<Void, Error> {
-        guard isLoggedIn else { return .failure(PixivError.message("未登录")) }
+        guard isLoggedIn else { return .failure(PixivError.message(I18n.t("未登录"))) }
         if let task = refreshTask {
             _ = await task.value
         }
         let refresh = KeychainStore.string(forKey: PrefsKeys.kcRefreshToken) ?? ""
         guard !refresh.isEmpty else {
-            return .failure(PixivError.message("令牌不可用，请重新登录"))
+            return .failure(PixivError.message(I18n.t("令牌不可用，请重新登录")))
         }
         do {
             let token = try await postToken(form: AuthCore.refreshForm(refreshToken: refresh))
-            guard isLoggedIn else { return .failure(PixivError.message("账号已退出登录")) }
+            guard isLoggedIn else { return .failure(PixivError.message(I18n.t("账号已退出登录"))) }
             storeToken(token)
             return .success(())
         } catch {
@@ -248,7 +248,7 @@ final class AuthManager: ObservableObject {
 
     private func postToken(form: [String: String]) async throws -> AuthToken {
         guard let url = URL(string: AuthCore.tokenUrl) else {
-            throw PixivError.message("登录地址无效")
+            throw PixivError.message(I18n.t("登录地址无效"))
         }
         let time = AuthCore.clientTime()
         let hash = AuthCore.clientHash(time: time)
@@ -266,7 +266,7 @@ final class AuthManager: ObservableObject {
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
             let text = String(data: data, encoding: .utf8) ?? ""
-            throw PixivError.message("登录失败 HTTP \(code): \(String(text.prefix(200)))")
+            throw PixivError.message(I18n.f("登录失败 HTTP {0}: {1}", String(describing: code), String(describing: String(text.prefix(200)))))
         }
         return try AuthCore.parseTokenResponse(data)
     }

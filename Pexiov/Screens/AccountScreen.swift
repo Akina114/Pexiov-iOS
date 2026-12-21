@@ -15,52 +15,52 @@ struct AccountScreen: View {
 
     private var infoRows: [(String, String)] {
         let info = auth.accountInfo
-        let email = info.maskedEmail.isEmpty ? "未提供" : info.maskedEmail
+        let email = info.maskedEmail.isEmpty ? I18n.t("未提供") : info.maskedEmail
         let verified: String
         switch info.verified {
-        case true: verified = "已验证"
-        case false: verified = "未验证"
-        case nil: verified = "未知"
+        case true: verified = I18n.t("已验证")
+        case false: verified = I18n.t("未验证")
+        case nil: verified = I18n.t("未知")
         }
         let rating: String
         switch info.rating {
-        case 0: rating = "全年龄"
+        case 0: rating = I18n.t("全年龄")
         case 1: rating = "R-18"
         case 2: rating = "R-18G"
-        default: rating = "未知"
+        default: rating = I18n.t("未知")
         }
         let method: String
         switch info.method {
-        case "web": method = "网页授权"
+        case "web": method = I18n.t("网页授权")
         case "token": method = "Refresh Token"
-        case "": method = "未知"
+        case "": method = I18n.t("未知")
         default: method = info.method
         }
         let premium: String
         if info.premium == true || auth.isPremium {
-            premium = "pixiv 会员"
+            premium = I18n.t("pixiv 会员")
         } else if info.premium == false {
-            premium = "普通用户"
+            premium = I18n.t("普通用户")
         } else {
-            premium = "未知"
+            premium = I18n.t("未知")
         }
         let expires: String
         if info.expiresAt > 0 {
             let date = Date(timeIntervalSince1970: Double(info.expiresAt) / 1000)
             expires = date.formatted(date: .abbreviated, time: .shortened)
         } else {
-            expires = "未知"
+            expires = I18n.t("未知")
         }
         return [
-            ("昵称", auth.userName.isEmpty ? "-" : auth.userName),
-            ("用户名", info.handle.isEmpty ? "-" : "@\(info.handle)"),
+            (I18n.t("昵称"), auth.userName.isEmpty ? "-" : auth.userName),
+            (I18n.t("用户名"), info.handle.isEmpty ? "-" : "@\(info.handle)"),
             ("UID", String(auth.userId)),
-            ("邮箱", email),
-            ("邮箱验证", verified),
-            ("内容分级", rating),
-            ("会员状态", premium),
-            ("登录方式", method),
-            ("凭证到期", expires),
+            (I18n.t("邮箱"), email),
+            (I18n.t("邮箱验证"), verified),
+            (I18n.t("内容分级"), rating),
+            (I18n.t("会员状态"), premium),
+            (I18n.t("登录方式"), method),
+            (I18n.t("凭证到期"), expires),
         ]
     }
 
@@ -70,7 +70,7 @@ struct AccountScreen: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 10) {
                     ScrollOffsetReporter()
-                    SettingsGroup(title: "账号资料") {
+                    SettingsGroup(title: I18n.t("账号资料")) {
                         ForEach(Array(infoRows.enumerated()), id: \.offset) { index, row in
                             BasicRow(title: row.0, summary: row.1)
                                 .preferenceClip(position(index: index, count: infoRows.count))
@@ -79,16 +79,16 @@ struct AccountScreen: View {
 
                     SettingsGroup(title: "Refresh Token") {
                         ArrowRow(
-                            title: "导出 Token",
-                            summary: "看一眼或者复制走，只给自己的设备用喵"
+                            title: I18n.t("导出 Token"),
+                            summary: I18n.t("看一眼或者复制走，只给自己的设备用喵")
                         ) {
                             router.push(.tokenExport)
                         }
                         .preferenceClip(.first)
 
                         ArrowRow(
-                            title: "换一枚新凭证",
-                            summary: "觉得令牌旧了、不太好使，就点这里重拿一枚喵"
+                            title: I18n.t("换一枚新凭证"),
+                            summary: I18n.t("觉得令牌旧了、不太好使，就点这里重拿一枚喵")
                         ) {
                             renew()
                         }
@@ -96,7 +96,7 @@ struct AccountScreen: View {
                     }
 
                     if busy {
-                        Text("正在更新凭证，稍等一下喵…")
+                        Text(I18n.t("正在更新凭证，稍等一下喵…"))
                             .font(.system(size: 12))
                             .foregroundStyle(colors.onSurfaceVariant)
                     } else if !status.isEmpty {
@@ -106,7 +106,7 @@ struct AccountScreen: View {
                     }
 
                     SettingsGroup(title: "pixiv") {
-                        ArrowRow(title: "在浏览器打开账号主页", summary: "pixiv.net/users/\(auth.userId)") {
+                        ArrowRow(title: I18n.t("在浏览器打开账号主页"), summary: "pixiv.net/users/\(auth.userId)") {
                             if let url = URL(string: "https://www.pixiv.net/users/\(auth.userId)") {
                                 openURL(url)
                             }
@@ -121,7 +121,7 @@ struct AccountScreen: View {
             .trackScrollOffset { scrollOffset = $0 }
 
             DetailTopBar(
-                title: "账号",
+                title: I18n.t("账号"),
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() }
@@ -146,9 +146,9 @@ struct AccountScreen: View {
             busy = false
             switch result {
             case .success:
-                status = "换好了，新凭证收着"
+                status = I18n.t("换好了，新凭证收着")
             case .failure:
-                status = "没换成，旧的还能用"
+                status = I18n.t("没换成，旧的还能用")
             }
         }
     }
@@ -177,8 +177,8 @@ struct TokenScreen: View {
                     SettingsGroup(title: "Refresh Token") {
                         VStack(alignment: .leading, spacing: 12) {
                             Text(export
-                                 ? "拿着这枚令牌就能进，别给陌生人，也别粘到可疑的地方喵"
-                                 : "把令牌贴进来就行，不用开网页喵")
+                                 ? I18n.t("拿着这枚令牌就能进，别给陌生人，也别粘到可疑的地方喵")
+                                 : I18n.t("把令牌贴进来就行，不用开网页喵"))
                                 .font(.system(size: 12))
                                 .foregroundStyle(colors.onSurfaceVariant)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -206,7 +206,7 @@ struct TokenScreen: View {
             .trackScrollOffset { scrollOffset = $0 }
 
             DetailTopBar(
-                title: export ? "导出 Token" : "使用 Refresh Token 登录",
+                title: export ? I18n.t("导出 Token") : I18n.t("使用 Refresh Token 登录"),
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() }
@@ -231,14 +231,14 @@ struct TokenScreen: View {
             .textSelection(.enabled)
 
         HStack(spacing: 10) {
-            FlatTextButton(text: visible ? "隐藏" : "查看", fullWidth: true) {
+            FlatTextButton(text: visible ? I18n.t("隐藏") : I18n.t("查看"), fullWidth: true) {
                 if visible {
                     visible = false
                     text = ""
                 } else {
                     let secret = auth.exportRefreshToken()
                     if secret.isEmpty {
-                        message = "令牌不可用，请重新登录"
+                        message = I18n.t("令牌不可用，请重新登录")
                     } else {
                         text = secret
                         visible = true
@@ -246,13 +246,13 @@ struct TokenScreen: View {
                     }
                 }
             }
-            FlatTextButton(text: "复制", primary: true, fullWidth: true) {
+            FlatTextButton(text: I18n.t("复制"), primary: true, fullWidth: true) {
                 let secret = auth.exportRefreshToken()
                 if secret.isEmpty {
-                    message = "令牌不可用，请重新登录"
+                    message = I18n.t("令牌不可用，请重新登录")
                 } else {
                     UIPasteboard.general.string = secret
-                    message = "复制好了，收好别弄丢喵"
+                    message = I18n.t("复制好了，收好别弄丢喵")
                     text = ""
                     visible = false
                 }
@@ -297,7 +297,7 @@ struct TokenScreen: View {
         )
 
         FlatTextButton(
-            text: busy ? "登录中…" : "登录",
+            text: busy ? I18n.t("登录中…") : I18n.t("登录"),
             primary: true,
             enabled: !busy,
             fullWidth: true
@@ -310,7 +310,7 @@ struct TokenScreen: View {
         guard !busy else { return }
         let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !input.isEmpty, !input.contains(where: { $0.isWhitespace }) else {
-            message = "请输入完整的 Refresh Token"
+            message = I18n.t("请输入完整的 Refresh Token")
             return
         }
         busy = true
@@ -326,7 +326,7 @@ struct TokenScreen: View {
                 Haptics.shared.success()
                 router.popToRoot()
             case .failure:
-                message = "登录失败，请检查令牌和网络"
+                message = I18n.t("登录失败，请检查令牌和网络")
             }
         }
     }

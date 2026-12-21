@@ -35,7 +35,7 @@ struct FollowingScreen: View {
                 VStack(spacing: 0) {
                     ScrollOffsetReporter()
                     VStack(alignment: .leading, spacing: 12) {
-                        NexioSegmentedControl(options: ["公开", "匿名"], selectedIndex: selected) { index in
+                        NexioSegmentedControl(options: [I18n.t("公开"), I18n.t("匿名")], selectedIndex: selected) { index in
                             selected = index
                         }
                         content
@@ -48,12 +48,12 @@ struct FollowingScreen: View {
             .trackScrollOffset { scrollOffset = $0 }
 
             DetailTopBar(
-                title: "关注的作者",
+                title: I18n.t("关注的作者"),
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() },
                 trailing: AnyView(
-                    GlassIconButton(systemName: "arrow.clockwise", label: "刷新关注列表", size: 40, iconSize: 17) {
+                    GlassIconButton(systemName: "arrow.clockwise", label: I18n.t("刷新关注列表"), size: 40, iconSize: 17) {
                         Task { await load(offset: 0, reset: true) }
                     }
                     .disabled(loading)
@@ -70,10 +70,10 @@ struct FollowingScreen: View {
     private var content: some View {
         if owner <= 0 {
             VStack(alignment: .leading, spacing: 8) {
-                Text("先登录 pixiv 再来查看关注列表喵")
+                Text(I18n.t("先登录 pixiv 再来查看关注列表喵"))
                     .font(.system(size: 13))
                     .foregroundStyle(colors.onSurfaceVariant)
-                FlatTextButton(text: "去登录") {
+                FlatTextButton(text: I18n.t("去登录")) {
                     router.push(.login)
                 }
             }
@@ -94,10 +94,10 @@ struct FollowingScreen: View {
 
     private var retryView: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("关注列表没加载好，再试一次喵")
+            Text(I18n.t("关注列表没加载好，再试一次喵"))
                 .font(.system(size: 13))
                 .foregroundStyle(colors.onSurfaceVariant)
-            FlatTextButton(text: "重试") {
+            FlatTextButton(text: I18n.t("重试")) {
                 Task { await load(offset: 0, reset: true) }
             }
         }
@@ -110,10 +110,10 @@ struct FollowingScreen: View {
         VStack(spacing: 8) {
             if let failure = failedOffset {
                 if failure > 0 {
-                    Text("关注列表没加载好，再试一次喵")
+                    Text(I18n.t("关注列表没加载好，再试一次喵"))
                         .font(.system(size: 13))
                         .foregroundStyle(colors.onSurfaceVariant)
-                    FlatTextButton(text: "重试") {
+                    FlatTextButton(text: I18n.t("重试")) {
                         Task { await load(offset: failure, reset: false) }
                     }
                 }
@@ -124,11 +124,11 @@ struct FollowingScreen: View {
                         await load(offset: next, reset: false)
                     }
             } else if page?.authors.isEmpty == true {
-                hint("这里还没有关注的作者喵")
+                hint(I18n.t("这里还没有关注的作者喵"))
             } else if authors.isEmpty {
-                hint("已屏蔽所有关注的作者")
+                hint(I18n.t("已屏蔽所有关注的作者"))
             } else {
-                hint("关注的作者都在这里了喵")
+                hint(I18n.t("关注的作者都在这里了喵"))
             }
         }
         .frame(maxWidth: .infinity)

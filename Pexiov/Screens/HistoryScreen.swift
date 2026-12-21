@@ -22,7 +22,7 @@ struct HistoryScreen: View {
                 VStack(alignment: .leading, spacing: 12) {
                     ScrollOffsetReporter()
                     if history.entries.isEmpty {
-                        StateCard(text: "还没有浏览记录")
+                        StateCard(text: I18n.t("还没有浏览记录"))
                             .padding(.top, 24)
                     } else {
                         NexioCard(cornerRadius: 20, padding: 0) {
@@ -41,33 +41,33 @@ struct HistoryScreen: View {
             .trackScrollOffset { scrollOffset = $0 }
 
             DetailTopBar(
-                title: "浏览历史",
+                title: I18n.t("浏览历史"),
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() },
                 trailing: AnyView(
-                    GlassIconButton(systemName: "trash", label: "清空历史", size: 40, iconSize: 17) {
+                    GlassIconButton(systemName: "trash", label: I18n.t("清空历史"), size: 40, iconSize: 17) {
                         confirmClear = true
                     }
                 )
             )
             .frame(maxWidth: .infinity, alignment: .top)
         }
-        .alert("清空浏览历史？", isPresented: $confirmClear) {
-            Button("取消", role: .cancel) {}
-            Button("清空", role: .destructive) {
+        .alert(I18n.t("清空浏览历史？"), isPresented: $confirmClear) {
+            Button(I18n.t("取消"), role: .cancel) {}
+            Button(I18n.t("清空"), role: .destructive) {
                 history.clear()
             }
         } message: {
-            Text("小说阅读进度也会一起清除")
+            Text(I18n.t("小说阅读进度也会一起清除"))
         }
     }
 
     private func kindLabel(_ kind: HistoryKind) -> String {
         switch kind {
-        case .artwork: return "作品"
-        case .user: return "画师"
-        case .novel: return "小说"
+        case .artwork: return I18n.t("作品")
+        case .user: return I18n.t("画师")
+        case .novel: return I18n.t("小说")
         }
     }
 
@@ -94,7 +94,7 @@ struct HistoryScreen: View {
                             .font(.system(size: 10.5))
                             .foregroundStyle(colors.onSurfaceVariant)
                         if let progress = entry.progress, entry.kind == .novel, progress.count > 0 {
-                            Text("· 读到第 \(progress.paragraph + 1)/\(progress.count) 段")
+                            Text(I18n.f("· 读到第 {0}/{1} 段", String(describing: progress.paragraph + 1), String(describing: progress.count)))
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(colors.onSurfaceVariant)
                                 .lineLimit(1)

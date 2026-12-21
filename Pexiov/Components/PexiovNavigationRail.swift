@@ -55,13 +55,15 @@ struct PexiovNavigationRail: View {
     @Environment(\.pexMetrics) private var metrics
     @Environment(\.pexiovColors) private var colors
 
-    private let items: [(icon: String, label: String)] = [
-        ("megaphone.fill", "推荐"),
-        ("arrow.up.arrow.down", "排行"),
-        ("person.2.fill", "动态"),
-        ("heart.fill", "星标"),
-        ("person.crop.circle.fill", "我的"),
-    ]
+    private var items: [(icon: String, label: String)] {
+        [
+            ("megaphone.fill", I18n.t("推荐")),
+            ("arrow.up.arrow.down", I18n.t("排行")),
+            ("person.2.fill", I18n.t("动态")),
+            ("heart.fill", I18n.t("星标")),
+            ("person.crop.circle.fill", I18n.t("我的")),
+        ]
+    }
 
     var body: some View {
         let expanded = TabletNavMetrics.isExpanded(sideExpanded: state.expanded, isPortrait: metrics.isPortrait)

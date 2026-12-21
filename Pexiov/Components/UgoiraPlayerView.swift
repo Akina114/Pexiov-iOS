@@ -85,10 +85,10 @@ struct UgoiraPlayerView: View {
             colors.surfaceVariant
             if failed {
                 VStack(spacing: 8) {
-                    Text("动图没加载好，再试一次喵")
+                    Text(I18n.t("动图没加载好，再试一次喵"))
                         .font(.system(size: 13))
                         .foregroundStyle(colors.onSurfaceVariant)
-                    FlatTextButton(text: "重试") {
+                    FlatTextButton(text: I18n.t("重试")) {
                         attempt += 1
                     }
                 }

@@ -11,11 +11,11 @@ enum HomeTab: String, CaseIterable, Hashable {
 
     var label: String {
         switch self {
-        case .recommend: return "推荐"
-        case .ranking: return "排行"
-        case .feed: return "动态"
-        case .favorites: return "星标"
-        case .profile: return "我的"
+        case .recommend: return I18n.t("推荐")
+        case .ranking: return I18n.t("排行")
+        case .feed: return I18n.t("动态")
+        case .favorites: return I18n.t("星标")
+        case .profile: return I18n.t("我的")
         }
     }
 

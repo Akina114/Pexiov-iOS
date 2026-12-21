@@ -21,7 +21,7 @@ struct SeriesScreen: View {
 
     private var owner: Int64 { store.currentOwner }
     private var filter: SeriesFilter { SeriesFilter.current }
-    private var kindTitle: String { ref.novel ? "小说系列" : "漫画系列" }
+    private var kindTitle: String { ref.novel ? I18n.t("小说系列") : I18n.t("漫画系列") }
 
     private var signature: String {
         "\(owner)|\(ref.key)|\(settings.r18Enabled)|\(settings.r18gEnabled)|\(settings.showAi)|\(mutes.rules.encode())"
@@ -51,7 +51,7 @@ struct SeriesScreen: View {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     ScrollOffsetReporter()
                     if owner <= 0 {
-                        SeriesCaption(text: "先到「设置」登录 pixiv，再来追更喵")
+                        SeriesCaption(text: I18n.t("先到「设置」登录 pixiv，再来追更喵"))
                             .padding(.top, 24)
                     } else {
                         intro
@@ -94,11 +94,11 @@ struct SeriesScreen: View {
             if let page {
                 let count = page.total > 0 ? "\(rows.count) / \(page.total)" : "\(rows.count)"
                 let unread = rows.filter { !readIds.contains($0.summary.id) }.count
-                SeriesCaption(text: "已显示 \(count)  ·  未读 \(unread)  ·  仅本机追更")
+                SeriesCaption(text: I18n.f("已显示 {0}  ·  未读 {1}  ·  仅本机追更", String(describing: count), String(describing: unread)))
             }
             HStack(spacing: 10) {
                 if followed || page != nil {
-                    FlatTextButton(text: followed ? "取消追更" : "追更") {
+                    FlatTextButton(text: followed ? I18n.t("取消追更") : I18n.t("追更")) {
                         if followed {
                             store.unfollow(account: owner, ref: ref)
                         } else if let page {
@@ -107,7 +107,7 @@ struct SeriesScreen: View {
                     }
                 }
                 if let latest = page?.latest {
-                    FlatTextButton(text: readIds.contains(latest.summary.id) ? "重读最新篇" : "读最新篇") {
+                    FlatTextButton(text: readIds.contains(latest.summary.id) ? I18n.t("重读最新篇") : I18n.t("读最新篇")) {
                         open(latest)
                     }
                 }
@@ -121,23 +121,23 @@ struct SeriesScreen: View {
     private var footer: some View {
         VStack(alignment: .leading, spacing: 8) {
             if loading {
-                SeriesCaption(text: "加载中…")
+                SeriesCaption(text: I18n.t("加载中…"))
             } else if let problem {
                 SeriesCaption(text: problem)
-                FlatTextButton(text: "重试", fullWidth: true) {
+                FlatTextButton(text: I18n.t("重试"), fullWidth: true) {
                     Task { await loadMore() }
                 }
             } else if page?.nextUrl != nil {
                 if rows.isEmpty {
-                    SeriesCaption(text: "当前页没有可显示的作品")
+                    SeriesCaption(text: I18n.t("当前页没有可显示的作品"))
                 }
-                FlatTextButton(text: "加载更多", fullWidth: true) {
+                FlatTextButton(text: I18n.t("加载更多"), fullWidth: true) {
                     Task { await loadMore() }
                 }
             } else if rows.isEmpty {
-                SeriesCaption(text: "暂无可显示的作品，请检查内容过滤设置")
+                SeriesCaption(text: I18n.t("暂无可显示的作品，请检查内容过滤设置"))
             } else {
-                SeriesCaption(text: "目录翻到底了喵")
+                SeriesCaption(text: I18n.t("目录翻到底了喵"))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -242,15 +242,15 @@ struct SeriesShelfScreen: View {
                 LazyVStack(alignment: .leading, spacing: 10) {
                     ScrollOffsetReporter()
                     if owner <= 0 {
-                        SeriesCaption(text: "先到「设置」登录 pixiv，再来追更喵")
+                        SeriesCaption(text: I18n.t("先到「设置」登录 pixiv，再来追更喵"))
                             .padding(.top, 24)
                     } else if store.storageFailed {
-                        SeriesCaption(text: "无法读写本机追更记录")
-                        FlatTextButton(text: "重试", fullWidth: true) {
+                        SeriesCaption(text: I18n.t("无法读写本机追更记录"))
+                        FlatTextButton(text: I18n.t("重试"), fullWidth: true) {
                             store.retryStorage()
                         }
                     } else if rows.isEmpty {
-                        SeriesCaption(text: "架子还空着喵。在漫画或小说的系列目录点「追更」，就能放到这里啦")
+                        SeriesCaption(text: I18n.t("架子还空着喵。在漫画或小说的系列目录点「追更」，就能放到这里啦"))
                             .padding(.top, 24)
                     } else {
                         summary
@@ -266,7 +266,7 @@ struct SeriesShelfScreen: View {
             .trackScrollOffset { scrollOffset = $0 }
 
             DetailTopBar(
-                title: "追更架",
+                title: I18n.t("追更架"),
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: onBack
@@ -284,12 +284,12 @@ struct SeriesShelfScreen: View {
     @ViewBuilder
     private var summary: some View {
         VStack(alignment: .leading, spacing: 8) {
-            SeriesCaption(text: "最新篇未读 \(rows.filter(\.unread).count) / \(rows.count)  ·  未读排前面，再按更新排喵")
+            SeriesCaption(text: I18n.f("最新篇未读 {0} / {1}  ·  未读排前面，再按更新排喵", String(describing: rows.filter(\.unread).count), String(describing: rows.count)))
             if store.busy {
-                SeriesCaption(text: "看看有没有新篇喵…")
+                SeriesCaption(text: I18n.t("看看有没有新篇喵…"))
             } else {
                 let hasIssues = rows.contains { store.issues[$0.key] != nil }
-                FlatTextButton(text: hasIssues ? "重试检查更新" : "检查更新", fullWidth: true) {
+                FlatTextButton(text: hasIssues ? I18n.t("重试检查更新") : I18n.t("检查更新"), fullWidth: true) {
                     Task { await store.checkUpdates() }
                 }
             }
@@ -299,10 +299,10 @@ struct SeriesShelfScreen: View {
 
     @ViewBuilder
     private func shelfRow(_ row: SeriesEntry) -> some View {
-        let kind = row.ref.novel ? "小说" : "漫画"
+        let kind = row.ref.novel ? I18n.t("小说") : I18n.t("漫画")
         let status: String = {
-            guard row.latest != nil else { return "暂无可显示的最新篇" }
-            return row.unread ? "最新篇未读" : "最新篇已读"
+            guard row.latest != nil else { return I18n.t("暂无可显示的最新篇") }
+            return row.unread ? I18n.t("最新篇未读") : I18n.t("最新篇已读")
         }()
         let date = String((row.latest?.date ?? "").prefix(10))
         Button {
@@ -320,7 +320,7 @@ struct SeriesShelfScreen: View {
                     SeriesCaption(text: latest.title.isEmpty ? "#\(latest.id)" : latest.title)
                 }
                 if let issue = store.issues[row.key] {
-                    SeriesCaption(text: "这次没刷新成功，先看看上次的记录吧")
+                    SeriesCaption(text: I18n.t("这次没刷新成功，先看看上次的记录吧"))
                     SeriesCaption(text: issue)
                 }
             }
@@ -363,7 +363,7 @@ private struct SeriesChapterRow: View {
                 VStack(alignment: .leading, spacing: 5) {
                     let size = novel?.charLabel ?? illust?.pageLabel ?? ""
                     let date = String(chapter.summary.date.prefix(10))
-                    let meta = [read ? "已读" : "未读", date, size].filter { !$0.isEmpty }.joined(separator: "  ·  ")
+                    let meta = [read ? I18n.t("已读") : I18n.t("未读"), date, size].filter { !$0.isEmpty }.joined(separator: "  ·  ")
                     SeriesCaption(text: meta, highlight: !read)
                     Text(chapter.summary.title.isEmpty ? "#\(chapter.summary.id)" : chapter.summary.title)
                         .font(.system(size: 14, weight: .medium))

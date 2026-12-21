@@ -40,7 +40,7 @@ actor PixivRepository {
     /// R18 排行需要登录态：走 App API。date 为 YYYYMMDD，可翻历史。
     func rankingR18(mode: RankingMode, page: Int = 1, date: String? = nil) async throws -> [Illust] {
         guard let token = await AuthManager.shared.accessToken() else {
-            throw PixivError.message("R18 排行需要先登录")
+            throw PixivError.message(I18n.t("R18 排行需要先登录"))
         }
         var request = URLRequest(url: try url(PixivUrls.r18Ranking(mode, page: page, date: date)))
         request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
@@ -49,7 +49,7 @@ actor PixivRepository {
         let (data, response) = try await session.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
-            throw PixivError.message("HTTP \(code)（可能需要账号开启 R-18 显示）")
+            throw PixivError.message(I18n.f("HTTP {0}（可能需要账号开启 R-18 显示）", String(describing: code)))
         }
         return PixivParsers.parseAppRanking(String(data: data, encoding: .utf8) ?? "")
     }
@@ -68,7 +68,7 @@ actor PixivRepository {
     private func bookmarkRequest(urlString: String, form: [String: String]) async -> Result<Void, Error> {
         do {
             guard let token = await AuthManager.shared.accessToken() else {
-                throw PixivError.message("未登录")
+                throw PixivError.message(I18n.t("未登录"))
             }
             var request = URLRequest(url: try url(urlString))
             request.httpMethod = "POST"
@@ -111,7 +111,7 @@ actor PixivRepository {
     func setFollowing(userId: Int64, follow: Bool) async -> Result<Void, Error> {
         do {
             guard let token = await AuthManager.shared.accessToken() else {
-                throw PixivError.message("未登录")
+                throw PixivError.message(I18n.t("未登录"))
             }
             // 实测：v2/user/follow 返回「端点不存在」，关注用 v1/user/follow/add
             let target = follow ? PixivUrls.followAdd : PixivUrls.followDelete
@@ -163,7 +163,7 @@ actor PixivRepository {
         let (data, response) = try await session.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
-            throw PixivError.message("推荐加载失败 HTTP \(code)")
+            throw PixivError.message(I18n.f("推荐加载失败 HTTP {0}", String(describing: code)))
         }
         return PixivParsers.parseRecommendBatch(String(data: data, encoding: .utf8) ?? "")
     }
@@ -296,7 +296,7 @@ actor PixivRepository {
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
             if page > 1 { return RecommendBatch(items: [], nextUrl: nil) }
-            throw PixivError.message("搜索失败 HTTP \(code)")
+            throw PixivError.message(I18n.f("搜索失败 HTTP {0}", String(describing: code)))
         }
         return PixivParsers.parseRecommendBatch(String(data: data, encoding: .utf8) ?? "")
     }
@@ -493,7 +493,7 @@ actor PixivRepository {
         let (data, response) = try await session.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
-            throw PixivError.message("用户搜索失败 HTTP \(code)")
+            throw PixivError.message(I18n.f("用户搜索失败 HTTP {0}", String(describing: code)))
         }
         return PixivParsers.parseUserPreviews(String(data: data, encoding: .utf8) ?? "")
     }
@@ -643,7 +643,7 @@ actor PixivRepository {
 
     private func url(_ string: String) throws -> URL {
         guard let u = URL(string: string) else {
-            throw PixivError.message("地址无效")
+            throw PixivError.message(I18n.t("地址无效"))
         }
         return u
     }

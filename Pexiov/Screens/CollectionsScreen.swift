@@ -44,7 +44,7 @@ struct CollectionsScreen: View {
             }
 
             DetailTopBar(
-                title: "珍藏册",
+                title: I18n.t("珍藏册"),
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() }
@@ -95,10 +95,10 @@ struct CollectionsScreen: View {
                 .padding(.vertical, 48)
         } else if items.isEmpty {
             VStack(alignment: .leading, spacing: 8) {
-                Text("暂时没有拿到珍藏册，下拉刷新试试")
+                Text(I18n.t("暂时没有拿到珍藏册，下拉刷新试试"))
                     .font(.system(size: 13))
                     .foregroundStyle(colors.onSurfaceVariant)
-                FlatTextButton(text: "在网页里打开") {
+                FlatTextButton(text: I18n.t("在网页里打开")) {
                     if let webURL { openURL(webURL) }
                 }
             }
@@ -122,7 +122,7 @@ struct CollectionsScreen: View {
                     }
                 }
             }
-            Text(endReached ? "到底了" : "加载中…")
+            Text(endReached ? I18n.t("到底了") : I18n.t("加载中…"))
                 .font(.system(size: 11))
                 .foregroundStyle(colors.onSurfaceVariant)
                 .frame(maxWidth: .infinity)
@@ -233,10 +233,10 @@ struct CollectionDetailScreen: View {
                                 .padding(.vertical, 48)
                         } else if works.isEmpty {
                             VStack(alignment: .leading, spacing: 8) {
-                                Text("这一册没拿到内容，可以按原网页看")
+                                Text(I18n.t("这一册没拿到内容，可以按原网页看"))
                                     .font(.system(size: 13))
                                     .foregroundStyle(colors.onSurfaceVariant)
-                                FlatTextButton(text: "在网页里打开") {
+                                FlatTextButton(text: I18n.t("在网页里打开")) {
                                     openWeb()
                                 }
                             }
@@ -263,12 +263,12 @@ struct CollectionDetailScreen: View {
             .trackScrollOffset { scrollOffset = $0 }
 
             DetailTopBar(
-                title: item.title.isEmpty ? "珍藏册" : item.title,
+                title: item.title.isEmpty ? I18n.t("珍藏册") : item.title,
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() },
                 trailing: AnyView(
-                    GlassIconButton(systemName: "safari", label: "在网页里打开", size: 40, iconSize: 17) {
+                    GlassIconButton(systemName: "safari", label: I18n.t("在网页里打开"), size: 40, iconSize: 17) {
                         openWeb()
                     }
                 )
@@ -300,7 +300,7 @@ struct CollectionDetailScreen: View {
                     }
                 }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(work.title.isEmpty ? "作品 \(work.id)" : work.title)
+                    Text(work.title.isEmpty ? I18n.f("作品 {0}", String(describing: work.id)) : work.title)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(colors.onSurface)
                         .lineLimit(2)

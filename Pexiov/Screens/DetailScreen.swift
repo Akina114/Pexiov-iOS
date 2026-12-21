@@ -60,19 +60,19 @@ struct DetailScreen: View {
 
     private var detailInfoText: String {
         if detail.pageCount > 1 {
-            return "\(detail.width)×\(detail.height) · 共 \(detail.pageCount) 页 · PID \(detail.id)"
+            return I18n.f("{0}×{1} · 共 {2} 页 · PID {3}", String(describing: detail.width), String(describing: detail.height), String(describing: detail.pageCount), String(describing: detail.id))
         }
         return "\(detail.width)×\(detail.height) · PID \(detail.id)"
     }
 
     private var saveAllLabel: String {
         if saving {
-            return saveResult ?? "保存中…"
+            return saveResult ?? I18n.t("保存中…")
         }
         if detail.pageCount > 1 {
-            return "保存全部 · 共 \(detail.pageCount) 页"
+            return I18n.f("保存全部 · 共 {0} 页", String(describing: detail.pageCount))
         }
-        return "保存原图到相册"
+        return I18n.t("保存原图到相册")
     }
 
     var body: some View {
@@ -97,7 +97,7 @@ struct DetailScreen: View {
 
                     if detail.pageCount > 1 {
                         FlatTextButton(
-                            text: "开始阅读 · 共 \(detail.pageCount) 页",
+                            text: I18n.f("开始阅读 · 共 {0} 页", String(describing: detail.pageCount)),
                             primary: true,
                             fullWidth: true
                         ) {
@@ -115,7 +115,7 @@ struct DetailScreen: View {
                     }
 
                     FlatTextButton(
-                        text: "下载原图到应用",
+                        text: I18n.t("下载原图到应用"),
                         fullWidth: true
                     ) {
                         showDownloadDialog = true
@@ -123,7 +123,7 @@ struct DetailScreen: View {
 
                     if detail.pageCount > 1 {
                         FlatTextButton(
-                            text: "只保存第 1 页",
+                            text: I18n.t("只保存第 1 页"),
                             enabled: !saving,
                             fullWidth: true
                         ) {
@@ -140,7 +140,7 @@ struct DetailScreen: View {
 
                     if !shownRelated.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
-                            SmallTitle(text: "相关推荐")
+                            SmallTitle(text: I18n.t("相关推荐"))
                                 .padding(.top, 4)
                             ForEach(shownRelated) { item in
                                 IllustCard(illust: item) {
@@ -170,7 +170,7 @@ struct DetailScreen: View {
                             Button {
                                 favorites.edit(detail)
                             } label: {
-                                Label("收藏与标签…", systemImage: "heart.text.square")
+                                Label(I18n.t("收藏与标签…"), systemImage: "heart.text.square")
                             }
                             Divider()
                             Button {
@@ -178,13 +178,13 @@ struct DetailScreen: View {
                                     mute(entry, leave: true)
                                 }
                             } label: {
-                                Label("屏蔽此作品", systemImage: "eye.slash")
+                                Label(I18n.t("屏蔽此作品"), systemImage: "eye.slash")
                             }
                             if let entry = MuteEntry.user(id: detail.userId, name: detail.userName) {
                                 Button {
                                     mute(entry, leave: false)
                                 } label: {
-                                    Label("屏蔽画师", systemImage: "person.crop.circle.badge.xmark")
+                                    Label(I18n.t("屏蔽画师"), systemImage: "person.crop.circle.badge.xmark")
                                 }
                             }
                             if !detail.tags.isEmpty {
@@ -195,7 +195,7 @@ struct DetailScreen: View {
                                             mute(entry, leave: false)
                                         }
                                     } label: {
-                                        Text("屏蔽标签 #\(tag)")
+                                        Text(I18n.f("屏蔽标签 #{0}", String(describing: tag)))
                                     }
                                 }
                             }
@@ -209,7 +209,7 @@ struct DetailScreen: View {
                         .pexiovGlass(Circle())
                         GlassIconButton(
                             systemName: starred ? "heart.fill" : "heart",
-                            label: starred ? "取消星标" : "加星标",
+                            label: starred ? I18n.t("取消星标") : I18n.t("加星标"),
                             onLongPress: { favorites.edit(detail) }
                         ) {
                             toggleStar()
@@ -286,31 +286,31 @@ struct DetailScreen: View {
         let total = max(detail.pageCount, 1)
         let current = min(max(pageIndex, 0), total - 1)
         return OverlayDialog(
-            title: "下载到应用",
+            title: I18n.t("下载到应用"),
             summary: detail.isUgoira
-                ? "动图能播放，下载只保存静态封面喵"
+                ? I18n.t("动图能播放，下载只保存静态封面喵")
                 : (detail.title.isEmpty ? "PID \(detail.id)" : detail.title)
         ) {
             VStack(spacing: 8) {
                 FlatTextButton(
                     text: detail.isUgoira
-                        ? "保存封面"
-                        : (total > 1 ? "下载当前页 · \(current + 1) / \(total)" : "下载原图"),
+                        ? I18n.t("保存封面")
+                        : (total > 1 ? I18n.f("下载当前页 · {0} / {1}", String(describing: current + 1), String(describing: total)) : I18n.t("下载原图")),
                     primary: true,
                     fullWidth: true
                 ) {
                     enqueueDownload(indices: [current])
                 }
                 if total > 1 {
-                    FlatTextButton(text: "下载全部 · \(total) 页", fullWidth: true) {
+                    FlatTextButton(text: I18n.f("下载全部 · {0} 页", String(describing: total)), fullWidth: true) {
                         enqueueDownload(indices: Array(0..<total))
                     }
                 }
                 HStack(spacing: 10) {
-                    FlatTextButton(text: "取消", fullWidth: true) {
+                    FlatTextButton(text: I18n.t("取消"), fullWidth: true) {
                         showDownloadDialog = false
                     }
-                    FlatTextButton(text: "下载队列", fullWidth: true) {
+                    FlatTextButton(text: I18n.t("下载队列"), fullWidth: true) {
                         showDownloadDialog = false
                         router.push(.downloads)
                     }
@@ -323,13 +323,13 @@ struct DetailScreen: View {
         let added = downloadQueue.enqueue(illust: detail, indices: indices)
         showDownloadDialog = false
         if downloadQueue.errorMessage != nil {
-            saveResult = "下载记录异常，请在下载队列中重试"
+            saveResult = I18n.t("下载记录异常，请在下载队列中重试")
         } else if added == 0 {
-            saveResult = "所选页已在下载记录中"
+            saveResult = I18n.t("所选页已在下载记录中")
         } else if downloadQueue.state.paused {
-            saveResult = "已加入下载队列 · \(added) 页 · 已暂停"
+            saveResult = I18n.f("已加入下载队列 · {0} 页 · 已暂停", String(describing: added))
         } else {
-            saveResult = "已加入下载队列 · \(added) 页"
+            saveResult = I18n.f("已加入下载队列 · {0} 页", String(describing: added))
         }
     }
 
@@ -384,7 +384,7 @@ struct DetailScreen: View {
                         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("第 \(index + 1) 页")
+                    .accessibilityLabel(I18n.f("第 {0} 页", String(describing: index + 1)))
                 }
             }
         }
@@ -400,7 +400,7 @@ struct DetailScreen: View {
                 AuthorRow(
                     userName: illust.userName,
                     userId: illust.userId,
-                    meta: "#\(illust.rank) · \(illust.viewCount) 浏览",
+                    meta: I18n.f("#{0} · {1} 浏览", String(describing: illust.rank), String(describing: illust.viewCount)),
                     onOpenUser: { router.push(.user($0)) }
                 )
                 if !illust.tags.isEmpty {
@@ -420,24 +420,24 @@ struct DetailScreen: View {
     private var seriesCard: some View {
         NexioCard(cornerRadius: 20, padding: 16) {
             VStack(alignment: .leading, spacing: 10) {
-                Text(detail.seriesLabel ?? "系列「\(detail.seriesTitle.isEmpty ? "连载" : detail.seriesTitle)」")
+                Text(detail.seriesLabel ?? I18n.f("系列「{0}」", String(describing: detail.seriesTitle.isEmpty ? I18n.t("连载") : detail.seriesTitle)))
                     .font(.system(size: 14))
                     .foregroundStyle(colors.onSurface)
                     .lineLimit(2)
-                FlatTextButton(text: "系列目录与追更", primary: true, fullWidth: true) {
+                FlatTextButton(text: I18n.t("系列目录与追更"), primary: true, fullWidth: true) {
                     router.push(.series(SeriesRef(id: detail.seriesId, title: detail.seriesTitle, novel: false)))
                 }
                 if detail.seriesPrevId > 0 || detail.seriesNextId > 0 {
                     HStack(spacing: 12) {
                         FlatTextButton(
-                            text: "上一话",
+                            text: I18n.t("上一话"),
                             enabled: detail.seriesPrevId > 0 && seriesOpeningId == 0,
                             fullWidth: true
                         ) {
                             openSeriesChapter(detail.seriesPrevId)
                         }
                         FlatTextButton(
-                            text: "下一话",
+                            text: I18n.t("下一话"),
                             enabled: detail.seriesNextId > 0 && seriesOpeningId == 0,
                             fullWidth: true
                         ) {
@@ -445,7 +445,7 @@ struct DetailScreen: View {
                         }
                     }
                 }
-                let status: String? = seriesOpeningId > 0 ? "加载中…" : seriesProblem
+                let status: String? = seriesOpeningId > 0 ? I18n.t("加载中…") : seriesProblem
                 if let status {
                     Text(status)
                         .font(.system(size: 11))
@@ -463,11 +463,11 @@ struct DetailScreen: View {
             let work = await repository.illustDetail(id: id)
             seriesOpeningId = 0
             guard let work, work.id == id else {
-                seriesProblem = "加载失败，请重试"
+                seriesProblem = I18n.t("加载失败，请重试")
                 return
             }
             guard ContentFilter.visible(work) else {
-                seriesProblem = "此章节已被过滤或屏蔽"
+                seriesProblem = I18n.t("此章节已被过滤或屏蔽")
                 return
             }
             router.pushDetail(work)
@@ -480,7 +480,7 @@ struct DetailScreen: View {
         if leave {
             router.pop()
         } else {
-            saveResult = "已屏蔽：\(entry.label)"
+            saveResult = I18n.f("已屏蔽：{0}", String(describing: entry.label))
         }
     }
 
@@ -514,7 +514,7 @@ struct DetailScreen: View {
         Task {
             var ok = 0
             for index in 0..<total {
-                saveResult = "保存中 \(index + 1) / \(total)"
+                saveResult = I18n.f("保存中 {0} / {1}", String(describing: index + 1), String(describing: total))
                 let base = SaveFileName.base(
                     title: snapshot.title,
                     userName: snapshot.userName,
@@ -529,9 +529,9 @@ struct DetailScreen: View {
                 if case .success = result { ok += 1 }
             }
             if ok == total {
-                saveResult = "已保存 \(ok) 张原图到相册"
+                saveResult = I18n.f("已保存 {0} 张原图到相册", String(describing: ok))
             } else {
-                saveResult = "保存了 \(ok) / \(total) 张原图，其余失败"
+                saveResult = I18n.f("保存了 {0} / {1} 张原图，其余失败", String(describing: ok), String(describing: total))
             }
             saving = false
         }
@@ -557,10 +557,10 @@ struct DetailScreen: View {
             )
             switch result {
             case .success:
-                saveResult = "已保存第 1 页到相册"
+                saveResult = I18n.t("已保存第 1 页到相册")
             case .failure(let error):
                 let message = (error as? PixivError)?.message ?? error.localizedDescription
-                saveResult = "保存失败：\(message)"
+                saveResult = I18n.f("保存失败：{0}", String(describing: message))
             }
             saving = false
         }

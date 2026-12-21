@@ -276,7 +276,7 @@ struct TagTile: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                     if tag.bookmarkCount > 0 {
-                        Text("\(formatCount(tag.bookmarkCount)) 收藏")
+                        Text(I18n.f("{0} 收藏", String(describing: formatCount(tag.bookmarkCount))))
                             .font(.system(size: 10))
                             .foregroundStyle(.white.opacity(0.85))
                             .lineLimit(1)

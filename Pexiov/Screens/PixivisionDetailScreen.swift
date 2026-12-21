@@ -54,7 +54,7 @@ struct PixivisionDetailScreen: View {
                         Button {
                             if let target = URL(string: url) { openURL(target) }
                         } label: {
-                            Text("原文：pixivision")
+                            Text(I18n.t("原文：pixivision"))
                                 .font(.system(size: 11))
                                 .foregroundStyle(colors.onSurfaceVariant)
                                 .padding(.top, 8)
@@ -83,7 +83,7 @@ struct PixivisionDetailScreen: View {
                     }
                     .buttonStyle(.plain)
                     .pexiovGlass(Circle())
-                    .accessibilityLabel("分享特辑")
+                    .accessibilityLabel(I18n.t("分享特辑"))
                 )
             )
             .frame(maxWidth: .infinity, alignment: .top)
@@ -112,7 +112,7 @@ struct PixivisionDetailScreen: View {
                 .foregroundStyle(colors.onSurface)
                 .fixedSize(horizontal: false, vertical: true)
             if mangaFeature {
-                Text("漫画特辑")
+                Text(I18n.t("漫画特辑"))
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(colors.primary)
                     .lineLimit(1)
@@ -130,7 +130,7 @@ struct PixivisionDetailScreen: View {
 
     private var tagSection: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text("本文标签")
+            Text(I18n.t("本文标签"))
                 .font(.system(size: 11))
                 .foregroundStyle(colors.onSurfaceVariant)
             ChipFlowLayout(spacing: 8) {
@@ -160,10 +160,10 @@ struct PixivisionDetailScreen: View {
 
     private var failedSection: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text("正文没拿到，稍后重试")
+            Text(I18n.t("正文没拿到，稍后重试"))
                 .font(.system(size: 13))
                 .foregroundStyle(colors.onSurfaceVariant)
-            FlatTextButton(text: "在浏览器里打开") {
+            FlatTextButton(text: I18n.t("在浏览器里打开")) {
                 if let target = URL(string: url) { openURL(target) }
             }
         }

@@ -12,7 +12,7 @@ struct NovelCard: View {
     private var metaText: String {
         var text = novel.userName
         if !novel.charLabel.isEmpty { text += " · \(novel.charLabel)" }
-        if novel.bookmarkCount > 0 { text += " · \(formatCount(novel.bookmarkCount)) 收藏" }
+        if novel.bookmarkCount > 0 { text += I18n.f(" · {0} 收藏", String(describing: formatCount(novel.bookmarkCount))) }
         return text
     }
 
@@ -30,7 +30,7 @@ struct NovelCard: View {
                         .frame(width: 64, height: 88)
                         .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     } else {
-                        Text("小说")
+                        Text(I18n.t("小说"))
                             .font(.system(size: 11))
                             .foregroundStyle(Color.gray)
                             .frame(width: 64, height: 88)

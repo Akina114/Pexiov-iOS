@@ -54,9 +54,9 @@ struct AiScreen: View {
     }
 
     private var savedStatus: String {
-        if !ai.enabled { return "已保存 \(ai.engineLabel) · 未启用" }
-        if !ai.isReady { return "已保存 \(ai.engineLabel) · 配置未完成" }
-        return "使用中 \(ai.engineLabel) · \(ai.model)"
+        if !ai.enabled { return I18n.f("已保存 {0} · 未启用", String(describing: ai.engineLabel)) }
+        if !ai.isReady { return I18n.f("已保存 {0} · 配置未完成", String(describing: ai.engineLabel)) }
+        return I18n.f("使用中 {0} · {1}", String(describing: ai.engineLabel), String(describing: ai.model))
     }
 
     var body: some View {
@@ -97,7 +97,7 @@ struct AiScreen: View {
             .trackScrollOffset { scrollOffset = $0 }
 
             DetailTopBar(
-                title: "AI 翻译",
+                title: I18n.t("AI 翻译"),
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() }
@@ -132,12 +132,12 @@ struct AiScreen: View {
 
     private var footerHint: String {
         if tab == 1 {
-            return "获取模型使用当前服务的草稿。选择或填写模型 ID 后，点保存生效。"
+            return I18n.t("获取模型使用当前服务的草稿。选择或填写模型 ID 后，点保存生效。")
         }
         if selectedSlot == .ollama {
-            return "先启动 Ollama 服务，再到模型页选择已安装的模型喵。"
+            return I18n.t("先启动 Ollama 服务，再到模型页选择已安装的模型喵。")
         }
-        return "支持 OpenAI 兼容接口，Base URL 填到 /v1 即可；修改地址会清空草稿中的密钥。"
+        return I18n.t("支持 OpenAI 兼容接口，Base URL 填到 /v1 即可；修改地址会清空草稿中的密钥。")
     }
 
     private var keyBinding: Binding<String> {
@@ -158,7 +158,7 @@ struct AiScreen: View {
     @ViewBuilder
     private var tabSwitcher: some View {
         HStack(spacing: 0) {
-            ForEach(Array(["配置", "模型"].enumerated()), id: \.offset) { index, label in
+            ForEach(Array([I18n.t("配置"), I18n.t("模型")].enumerated()), id: \.offset) { index, label in
                 let selected = tab == index
                 Button {
                     Haptics.shared.impact(.light)
@@ -189,9 +189,9 @@ struct AiScreen: View {
 
     @ViewBuilder
     private var engineGroup: some View {
-        SettingsGroup(title: "翻译引擎") {
+        SettingsGroup(title: I18n.t("翻译引擎")) {
             MenuRow(
-                title: unsaved ? "草稿 · 未保存" : "当前服务",
+                title: unsaved ? I18n.t("草稿 · 未保存") : I18n.t("当前服务"),
                 summary: savedStatus,
                 valueText: selectedSlot.label
             ) {
@@ -220,7 +220,7 @@ struct AiScreen: View {
 
     @ViewBuilder
     private var connectionGroup: some View {
-        SettingsGroup(title: "连接配置") {
+        SettingsGroup(title: I18n.t("连接配置")) {
             VStack(alignment: .leading, spacing: 12) {
                 NexioTextField(
                     label: "Base URL",
@@ -230,12 +230,12 @@ struct AiScreen: View {
                     ),
                     keyboardType: .URL
                 )
-                Text(engine.chatUrl.isEmpty ? "请填写有效的服务地址" : "POST \(engine.chatUrl)")
+                Text(engine.chatUrl.isEmpty ? I18n.t("请填写有效的服务地址") : "POST \(engine.chatUrl)")
                     .font(.system(size: 10.5))
                     .foregroundStyle(colors.onSurfaceVariant)
                     .padding(.leading, 16)
                 NexioTextField(
-                    label: selectedSlot == .ollama ? "API Key（可选）" : "API Key",
+                    label: selectedSlot == .ollama ? I18n.t("API Key（可选）") : "API Key",
                     text: keyBinding,
                     readOnly: !showKey,
                     keyboardType: .asciiCapable
@@ -250,18 +250,18 @@ struct AiScreen: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(showKey ? "隐藏 Key" : "显示 Key")
+                    .accessibilityLabel(showKey ? I18n.t("隐藏 Key") : I18n.t("显示 Key"))
                 }
-                Text("修改地址会清空草稿中的密钥。测试与获取模型使用当前输入，保存后才切换服务。")
+                Text(I18n.t("修改地址会清空草稿中的密钥。测试与获取模型使用当前输入，保存后才切换服务。"))
                     .font(.system(size: 11))
                     .foregroundStyle(colors.onSurfaceVariant)
                     .padding(.horizontal, 16)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 12) {
-                    FlatTextButton(text: busy ? "测试中…" : "测试连接", enabled: !busy) {
+                    FlatTextButton(text: busy ? I18n.t("测试中…") : I18n.t("测试连接"), enabled: !busy) {
                         testConnection()
                     }
-                    FlatTextButton(text: "保存", primary: true) {
+                    FlatTextButton(text: I18n.t("保存"), primary: true) {
                         persist()
                         saveRules()
                     }
@@ -273,22 +273,22 @@ struct AiScreen: View {
 
     @ViewBuilder
     private var settingsGroup: some View {
-        SettingsGroup(title: "设置") {
+        SettingsGroup(title: I18n.t("设置")) {
             SwitchRow(
-                title: "启用",
-                summary: "语言和翻译规则各引擎共用，密钥分开保存喵",
+                title: I18n.t("启用"),
+                summary: I18n.t("语言和翻译规则各引擎共用，密钥分开保存喵"),
                 isOn: Binding(get: { enabled }, set: { enabled = $0 })
             )
             .preferenceClip(.first)
 
             SwitchRow(
-                title: "不思考（更快）",
-                summary: "请求服务关闭思考，具体效果取决于所选模型喵",
+                title: I18n.t("不思考（更快）"),
+                summary: I18n.t("请求服务关闭思考，具体效果取决于所选模型喵"),
                 isOn: Binding(get: { noThinking }, set: { noThinking = $0 })
             )
             .preferenceClip(.middle)
 
-            MenuRow(title: "目标语言", summary: "译文使用的语言", valueText: targetLang) {
+            MenuRow(title: I18n.t("目标语言"), summary: I18n.t("译文使用的语言"), valueText: targetLang) {
                 ForEach(targetLangs, id: \.self) { lang in
                     Button {
                         targetLang = lang
@@ -307,23 +307,23 @@ struct AiScreen: View {
 
     @ViewBuilder
     private var rulesGroup: some View {
-        SettingsGroup(title: "翻译规则 · dsh-purge") {
+        SettingsGroup(title: I18n.t("翻译规则 · dsh-purge")) {
             SwitchRow(
-                title: "使用自定义提示词",
-                summary: "开启并保存后，每批原文都会带上规则发给翻译服务，别写入密钥喵",
+                title: I18n.t("使用自定义提示词"),
+                summary: I18n.t("开启并保存后，每批原文都会带上规则发给翻译服务，别写入密钥喵"),
                 isOn: Binding(get: { rulesEnabled }, set: { rulesEnabled = $0 }),
                 enabled: !importingRules && !rules.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             )
             .preferenceClip(.first)
 
             VStack(alignment: .leading, spacing: 10) {
-                Text("导入 prompt-inject.md 或 dsh-purge 的 /override JSON，也能直接写人名译法和语气偏好喵")
+                Text(I18n.t("导入 prompt-inject.md 或 dsh-purge 的 /override JSON，也能直接写人名译法和语气偏好喵"))
                     .font(.system(size: 11))
                     .foregroundStyle(colors.onSurfaceVariant)
                     .fixedSize(horizontal: false, vertical: true)
                 ZStack(alignment: .topLeading) {
                     if rules.isEmpty {
-                        Text("翻译提示词")
+                        Text(I18n.t("翻译提示词"))
                             .font(.system(size: 14))
                             .foregroundStyle(colors.onSurfaceVariant.opacity(0.6))
                             .padding(.horizontal, 5)
@@ -347,17 +347,17 @@ struct AiScreen: View {
                     .foregroundStyle(colors.onSurfaceVariant)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 HStack(spacing: 8) {
-                    FlatTextButton(text: importingRules ? "读取中…" : "导入文件", enabled: !importingRules) {
+                    FlatTextButton(text: importingRules ? I18n.t("读取中…") : I18n.t("导入文件"), enabled: !importingRules) {
                         showRulesImporter = true
                     }
-                    FlatTextButton(text: rules.isEmpty ? "填入示例" : "清空", enabled: !importingRules) {
+                    FlatTextButton(text: rules.isEmpty ? I18n.t("填入示例") : I18n.t("清空"), enabled: !importingRules) {
                         rules = rules.isEmpty ? TranslationRules.example : ""
                         rulesEnabled = false
                     }
                 }
-                FlatTextButton(text: "保存规则", primary: true, enabled: !importingRules, fullWidth: true) {
+                FlatTextButton(text: I18n.t("保存规则"), primary: true, enabled: !importingRules, fullWidth: true) {
                     saveRules()
-                    message = rulesEnabled ? "已保存并启用翻译规则" : "已保存，翻译规则已关闭"
+                    message = rulesEnabled ? I18n.t("已保存并启用翻译规则") : I18n.t("已保存，翻译规则已关闭")
                 }
             }
             .padding(16)
@@ -367,10 +367,10 @@ struct AiScreen: View {
 
     @ViewBuilder
     private var cacheGroup: some View {
-        SettingsGroup(title: "缓存") {
-            BasicRow(title: "清除译文缓存", summary: "删除本机保存的小说译文缓存与翻译进度") {
+        SettingsGroup(title: I18n.t("缓存")) {
+            BasicRow(title: I18n.t("清除译文缓存"), summary: I18n.t("删除本机保存的小说译文缓存与翻译进度")) {
                 AiTranslationCache.clearAll()
-                message = "已清除译文缓存"
+                message = I18n.t("已清除译文缓存")
             }
             .preferenceClip(.single)
         }
@@ -378,10 +378,10 @@ struct AiScreen: View {
 
     @ViewBuilder
     private var modelGroup: some View {
-        SettingsGroup(title: "模型") {
+        SettingsGroup(title: I18n.t("模型")) {
             VStack(alignment: .leading, spacing: 12) {
                 NexioTextField(
-                    label: "模型 ID",
+                    label: I18n.t("模型 ID"),
                     text: Binding(
                         get: { draft.model },
                         set: { newValue in
@@ -392,16 +392,16 @@ struct AiScreen: View {
                     )
                 )
                 HStack(spacing: 12) {
-                    FlatTextButton(text: busy ? "获取中…" : "获取模型", enabled: !busy) {
+                    FlatTextButton(text: busy ? I18n.t("获取中…") : I18n.t("获取模型"), enabled: !busy) {
                         fetchModels()
                     }
-                    FlatTextButton(text: "保存", primary: true) {
+                    FlatTextButton(text: I18n.t("保存"), primary: true) {
                         persist()
                     }
                 }
                 if showModels && !models.isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("点一个填进去（共 \(models.count) 个）")
+                        Text(I18n.f("点一个填进去（共 {0} 个）", String(describing: models.count)))
                             .font(.system(size: 10.5))
                             .foregroundStyle(colors.onSurfaceVariant)
                         ForEach(Array(models.prefix(40)), id: \.self) { name in
@@ -438,11 +438,11 @@ struct AiScreen: View {
         )
         drafts[selectedSlot] = AiSettings.shared.profile
         if !enabled {
-            message = "已保存，翻译未启用"
+            message = I18n.t("已保存，翻译未启用")
         } else if !AiSettings.shared.isReady {
-            message = "已保存，\(selectedSlot.label) 配置未完成"
+            message = I18n.f("已保存，{0} 配置未完成", String(describing: selectedSlot.label))
         } else {
-            message = "已保存并启用\(selectedSlot.label)"
+            message = I18n.f("已保存并启用{0}", String(describing: selectedSlot.label))
         }
     }
 
@@ -457,16 +457,16 @@ struct AiScreen: View {
         let currentEngine = engine
         let slot = selectedSlot
         busy = true
-        message = "正在测试 \(slot.label)…"
+        message = I18n.f("正在测试 {0}…", String(describing: slot.label))
         Task {
             let result = await AiTranslator.shared.testConnection(engine: currentEngine)
             busy = false
             guard self.engine == currentEngine else { return }
             switch result {
             case .success(let preview):
-                message = "\(slot.label) 测试成功 · \(String(preview.prefix(60)))"
+                message = I18n.f("{0} 测试成功 · {1}", String(describing: slot.label), String(describing: String(preview.prefix(60))))
             case .failure(let failure):
-                message = "测试失败 · \(failure.message)"
+                message = I18n.f("测试失败 · {0}", String(describing: failure.message))
             }
         }
     }
@@ -478,7 +478,7 @@ struct AiScreen: View {
         busy = true
         models = []
         showModels = false
-        message = "正在获取 \(slot.label) 的模型…"
+        message = I18n.f("正在获取 {0} 的模型…", String(describing: slot.label))
         Task {
             let result = await AiTranslator.shared.fetchModels(engine: currentEngine)
             busy = false
@@ -488,10 +488,10 @@ struct AiScreen: View {
                 withAnimation(.easeInOut(duration: 0.25)) {
                     models = list
                     showModels = !list.isEmpty
-                    message = list.isEmpty ? "接口没有返回模型" : nil
+                    message = list.isEmpty ? I18n.t("接口没有返回模型") : nil
                 }
             case .failure(let failure):
-                message = "获取失败 · \(failure.message)"
+                message = I18n.f("获取失败 · {0}", String(describing: failure.message))
             }
         }
     }
@@ -500,7 +500,7 @@ struct AiScreen: View {
         guard !importingRules else { return }
         switch result {
         case .failure:
-            message = "读取失败，请选择 UTF-8 的 Markdown、TXT 或规则 JSON"
+            message = I18n.t("读取失败，请选择 UTF-8 的 Markdown、TXT 或规则 JSON")
         case .success(let urls):
             guard let url = urls.first else { return }
             importingRules = true
@@ -514,11 +514,11 @@ struct AiScreen: View {
                 let text = try TranslationRules.read(data: data)
                 rules = text
                 rulesEnabled = false
-                message = "已导入草稿，确认后再启用并保存喵"
+                message = I18n.t("已导入草稿，确认后再启用并保存喵")
             } catch let error as TranslationRulesError {
-                message = error.errorDescription ?? "规则格式不正确"
+                message = error.errorDescription ?? I18n.t("规则格式不正确")
             } catch {
-                message = "读取失败，请选择 UTF-8 的 Markdown、TXT 或规则 JSON"
+                message = I18n.t("读取失败，请选择 UTF-8 的 Markdown、TXT 或规则 JSON")
             }
         }
     }

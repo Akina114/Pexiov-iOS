@@ -274,10 +274,20 @@ enum PexiovLayout {
 
 // MARK: - 小工具
 
-/// 1.2万 / 1.2k 这类紧凑数字（与 Android 原版 formatCount 一致）。
+/// 1.2万 / 1.2k 这类紧凑数字（与 Android 原版 formatCount 一致；按当前界面语言选单位）。
 func formatCount(_ value: Int) -> String {
     if value >= 10000 {
-        return String(format: "%.1f万", Double(value) / 10000.0)
+        switch LanguageSettings.shared.resolvedScript {
+        case .en:
+            if value >= 1_000_000 {
+                return String(format: "%.1fM", Double(value) / 1_000_000.0)
+            }
+            return String(format: "%.1fK", Double(value) / 1000.0)
+        case .hant:
+            return String(format: "%.1f萬", Double(value) / 10000.0)
+        default:
+            return String(format: "%.1f万", Double(value) / 10000.0)
+        }
     }
     if value >= 1000 {
         return String(format: "%.1fk", Double(value) / 1000.0)

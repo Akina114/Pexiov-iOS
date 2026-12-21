@@ -141,7 +141,7 @@ struct SearchScreen: View {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(colors.onSurfaceVariant)
-                    TextField("关键词 / #标签 / PID / 画师名", text: $session.query)
+                    TextField(I18n.t("关键词 / #标签 / PID / 画师名"), text: $session.query)
                         .font(.system(size: 16))
                         .foregroundStyle(colors.onSurface)
                         .textInputAutocapitalization(.never)
@@ -176,14 +176,14 @@ struct SearchScreen: View {
                 }
                 .buttonStyle(.plain)
                 .pexiovGlass(Circle())
-                .accessibilityLabel("清空")
+                .accessibilityLabel(I18n.t("清空"))
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
 
             HStack(spacing: 8) {
                 NexioSegmentedControl(
-                    options: ["作品", "画师", "小说"],
+                    options: [I18n.t("作品"), I18n.t("画师"), I18n.t("小说")],
                     selectedIndex: session.searchType,
                     selectOnPress: true,
                     surfaceAlpha: material.segmentedGlassAlpha,
@@ -248,7 +248,7 @@ struct SearchScreen: View {
                 Color.clear.preference(key: FilterButtonFrameKey.self, value: proxy.frame(in: .global))
             }
         )
-        .accessibilityLabel(activeFilters > 0 ? "筛选，已启用 \(activeFilters) 项" : "筛选")
+        .accessibilityLabel(activeFilters > 0 ? I18n.f("筛选，已启用 {0} 项", String(describing: activeFilters)) : I18n.t("筛选"))
     }
 
     /// 筛选浮层：锚定在筛选按钮下方右侧。展开 / 收起从按钮位置弹簧缩放弹出（类似设置里的系统菜单动画），
@@ -358,7 +358,7 @@ struct SearchScreen: View {
         } else if let error = session.error {
             VStack(spacing: 12) {
                 StateCard(text: error)
-                FlatTextButton(text: "再试一次") {
+                FlatTextButton(text: I18n.t("再试一次")) {
                     let retry = session.lastQuery.isEmpty ? session.query : session.lastQuery
                     if !retry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         doSearch(retry)
@@ -385,7 +385,7 @@ struct SearchScreen: View {
             let shownUsers = session.users.filter { !mutes.hiddenUser($0.userId) }
             if shownUsers.isEmpty {
                 ScrollView(showsIndicators: false) {
-                    StateCard(text: session.users.isEmpty ? "没有找到相关画师" : "相关画师已被本地屏蔽")
+                    StateCard(text: session.users.isEmpty ? I18n.t("没有找到相关画师") : I18n.t("相关画师已被本地屏蔽"))
                         .padding(16)
                 }
             } else {
@@ -411,7 +411,7 @@ struct SearchScreen: View {
         } else if session.searchType == 2 {
             if session.novels.isEmpty {
                 ScrollView(showsIndicators: false) {
-                    StateCard(text: "没有找到相关小说")
+                    StateCard(text: I18n.t("没有找到相关小说"))
                         .padding(16)
                 }
             } else {
@@ -440,7 +440,7 @@ struct SearchScreen: View {
                 }
                 StateCard(text: emptyResultText)
                 if !session.endReached {
-                    FlatTextButton(text: loadingMore ? "继续查找中…" : "继续往后找") {
+                    FlatTextButton(text: loadingMore ? I18n.t("继续查找中…") : I18n.t("继续往后找")) {
                         loadMore()
                     }
                 }
@@ -460,28 +460,28 @@ struct SearchScreen: View {
 
     private var emptyResultText: String {
         if !session.results.isEmpty {
-            return "本页作品已被当前设置过滤"
+            return I18n.t("本页作品已被当前设置过滤")
         }
         if auth.isLoggedIn && (settings.minBookmarks > 0 || settings.minViews > 0) {
             return settings.searchSort != 0
-                ? "按最新/最早里很少有这么高门槛的作品，换热门或放宽筛选试试"
-                : "没有满足筛选条件的作品，试试放宽门槛"
+                ? I18n.t("按最新/最早里很少有这么高门槛的作品，换热门或放宽筛选试试")
+                : I18n.t("没有满足筛选条件的作品，试试放宽门槛")
         }
         if settings.searchPeriod != SearchPeriod.all {
-            return "所选时间范围内没有找到相关作品，试试放宽时间范围"
+            return I18n.t("所选时间范围内没有找到相关作品，试试放宽时间范围")
         }
-        return "没有找到相关作品"
+        return I18n.t("没有找到相关作品")
     }
 
     private var endText: String {
         switch settings.searchSort {
-        case 1: return "已按最新排序加载到底"
-        case 2: return "已按最早排序加载到底"
+        case 1: return I18n.t("已按最新排序加载到底")
+        case 2: return I18n.t("已按最早排序加载到底")
         default: break
         }
-        if !auth.isLoggedIn { return "到底啦" }
-        if auth.isPremium { return "已加载全部热度结果" }
-        return "热度前 30 条已加载完 · 会员可看全部"
+        if !auth.isLoggedIn { return I18n.t("到底啦") }
+        if auth.isPremium { return I18n.t("已加载全部热度结果") }
+        return I18n.t("热度前 30 条已加载完 · 会员可看全部")
     }
 
     @ViewBuilder
@@ -511,7 +511,7 @@ struct SearchScreen: View {
                     ProgressView()
                         .padding(16)
                 } else if !session.endReached {
-                    FlatTextButton(text: "加载更多") {
+                    FlatTextButton(text: I18n.t("加载更多")) {
                         loadMore()
                     }
                     .padding(.vertical, 8)
@@ -631,7 +631,7 @@ struct SearchScreen: View {
                         }
                     VStack(alignment: .leading, spacing: 0) {
                         if !auth.isLoggedIn || suggestionRemoteFailed {
-                            Text(auth.isLoggedIn ? "在线联想暂时用不了，先找本地标签" : "登录后就能用在线标签联想")
+                            Text(auth.isLoggedIn ? I18n.t("在线联想暂时用不了，先找本地标签") : I18n.t("登录后就能用在线标签联想"))
                                 .font(.system(size: 11))
                                 .foregroundStyle(colors.onSurfaceVariant)
                                 .padding(.horizontal, 14)
@@ -664,7 +664,7 @@ struct SearchScreen: View {
                                             .contentShape(Rectangle())
                                         }
                                         .buttonStyle(.plain)
-                                        FlatTextButton(text: "填入") {
+                                        FlatTextButton(text: I18n.t("填入")) {
                                             pickSuggestion(item.name, submit: false)
                                         }
                                     }
@@ -702,7 +702,7 @@ struct SearchScreen: View {
             session.lastQuery = w
             session.searched = true
             session.results = []
-            session.error = "请输入关键词，或用 #标签 搜索"
+            session.error = I18n.t("请输入关键词，或用 #标签 搜索")
             return
         }
         let wantUser = session.searchType == 1 && auth.isLoggedIn
@@ -723,7 +723,7 @@ struct SearchScreen: View {
                 if let illust {
                     router.pushDetail(illust)
                 } else {
-                    session.error = "没找到 PID \(only) 的作品"
+                    session.error = I18n.f("没找到 PID {0} 的作品", String(describing: only))
                 }
             }
             return
@@ -885,7 +885,7 @@ private struct TagInfoCard: View {
                                 .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(isFavorite ? "取消收藏标签" : "收藏标签")
+                        .accessibilityLabel(isFavorite ? I18n.t("取消收藏标签") : I18n.t("收藏标签"))
                     }
                     Text(info.abstract)
                         .font(.system(size: 13))

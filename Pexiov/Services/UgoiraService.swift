@@ -24,7 +24,7 @@ actor UgoiraService {
     private static let desktopUA = AuthCore.userAgentsDesktop
 
     func load(illustId: Int64) async throws -> UgoiraLoaded {
-        guard illustId > 0 else { throw UgoiraError.invalid("作品 ID 无效") }
+        guard illustId > 0 else { throw UgoiraError.invalid(I18n.t("作品 ID 无效")) }
         let metadata = try await fetchMetadata(illustId: illustId)
         let zipData = try await fetchZip(urlString: metadata.zipUrl)
         let archive = try UgoiraZip.unpack(zipData: zipData, metadata: metadata)
@@ -64,7 +64,7 @@ actor UgoiraService {
 
     private func fetchZip(urlString: String) async throws -> Data {
         guard let url = URL(string: urlString) else {
-            throw UgoiraError.invalid("动图压缩包地址无效")
+            throw UgoiraError.invalid(I18n.t("动图压缩包地址无效"))
         }
         var request = URLRequest(url: url)
         request.setValue(Self.desktopUA, forHTTPHeaderField: "User-Agent")
@@ -74,14 +74,14 @@ actor UgoiraService {
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else { throw PixivError.http(code) }
         guard data.count <= UgoiraZip.zipLimit else {
-            throw UgoiraError.invalid("动图压缩包过大")
+            throw UgoiraError.invalid(I18n.t("动图压缩包过大"))
         }
         return data
     }
 
     private func fetchBody(urlString: String, headers: [String: String], limit: Int) async throws -> String {
         guard let url = URL(string: urlString) else {
-            throw UgoiraError.invalid("地址无效")
+            throw UgoiraError.invalid(I18n.t("地址无效"))
         }
         var request = URLRequest(url: url)
         for (key, value) in headers {
@@ -91,10 +91,10 @@ actor UgoiraService {
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else { throw PixivError.http(code) }
         guard data.count <= limit else {
-            throw UgoiraError.invalid("动图信息过大")
+            throw UgoiraError.invalid(I18n.t("动图信息过大"))
         }
         guard let text = String(data: data, encoding: .utf8) else {
-            throw UgoiraError.invalid("动图信息格式错误")
+            throw UgoiraError.invalid(I18n.t("动图信息格式错误"))
         }
         return text
     }

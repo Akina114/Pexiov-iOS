@@ -42,10 +42,10 @@ struct RecommendScreen: View {
     private var content: some View {
         if !auth.isLoggedIn {
             VStack(spacing: 12) {
-                Text("登录后查看专属推荐")
+                Text(I18n.t("登录后查看专属推荐"))
                     .font(.system(size: 14))
                     .foregroundStyle(colors.onSurfaceVariant)
-                FlatTextButton(text: "去登录") { onOpenLogin() }
+                FlatTextButton(text: I18n.t("去登录")) { onOpenLogin() }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(20)
@@ -55,13 +55,13 @@ struct RecommendScreen: View {
                     .font(.system(size: 14))
                     .foregroundStyle(colors.onSurfaceVariant)
                     .multilineTextAlignment(.center)
-                FlatTextButton(text: "重试") { viewModel.load() }
+                FlatTextButton(text: I18n.t("重试")) { viewModel.load() }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(24)
         } else if shownItems.isEmpty && viewModel.loaded {
             ScrollView(showsIndicators: false) {
-                StateCard(text: viewModel.items.isEmpty ? "暂时没有推荐，待会儿再来看看" : "当前过滤设置下没有可显示的推荐")
+                StateCard(text: viewModel.items.isEmpty ? I18n.t("暂时没有推荐，待会儿再来看看") : I18n.t("当前过滤设置下没有可显示的推荐"))
                     .padding(.horizontal, 20)
                     .padding(.top, mainTopPadding(metrics) + 8)
                     .padding(.bottom, mainBottomPadding(metrics))
@@ -176,7 +176,7 @@ struct RecommendFooter: View {
             if loadingMore {
                 ProgressView()
             } else if endReached {
-                Text("没有更多推荐了")
+                Text(I18n.t("没有更多推荐了"))
                     .font(.system(size: 10.5))
                     .foregroundStyle(colors.onSurfaceVariant)
             }

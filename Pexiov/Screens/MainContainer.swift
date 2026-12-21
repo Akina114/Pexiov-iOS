@@ -24,7 +24,9 @@ struct MainContainer: View {
     @StateObject private var rankingVM = RankingViewModel()
     @StateObject private var feedVM = FeedViewModel()
 
-    private let titles = ["推荐", "排行", "动态", "星标", "我的"]
+    private var titles: [String] {
+        [I18n.t("推荐"), I18n.t("排行"), I18n.t("动态"), I18n.t("星标"), I18n.t("我的")]
+    }
 
     init() {
         let defaults = UserDefaults.standard

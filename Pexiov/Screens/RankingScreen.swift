@@ -34,7 +34,7 @@ struct RankingScreen: View {
             if let error = viewModel.error, viewModel.items.isEmpty {
                 VStack(spacing: 12) {
                     StateCard(text: error)
-                    FlatTextButton(text: "再试一次") { viewModel.refresh() }
+                    FlatTextButton(text: I18n.t("再试一次")) { viewModel.refresh() }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .padding(24)
@@ -79,7 +79,7 @@ struct RankingScreen: View {
                                 if viewModel.items.isEmpty {
                                     ForEach(0..<4, id: \.self) { _ in TileSkeleton() }
                                 } else if items.isEmpty {
-                                    StateCard(text: "当前过滤设置下没有可显示的作品")
+                                    StateCard(text: I18n.t("当前过滤设置下没有可显示的作品"))
                                         .padding(.top, 10)
                                 } else {
                                     ForEach(items) { illust in
@@ -93,7 +93,7 @@ struct RankingScreen: View {
                                 SkeletonGrid(columns: columns)
                                     .padding(.top, 10)
                             } else if items.isEmpty {
-                                StateCard(text: "当前过滤设置下没有可显示的作品")
+                                StateCard(text: I18n.t("当前过滤设置下没有可显示的作品"))
                                     .padding(.top, 10)
                             } else {
                                 MasonryGrid(
@@ -190,11 +190,11 @@ private struct RankingHeader: View {
                     }
                 } label: {
                     HStack(spacing: 8) {
-                        Text("R-18 排行")
+                        Text(I18n.t("R-18 排行"))
                             .font(.system(size: 14))
                             .foregroundStyle(isR18 ? colors.primary : colors.onSurface)
                         Spacer(minLength: 0)
-                        Text(isR18 ? viewModel.mode.label : "已折叠")
+                        Text(isR18 ? viewModel.mode.label : I18n.t("已折叠"))
                             .font(.system(size: 12))
                             .foregroundStyle(colors.onSurfaceVariant)
                     }

@@ -25,7 +25,7 @@ final class DownloadQueue: ObservableObject {
                let loaded = try? DownloadStoreCodec.decode(text) {
                 state = loaded
             } else {
-                errorMessage = "无法读取下载记录"
+                errorMessage = I18n.t("无法读取下载记录")
             }
         }
         startNextIfNeeded()
@@ -162,15 +162,15 @@ final class DownloadQueue: ObservableObject {
         let title: String
         let body: String
         if failed == 0 {
-            title = "下载完成"
-            body = "已保存 \(saved) 页到 NexioPixiv"
+            title = I18n.t("下载完成")
+            body = I18n.f("已保存 {0} 页到 NexioPixiv", String(describing: saved))
         } else if saved == 0 {
-            title = "下载失败"
-            let reason = state.pages.first(where: { $0.failure != nil })?.failure ?? "请重试"
-            body = "\(failed) 页失败：\(reason)"
+            title = I18n.t("下载失败")
+            let reason = state.pages.first(where: { $0.failure != nil })?.failure ?? I18n.t("请重试")
+            body = I18n.f("{0} 页失败：{1}", String(describing: failed), String(describing: reason))
         } else {
-            title = "下载部分完成"
-            body = "已保存 \(saved) 页，\(failed) 页失败"
+            title = I18n.t("下载部分完成")
+            body = I18n.f("已保存 {0} 页，{1} 页失败", String(describing: saved), String(describing: failed))
         }
         Task { await AppNotifier.post(id: "download-queue-summary", title: title, body: body) }
     }
@@ -178,9 +178,9 @@ final class DownloadQueue: ObservableObject {
     private func download(_ page: DownloadPage) async -> Result<Void, Error> {
         let candidates = PixivOriginal.candidates(page.url, index: page.index)
         guard !candidates.isEmpty else {
-            return .failure(PixivError.message("没有可用的原图地址"))
+            return .failure(PixivError.message(I18n.t("没有可用的原图地址")))
         }
-        var lastError: Error = PixivError.message("图片保存失败")
+        var lastError: Error = PixivError.message(I18n.t("图片保存失败"))
         for candidate in candidates {
             if Task.isCancelled { return .failure(CancellationError()) }
             guard let url = URL(string: candidate) else { continue }
@@ -191,7 +191,7 @@ final class DownloadQueue: ObservableObject {
                 let (data, response) = try await session.data(for: request)
                 let code = (response as? HTTPURLResponse)?.statusCode ?? 0
                 guard (200..<300).contains(code) else { throw PixivError.http(code) }
-                guard !data.isEmpty else { throw PixivError.message("空响应") }
+                guard !data.isEmpty else { throw PixivError.message(I18n.t("空响应")) }
                 try Task.checkCancellation()
                 let ext = PixivOriginal.guessedExtension(candidate)
                 let fileURL = try destinationURL(for: page, ext: ext)
@@ -226,7 +226,7 @@ final class DownloadQueue: ObservableObject {
             try text.write(to: storeURL, atomically: true, encoding: .utf8)
             errorMessage = nil
         } catch {
-            errorMessage = "无法写入下载记录，请检查剩余空间"
+            errorMessage = I18n.t("无法写入下载记录，请检查剩余空间")
         }
     }
 
@@ -234,19 +234,19 @@ final class DownloadQueue: ObservableObject {
         if let urlError = error as? URLError {
             switch urlError.code {
             case .cannotFindHost, .dnsLookupFailed, .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed:
-                return "无法连接图片服务器"
+                return I18n.t("无法连接图片服务器")
             case .timedOut:
-                return "连接超时"
+                return I18n.t("连接超时")
             default:
-                return "传输中断，请检查网络和剩余空间"
+                return I18n.t("传输中断，请检查网络和剩余空间")
             }
         }
         if let pixiv = error as? PixivError {
             switch pixiv {
-            case .http(let code): return "图片保存失败 · HTTP \(code)"
+            case .http(let code): return I18n.f("图片保存失败 · HTTP {0}", String(describing: code))
             case .message(let text): return String(text.prefix(100))
             }
         }
-        return "图片保存失败"
+        return I18n.t("图片保存失败")
     }
 }

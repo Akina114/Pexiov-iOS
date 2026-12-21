@@ -17,7 +17,7 @@ struct DownloadsScreen: View {
                     ScrollOffsetReporter()
                     summaryCard
                     if queue.state.pages.isEmpty {
-                        StateCard(text: "下载队列是空的，在详情页点「下载到应用」加入原图")
+                        StateCard(text: I18n.t("下载队列是空的，在详情页点「下载到应用」加入原图"))
                             .padding(.top, 8)
                     } else {
                         NexioCard(cornerRadius: 20, padding: 0) {
@@ -42,7 +42,7 @@ struct DownloadsScreen: View {
             .trackScrollOffset { scrollOffset = $0 }
 
             DetailTopBar(
-                title: "下载队列",
+                title: I18n.t("下载队列"),
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() }
@@ -54,10 +54,10 @@ struct DownloadsScreen: View {
     private var summaryCard: some View {
         NexioCard(cornerRadius: 20, padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
-                Text("等待 \(queue.waitingCount) · 已保存 \(queue.savedCount) · 失败 \(queue.failedCount)")
+                Text(I18n.f("等待 {0} · 已保存 {1} · 失败 {2}", String(describing: queue.waitingCount), String(describing: queue.savedCount), String(describing: queue.failedCount)))
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(colors.onSurface)
-                Text("文件保存在「文件」App → 我的 iPhone → Pexiov → NexioPixiv（按类型分目录）")
+                Text(I18n.t("文件保存在「文件」App → 我的 iPhone → Pexiov → NexioPixiv（按类型分目录）"))
                     .font(.system(size: 11))
                     .foregroundStyle(colors.onSurfaceVariant)
                     .fixedSize(horizontal: false, vertical: true)
@@ -68,18 +68,18 @@ struct DownloadsScreen: View {
                 }
                 HStack(spacing: 8) {
                     FlatTextButton(
-                        text: queue.state.paused ? "继续下载" : "暂停下载",
+                        text: queue.state.paused ? I18n.t("继续下载") : I18n.t("暂停下载"),
                         enabled: queue.waitingCount > 0 || queue.activeKey != nil
                     ) {
                         queue.setPaused(!queue.state.paused)
                     }
                     if queue.failedCount > 0 {
-                        FlatTextButton(text: "重试失败") {
+                        FlatTextButton(text: I18n.t("重试失败")) {
                             queue.retry()
                         }
                     }
                     if queue.savedCount > 0 {
-                        FlatTextButton(text: "清除已完成") {
+                        FlatTextButton(text: I18n.t("清除已完成")) {
                             queue.clearCompleted()
                         }
                     }
@@ -95,12 +95,12 @@ struct DownloadsScreen: View {
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(colors.onSurface)
                     .lineLimit(1)
-                Text("第 \(page.index + 1) 页" + (page.dir.isEmpty ? "" : " · \(page.dir)"))
+                Text(I18n.f("第 {0} 页", String(describing: page.index + 1)) + (page.dir.isEmpty ? "" : " · \(page.dir)"))
                     .font(.system(size: 11))
                     .foregroundStyle(colors.onSurfaceVariant)
                     .lineLimit(1)
                 if let failure = page.failure {
-                    Text("下载失败：\(failure)")
+                    Text(I18n.f("下载失败：{0}", String(describing: failure)))
                         .font(.system(size: 11))
                         .foregroundStyle(colors.error)
                         .lineLimit(2)
@@ -110,23 +110,23 @@ struct DownloadsScreen: View {
             if queue.activeKey == page.key {
                 HStack(spacing: 6) {
                     ProgressView()
-                    Text("下载中")
+                    Text(I18n.t("下载中"))
                         .font(.system(size: 11))
                         .foregroundStyle(colors.onSurfaceVariant)
                 }
             } else if page.saved {
                 HStack(spacing: 4) {
                     Image(systemName: "checkmark.circle.fill")
-                    Text("已保存")
+                    Text(I18n.t("已保存"))
                 }
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(colors.primary)
             } else if page.failure != nil {
-                FlatTextButton(text: "重试") {
+                FlatTextButton(text: I18n.t("重试")) {
                     queue.retry(key: page.key)
                 }
             } else {
-                Text(queue.state.paused ? "已暂停" : "等待中")
+                Text(queue.state.paused ? I18n.t("已暂停") : I18n.t("等待中"))
                     .font(.system(size: 11))
                     .foregroundStyle(colors.onSurfaceVariant)
             }

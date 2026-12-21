@@ -25,15 +25,17 @@ final class AppMaterialSettings: ObservableObject {
         load()
     }
 
-    static let allEntries: [(key: String, label: String)] = [
-        (best, "柔光玻璃"),
-        (liquid, "液态玻璃"),
-        (balanced, "清透磨砂"),
-        (none, "无材质"),
-    ]
+    static var allEntries: [(key: String, label: String)] {
+        [
+            (best, I18n.t("柔光玻璃")),
+            (liquid, I18n.t("液态玻璃")),
+            (balanced, I18n.t("清透磨砂")),
+            (none, I18n.t("无材质")),
+        ]
+    }
 
     static func labelOf(_ level: String) -> String {
-        allEntries.first(where: { $0.key == level })?.label ?? "柔光玻璃"
+        allEntries.first(where: { $0.key == level })?.label ?? I18n.t("柔光玻璃")
     }
 
     func entries() -> [(key: String, label: String)] { Self.allEntries }

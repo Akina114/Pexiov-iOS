@@ -30,10 +30,10 @@ struct FeedScreen: View {
             colors.pageBackground.ignoresSafeArea()
             if owner <= 0 {
                 VStack(spacing: 12) {
-                    Text("登录后就能看到关注作者的新作喵")
+                    Text(I18n.t("登录后就能看到关注作者的新作喵"))
                         .font(.system(size: 14))
                         .foregroundStyle(colors.onSurfaceVariant)
-                    FlatTextButton(text: "登录") {
+                    FlatTextButton(text: I18n.t("登录")) {
                         onOpenLogin()
                     }
                 }
@@ -86,10 +86,10 @@ struct FeedScreen: View {
 
     private var retryView: some View {
         VStack(spacing: 8) {
-            Text("动态加载失败")
+            Text(I18n.t("动态加载失败"))
                 .font(.system(size: 13))
                 .foregroundStyle(colors.onSurfaceVariant)
-            FlatTextButton(text: "重试") {
+            FlatTextButton(text: I18n.t("重试")) {
                 viewModel.retry()
             }
         }
@@ -109,7 +109,7 @@ struct FeedScreen: View {
             EmptyView()
         } else if let next = viewModel.page?.nextOffset {
             if viewModel.manualMore {
-                FlatTextButton(text: "加载更多") {
+                FlatTextButton(text: I18n.t("加载更多")) {
                     viewModel.loadMore()
                 }
                 .padding(.vertical, 12)
@@ -121,7 +121,7 @@ struct FeedScreen: View {
                     }
             }
         } else {
-            Text(entries.isEmpty ? "暂时没看到新作，晚点再来喵" : "新作都看完啦，歇歇眼睛喵")
+            Text(entries.isEmpty ? I18n.t("暂时没看到新作，晚点再来喵") : I18n.t("新作都看完啦，歇歇眼睛喵"))
                 .font(.system(size: 11))
                 .foregroundStyle(colors.onSurfaceVariant)
                 .padding(.vertical, 18)
@@ -281,6 +281,6 @@ private struct FeedFavoriteButton: View {
                 Haptics.shared.impact(.medium)
                 favorites.edit(work)
             }
-            .accessibilityLabel(starred ? "取消星标" : "加星标")
+            .accessibilityLabel(starred ? I18n.t("取消星标") : I18n.t("加星标"))
     }
 }

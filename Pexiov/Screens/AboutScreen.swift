@@ -42,21 +42,21 @@ struct AboutScreen: View {
                     NexioCard(cornerRadius: 20, padding: 0) {
                         VStack(spacing: 0) {
                             ArrowRow(
-                                title: "检查更新",
-                                summary: checkingUpdate ? "检查中…" : "当前 v\(AppInfo.version)"
+                                title: I18n.t("检查更新"),
+                                summary: checkingUpdate ? I18n.t("检查中…") : I18n.f("当前 v{0}", String(describing: AppInfo.version))
                             ) {
                                 checkForUpdate()
                             }
-                            ArrowRow(title: "原版仓库（Android）") {
+                            ArrowRow(title: I18n.t("原版仓库（Android）")) {
                                 open("https://github.com/Rinrroy/Pexiov")
                             }
-                            ArrowRow(title: "iOS 移植仓库") {
+                            ArrowRow(title: I18n.t("iOS 移植仓库")) {
                                 open("https://github.com/Akina114/Pexiov-iOS")
                             }
-                            ArrowRow(title: "开源协议", summary: "AGPL-3.0") {
+                            ArrowRow(title: I18n.t("开源协议"), summary: "AGPL-3.0") {
                                 open("https://www.gnu.org/licenses/agpl-3.0.html")
                             }
-                            ArrowRow(title: "数据来源", summary: "pixiv.net") {
+                            ArrowRow(title: I18n.t("数据来源"), summary: "pixiv.net") {
                                 open("https://www.pixiv.net")
                             }
                         }
@@ -73,7 +73,7 @@ struct AboutScreen: View {
                                 }
                             } label: {
                                 HStack {
-                                    Text("特别致谢")
+                                    Text(I18n.t("特别致谢"))
                                         .font(.system(size: 15, weight: .medium))
                                         .foregroundStyle(colors.onSurface)
                                     Spacer()
@@ -89,10 +89,10 @@ struct AboutScreen: View {
 
                             if thanksOpen {
                                 VStack(spacing: 0) {
-                                    ThanksRow(name: "图标设计", author: "Alittlejelly") {
+                                    ThanksRow(name: I18n.t("图标设计"), author: "Alittlejelly") {
                                         open("https://github.com/Alittlejelly")
                                     }
-                                    ThanksRow(name: "UI 修改与横屏适配", author: "Sennagi") {
+                                    ThanksRow(name: I18n.t("UI 修改与横屏适配"), author: "Sennagi") {
                                         open("https://github.com/Sennagi")
                                     }
                                     ThanksRow(name: "NexioUI", author: "HaoZai000") {
@@ -135,14 +135,14 @@ struct AboutScreen: View {
             .buttonStyle(.plain)
             .padding(.leading, 12)
             .padding(.top, 4)
-            .accessibilityLabel("返回")
+            .accessibilityLabel(I18n.t("返回"))
         }
-        .alert("检查更新", isPresented: $showUpdateAlert) {
+        .alert(I18n.t("检查更新"), isPresented: $showUpdateAlert) {
             if let updateURL {
-                Button("打开下载页") { openURL(updateURL) }
-                Button("关闭", role: .cancel) {}
+                Button(I18n.t("打开下载页")) { openURL(updateURL) }
+                Button(I18n.t("关闭"), role: .cancel) {}
             } else {
-                Button("好", role: .cancel) {}
+                Button(I18n.t("好"), role: .cancel) {}
             }
         } message: {
             Text(updateMessage)
@@ -158,15 +158,15 @@ struct AboutScreen: View {
                 if let release = try await UpdateChecker.latest() {
                     let notes = release.notes.trimmingCharacters(in: .whitespacesAndNewlines)
                     updateMessage = notes.isEmpty
-                        ? "发现新版本 \(release.tag)（当前 v\(AppInfo.version)）"
-                        : "发现新版本 \(release.tag)（当前 v\(AppInfo.version)）\n\n\(notes.prefix(240))"
+                        ? I18n.f("发现新版本 {0}（当前 v{1}）", String(describing: release.tag), String(describing: AppInfo.version))
+                        : I18n.f("发现新版本 {0}（当前 v{1}）\n\n{2}", String(describing: release.tag), String(describing: AppInfo.version), String(describing: notes.prefix(240)))
                     updateURL = URL(string: release.url)
                 } else {
-                    updateMessage = "当前已是最新版本（v\(AppInfo.version)）"
+                    updateMessage = I18n.f("当前已是最新版本（v{0}）", String(describing: AppInfo.version))
                     updateURL = nil
                 }
             } catch {
-                updateMessage = "检查更新失败：\(ErrorText.of(error))"
+                updateMessage = I18n.f("检查更新失败：{0}", String(describing: ErrorText.of(error)))
                 updateURL = nil
             }
             showUpdateAlert = true

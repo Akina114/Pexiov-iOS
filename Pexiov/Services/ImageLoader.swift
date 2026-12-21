@@ -62,7 +62,7 @@ actor ImageLoader {
     /// 原始图片数据（给卡片素材与预览两段加载用）。
     func rawData(for urlString: String) async throws -> Data {
         guard !urlString.isEmpty, let url = URL(string: urlString) else {
-            throw PixivError.message("无效图片地址")
+            throw PixivError.message(I18n.t("无效图片地址"))
         }
         var request = URLRequest(url: url)
         request.setValue(AuthCore.userAgentsDesktop, forHTTPHeaderField: "User-Agent")

@@ -29,7 +29,7 @@ final class AiTranslator {
         guard activeEngine.ready else {
             return NovelOutcome(
                 progress: initial,
-                failure: TranslationFailure(.service, message: "请先配置当前翻译引擎")
+                failure: TranslationFailure(.service, message: I18n.t("请先配置当前翻译引擎"))
             )
         }
         let ranges: [ClosedRange<Int>]
@@ -70,7 +70,7 @@ final class AiTranslator {
                     } catch let failure as TranslationFailure {
                         return (range, nil, failure)
                     } catch is CancellationError {
-                        return (range, nil, TranslationFailure(.network, message: "已取消"))
+                        return (range, nil, TranslationFailure(.network, message: I18n.t("已取消")))
                     } catch {
                         return (range, nil, Self.mapError(error))
                     }
@@ -110,7 +110,7 @@ final class AiTranslator {
             }
         }
         if Task.isCancelled {
-            return NovelOutcome(progress: progress, failure: TranslationFailure(.network, message: "已取消"))
+            return NovelOutcome(progress: progress, failure: TranslationFailure(.network, message: I18n.t("已取消")))
         }
         return NovelOutcome(progress: progress, failure: lastFailure)
     }
@@ -131,7 +131,7 @@ final class AiTranslator {
         } catch let failure as TranslationFailure {
             return .failure(failure)
         } catch is CancellationError {
-            return .failure(TranslationFailure(.network, message: "已取消"))
+            return .failure(TranslationFailure(.network, message: I18n.t("已取消")))
         } catch {
             return .failure(Self.mapError(error))
         }
@@ -142,7 +142,7 @@ final class AiTranslator {
             return .failure(TranslationFailure(.service, message: error))
         }
         guard let url = URL(string: engine.modelsUrl) else {
-            return .failure(TranslationFailure(.service, message: "请填写有效的服务地址"))
+            return .failure(TranslationFailure(.service, message: I18n.t("请填写有效的服务地址")))
         }
         var request = URLRequest(url: url)
         if !engine.key.isEmpty {
@@ -159,7 +159,7 @@ final class AiTranslator {
         } catch let failure as TranslationFailure {
             return .failure(failure)
         } catch is CancellationError {
-            return .failure(TranslationFailure(.network, message: "已取消"))
+            return .failure(TranslationFailure(.network, message: I18n.t("已取消")))
         } catch {
             return .failure(Self.mapError(error))
         }
@@ -191,7 +191,7 @@ final class AiTranslator {
                 deepSeek: engine.deepSeek
             )
             guard let url = URL(string: engine.chatUrl) else {
-                throw TranslationFailure(.service, message: "请填写有效的服务地址")
+                throw TranslationFailure(.service, message: I18n.t("请填写有效的服务地址"))
             }
             var request = URLRequest(url: url)
             request.httpMethod = "POST"

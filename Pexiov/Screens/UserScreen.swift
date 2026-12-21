@@ -29,10 +29,10 @@ struct UserScreen: View {
     private var metaText: String {
         var text = "UID \(userId)"
         if let profile {
-            text += " · 关注 \(profile.following)"
+            text += I18n.f(" · 关注 {0}", String(describing: profile.following))
         }
         if !shownWorks.isEmpty {
-            text += " · 作品 \(shownWorks.count)"
+            text += I18n.f(" · 作品 {0}", String(describing: shownWorks.count))
         }
         return text
     }
@@ -67,14 +67,14 @@ struct UserScreen: View {
                         if !loading && items.isEmpty && error == nil {
                             VStack(alignment: .leading, spacing: 8) {
                                 Text(!works.isEmpty
-                                     ? "当前过滤设置下没有可显示的作品"
+                                     ? I18n.t("当前过滤设置下没有可显示的作品")
                                      : (auth.isLoggedIn
-                                        ? "这位画师没有公开的插画作品（可能只发小说）"
-                                        : "登录后才能拉取画师的作品列表"))
+                                        ? I18n.t("这位画师没有公开的插画作品（可能只发小说）")
+                                        : I18n.t("登录后才能拉取画师的作品列表")))
                                     .font(.system(size: 12))
                                     .foregroundStyle(colors.onSurfaceVariant)
                                 if !auth.isLoggedIn {
-                                    FlatTextButton(text: "去登录", primary: true) {
+                                    FlatTextButton(text: I18n.t("去登录"), primary: true) {
                                         router.push(.login)
                                     }
                                 }
@@ -113,7 +113,7 @@ struct UserScreen: View {
             .trackScrollOffset { scrollOffset = $0 }
 
             DetailTopBar(
-                title: profile?.name ?? "画师",
+                title: profile?.name ?? I18n.t("画师"),
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() }
@@ -129,14 +129,14 @@ struct UserScreen: View {
             HistoryStore.shared.record(
                 kind: .user,
                 id: String(userId),
-                title: loadedProfile?.name ?? "画师 \(userId)",
+                title: loadedProfile?.name ?? I18n.f("画师 {0}", String(describing: userId)),
                 cover: loadedProfile?.avatarUrl ?? ""
             )
             withAnimation(.easeOut(duration: 0.2)) {
                 profile = loadedProfile
                 works = loadedWorks
                 if loadedProfile == nil && loadedWorks.isEmpty {
-                    error = ErrorText.of(message: "加载失败")
+                    error = ErrorText.of(message: I18n.t("加载失败"))
                 }
                 loading = false
             }
@@ -156,7 +156,7 @@ struct UserScreen: View {
                     .background(Circle().fill(colors.surfaceVariant))
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(profile?.name ?? "画师 \(userId)")
+                        Text(profile?.name ?? I18n.f("画师 {0}", String(describing: userId)))
                             .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(colors.onSurface)
                             .lineLimit(1)
@@ -177,11 +177,11 @@ struct UserScreen: View {
                         .lineLimit(6)
                         .fixedSize(horizontal: false, vertical: true)
                 }
-                if let entry = MuteEntry.user(id: userId, name: profile?.name ?? "画师 \(userId)") {
+                if let entry = MuteEntry.user(id: userId, name: profile?.name ?? I18n.f("画师 {0}", String(describing: userId))) {
                     HStack {
                         Spacer(minLength: 0)
                         if mutes.contains(entry) {
-                            Text("已屏蔽此画师")
+                            Text(I18n.t("已屏蔽此画师"))
                                 .font(.system(size: 11))
                                 .foregroundStyle(colors.onSurfaceVariant)
                         } else {
@@ -190,7 +190,7 @@ struct UserScreen: View {
                                 mutes.setMuted(entry, true)
                                 router.pop()
                             } label: {
-                                Text("屏蔽画师")
+                                Text(I18n.t("屏蔽画师"))
                                     .font(.system(size: 11, weight: .medium))
                                     .foregroundStyle(colors.onSurfaceVariant)
                                     .padding(.horizontal, 10)

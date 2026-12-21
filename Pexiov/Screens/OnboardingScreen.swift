@@ -2,13 +2,15 @@ import SwiftUI
 import PexiovCore
 
 /// 首次引导（对应原版 `OnboardingScreen.kt`）：
-/// 使用说明 → 默认启动页 → 手势练习 → 外观设置 → 完成确认；只有最后一步才写回偏好。
+/// 选择语言 → 使用说明 → 默认启动页 → 手势练习 → 外观设置 → 完成确认；
+/// 语言选中即生效并持久化，其余偏好只有最后一步才写回。
 @MainActor
 struct OnboardingScreen: View {
     let onFinish: () -> Void
     let onExit: () -> Void
 
     private enum Step: Int, CaseIterable {
+        case language
         case notice
         case home
         case gestures
@@ -18,7 +20,7 @@ struct OnboardingScreen: View {
 
     @Environment(\.pexiovColors) private var colors
     @Environment(\.openURL) private var openURL
-    @State private var step: Step = .notice
+    @State private var step: Step = .language
     @State private var agreed = false
     @State private var startTab: HomeTab
     @State private var columns: Int
@@ -26,7 +28,9 @@ struct OnboardingScreen: View {
     @State private var demoStarred = false
     @State private var demoEditorOpen = false
 
-    private let columnOptions: [(Int, String)] = [(1, "单列大卡"), (2, "两列"), (3, "三列"), (4, "四列"), (5, "五列")]
+    private var columnOptions: [(Int, String)] {
+        [(1, I18n.t("单列大卡")), (2, I18n.t("两列")), (3, I18n.t("三列")), (4, I18n.t("四列")), (5, I18n.t("五列"))]
+    }
 
     init(onFinish: @escaping () -> Void, onExit: @escaping () -> Void) {
         self.onFinish = onFinish
@@ -74,7 +78,7 @@ struct OnboardingScreen: View {
                 Button {
                     advance()
                 } label: {
-                    Text(step == .finish ? "开始使用" : "下一步")
+                    Text(step == .finish ? I18n.t("开始使用") : I18n.t("下一步"))
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(colors.onPrimary)
                         .frame(maxWidth: 480)
@@ -97,14 +101,27 @@ struct OnboardingScreen: View {
     }
 
     private var canAdvance: Bool {
-        step != .notice || agreed
+        switch step {
+        case .language: return true
+        case .notice: return agreed
+        default: return true
+        }
+    }
+
+    private var languageSummary: String {
+        let current = LanguageSettings.shared.language
+        return current == .system ? I18n.t("跟随系统") : current.nativeLabel
+    }
+
+    private func languageLabel(_ language: AppLanguage) -> String {
+        language == .system ? I18n.t("跟随系统") : language.nativeLabel
     }
 
     private var topBar: some View {
         HStack {
             Button {
                 Haptics.shared.impact(.light)
-                if step == .notice {
+                if step == .language {
                     onExit()
                 } else if let previous = Step(rawValue: step.rawValue - 1) {
                     withAnimation(.easeInOut(duration: 0.2)) { step = previous }
@@ -117,7 +134,7 @@ struct OnboardingScreen: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(step == .notice ? "退出引导" : "上一步")
+            .accessibilityLabel(step == .language ? I18n.t("退出引导") : I18n.t("上一步"))
 
             Spacer()
 
@@ -135,7 +152,7 @@ struct OnboardingScreen: View {
             Button {
                 onExit()
             } label: {
-                Text("跳过")
+                Text(I18n.t("跳过"))
                     .font(.system(size: 14))
                     .foregroundStyle(colors.onSurfaceVariant)
                     .frame(height: 44)
@@ -151,6 +168,7 @@ struct OnboardingScreen: View {
     private var iconHeader: some View {
         let icon: String = {
             switch step {
+            case .language: return "globe"
             case .notice: return "lock.shield.fill"
             case .home: return "house.fill"
             case .gestures: return "heart.fill"
@@ -169,29 +187,49 @@ struct OnboardingScreen: View {
         .padding(.top, 8)
     }
 
+    private var policyURL: String {
+        switch LanguageSettings.shared.resolvedScript {
+        case .ja: return "https://policies.pixiv.net/"
+        case .en: return "https://policies.pixiv.net/en.html"
+        default: return "https://policies.pixiv.net/"
+        }
+    }
+
+    private var privacyURL: String {
+        switch LanguageSettings.shared.resolvedScript {
+        case .ja: return "https://policies.pixiv.net/ja/privacy_policy.html"
+        case .en: return "https://policies.pixiv.net/en/privacy_policy.html"
+        default: return "https://policies.pixiv.net/zh/privacy_policy.html"
+        }
+    }
+
     private var title: String {
         switch step {
-        case .notice: return "开始前看一下"
-        case .home: return "默认启动页"
-        case .gestures: return "收藏手势"
-        case .setup: return "外观设置"
+        case .language: return I18n.t("选择语言")
+        case .notice: return I18n.t("开始前看一下")
+        case .home: return I18n.t("默认启动页")
+        case .gestures: return I18n.t("收藏手势")
+        case .setup: return I18n.t("外观设置")
         case .finish: return "Pexiov"
         }
     }
 
     private var hint: String? {
         switch step {
+        case .language: return nil
         case .notice: return nil
-        case .home: return "下次启动时会打开这一页喵"
-        case .gestures: return "轻点收藏，长按编辑；先在这里练一练喵"
-        case .setup: return "挑一个顺眼的排列，之后也能在设置里改"
-        case .finish: return "准备好了，开始探索吧喵"
+        case .home: return I18n.t("下次启动时会打开这一页喵")
+        case .gestures: return I18n.t("轻点收藏，长按编辑；先在这里练一练喵")
+        case .setup: return I18n.t("挑一个顺眼的排列，之后也能在设置里改")
+        case .finish: return I18n.t("准备好了，开始探索吧喵")
         }
     }
 
     @ViewBuilder
     private var content: some View {
         switch step {
+        case .language:
+            languageStep
         case .notice:
             noticeStep
         case .home:
@@ -206,27 +244,62 @@ struct OnboardingScreen: View {
     }
 
     @ViewBuilder
+    private var languageStep: some View {
+        VStack(spacing: 8) {
+            ForEach(AppLanguage.allCases, id: \.self) { language in
+                let selected = language == LanguageSettings.shared.language
+                Button {
+                    Haptics.shared.impact(.light)
+                    LanguageSettings.shared.setLanguage(language)
+                } label: {
+                    HStack(spacing: 14) {
+                        Image(systemName: language == .system ? "gearshape.fill" : "globe")
+                            .font(.system(size: 18, weight: .semibold))
+                            .frame(width: 26)
+                        Text(languageLabel(language))
+                            .font(.system(size: 16, weight: selected ? .semibold : .regular))
+                        Spacer(minLength: 0)
+                        if selected {
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 15, weight: .semibold))
+                        }
+                    }
+                    .foregroundStyle(selected ? colors.onPrimary : colors.onSurface)
+                    .padding(.horizontal, 18)
+                    .frame(height: 54)
+                    .background(
+                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                            .fill(selected ? colors.primary : colors.card)
+                    )
+                    .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    @ViewBuilder
     private var noticeStep: some View {
         NexioCard(cornerRadius: 20, padding: 18) {
             VStack(alignment: .leading, spacing: 12) {
                 noticeParagraph(
                     title: nil,
-                    text: "Pexiov 是第三方客户端，与 pixiv 官方无关；作品版权归原作者所有，请勿转载或商用。"
+                    text: I18n.t("Pexiov 是第三方客户端，与 pixiv 官方无关；作品版权归原作者所有，请勿转载或商用。")
                 )
                 noticeParagraph(
-                    title: "本地数据",
-                    text: "登录令牌保存在系统钥匙串；星标、浏览历史、追更、下载与设置只留在本机，不会上传到任何第三方服务器。"
+                    title: I18n.t("本地数据"),
+                    text: I18n.t("登录令牌保存在系统钥匙串；星标、浏览历史、追更、下载与设置只留在本机，不会上传到任何第三方服务器。")
                 )
                 noticeParagraph(
-                    title: "可选功能",
-                    text: "AI 翻译、通知提醒等扩展功能由你自行选择开启；开启 AI 翻译时，对应内容会发送给你配置的翻译服务。"
+                    title: I18n.t("可选功能"),
+                    text: I18n.t("AI 翻译、通知提醒等扩展功能由你自行选择开启；开启 AI 翻译时，对应内容会发送给你配置的翻译服务。")
                 )
                 Divider().background(colors.dividerLine)
                 Button {
-                    if let url = URL(string: "https://policies.pixiv.net/") { openURL(url) }
+                    if let url = URL(string: policyURL) { openURL(url) }
                 } label: {
                     HStack {
-                        Text("pixiv 使用条款")
+                        Text(I18n.t("pixiv 使用条款"))
                             .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(colors.primary)
                         Spacer()
@@ -239,10 +312,10 @@ struct OnboardingScreen: View {
                 }
                 .buttonStyle(.plain)
                 Button {
-                    if let url = URL(string: "https://policies.pixiv.net/zh/privacy_policy.html") { openURL(url) }
+                    if let url = URL(string: privacyURL) { openURL(url) }
                 } label: {
                     HStack {
-                        Text("隐私政策")
+                        Text(I18n.t("隐私政策"))
                             .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(colors.primary)
                         Spacer()
@@ -265,7 +338,7 @@ struct OnboardingScreen: View {
                 Image(systemName: agreed ? "checkmark.square.fill" : "square")
                     .font(.system(size: 21, weight: .medium))
                     .foregroundStyle(agreed ? colors.primary : colors.outline)
-                Text("我已了解并同意上述说明")
+                Text(I18n.t("我已了解并同意上述说明"))
                     .font(.system(size: 14))
                     .foregroundStyle(colors.onSurface)
                 Spacer(minLength: 0)
@@ -332,7 +405,7 @@ struct OnboardingScreen: View {
         VStack(spacing: 10) {
             NexioCard(cornerRadius: 20, padding: 16) {
                 VStack(spacing: 12) {
-                    Text("爱心按钮 · 试试轻点和长按")
+                    Text(I18n.t("爱心按钮 · 试试轻点和长按"))
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(colors.onSurfaceVariant)
                     Button {
@@ -360,8 +433,8 @@ struct OnboardingScreen: View {
                         }
                     )
                     Text(demoEditorOpen
-                         ? "长按打开了收藏编辑：这里能选公开 / 私密和标签喵"
-                         : (demoStarred ? "已加本地星标，再点一下取消" : "轻点爱心加星标，长按打开收藏编辑"))
+                         ? I18n.t("长按打开了收藏编辑：这里能选公开 / 私密和标签喵")
+                         : (demoStarred ? I18n.t("已加本地星标，再点一下取消") : I18n.t("轻点爱心加星标，长按打开收藏编辑")))
                         .font(.system(size: 12))
                         .foregroundStyle(demoEditorOpen ? colors.primary : colors.onSurfaceVariant)
                         .multilineTextAlignment(.center)
@@ -370,9 +443,9 @@ struct OnboardingScreen: View {
                 .frame(maxWidth: .infinity)
             }
 
-            gestureRow(icon: "hand.draw.fill", title: "拖动底栏", detail: "按住底部胶囊左右拖动，松手会落回最近的页面")
-            gestureRow(icon: "rectangle.on.rectangle.angled", title: "双指缩放", detail: "看图时双指放大到 6 倍，双击快速放大 / 复原")
-            gestureRow(icon: "arrow.up.arrow.down", title: "竖读切换", detail: "多页漫画可在看图页顶部切换左右翻页 / 上下滚动")
+            gestureRow(icon: "hand.draw.fill", title: I18n.t("拖动底栏"), detail: I18n.t("按住底部胶囊左右拖动，松手会落回最近的页面"))
+            gestureRow(icon: "rectangle.on.rectangle.angled", title: I18n.t("双指缩放"), detail: I18n.t("看图时双指放大到 6 倍，双击快速放大 / 复原"))
+            gestureRow(icon: "arrow.up.arrow.down", title: I18n.t("竖读切换"), detail: I18n.t("多页漫画可在看图页顶部切换左右翻页 / 上下滚动"))
         }
     }
 
@@ -401,7 +474,7 @@ struct OnboardingScreen: View {
         VStack(spacing: 10) {
             NexioCard(cornerRadius: 20, padding: 16) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text("排列列数")
+                    Text(I18n.t("排列列数"))
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(colors.onSurface)
                     ChipFlowLayout(spacing: 8) {
@@ -431,10 +504,10 @@ struct OnboardingScreen: View {
             NexioCard(cornerRadius: 20, padding: 0) {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("触感反馈")
+                        Text(I18n.t("触感反馈"))
                             .font(.system(size: 15, weight: .medium))
                             .foregroundStyle(colors.onSurface)
-                        Text("拖动底栏、按卡片的时候轻轻震一下喵")
+                        Text(I18n.t("拖动底栏、按卡片的时候轻轻震一下喵"))
                             .font(.system(size: 12))
                             .foregroundStyle(colors.onSurfaceVariant)
                     }
@@ -453,9 +526,10 @@ struct OnboardingScreen: View {
     private var finishStep: some View {
         NexioCard(cornerRadius: 20, padding: 18) {
             VStack(alignment: .leading, spacing: 12) {
-                summaryRow("默认启动页", startTab.label)
-                summaryRow("排列列数", columnOptions.first(where: { $0.0 == columns })?.1 ?? "两列")
-                summaryRow("触感反馈", haptic ? "开启" : "关闭")
+                summaryRow(I18n.t("语言"), languageSummary)
+                summaryRow(I18n.t("默认启动页"), startTab.label)
+                summaryRow(I18n.t("排列列数"), columnOptions.first(where: { $0.0 == columns })?.1 ?? I18n.t("两列"))
+                summaryRow(I18n.t("触感反馈"), haptic ? I18n.t("开启") : I18n.t("关闭"))
             }
         }
     }

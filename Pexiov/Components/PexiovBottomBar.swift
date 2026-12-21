@@ -16,13 +16,15 @@ struct PexiovBottomBar: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let items: [(icon: String, label: String)] = [
-        ("megaphone.fill", "推荐"),
-        ("arrow.up.arrow.down", "排行"),
-        ("person.2.fill", "动态"),
-        ("heart.fill", "星标"),
-        ("person.crop.circle.fill", "我的"),
-    ]
+    private var items: [(icon: String, label: String)] {
+        [
+            ("megaphone.fill", I18n.t("推荐")),
+            ("arrow.up.arrow.down", I18n.t("排行")),
+            ("person.2.fill", I18n.t("动态")),
+            ("heart.fill", I18n.t("星标")),
+            ("person.crop.circle.fill", I18n.t("我的")),
+        ]
+    }
 
     @State private var dragValue: CGFloat = 0
     @State private var pressProgress: CGFloat = 0

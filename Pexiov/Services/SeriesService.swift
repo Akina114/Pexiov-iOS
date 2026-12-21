@@ -18,7 +18,7 @@ actor SeriesService {
     private func checkOwner(_ account: Int64) async throws {
         guard account > 0 else { throw SeriesError.loginRequired }
         let owner = await currentOwner()
-        guard owner == account else { throw PixivError.message("账号已切换或已退出登录") }
+        guard owner == account else { throw PixivError.message(I18n.t("账号已切换或已退出登录")) }
     }
 
     func load(
@@ -52,14 +52,14 @@ actor SeriesService {
         var seen = Set<String>()
         while !current.latestResolved {
             guard let cursor = current.nextUrl else {
-                throw SeriesError.invalidResponse("系列目录缺少尾页")
+                throw SeriesError.invalidResponse(I18n.t("系列目录缺少尾页"))
             }
             guard seen.count < 100, seen.insert(cursor).inserted else {
-                throw SeriesError.invalidResponse("系列分页无效")
+                throw SeriesError.invalidResponse(I18n.t("系列分页无效"))
             }
             let next = try await load(account: account, ref: page.ref, filter: filter, cursor: cursor)
             guard next.ref.key == page.ref.key else {
-                throw SeriesError.invalidResponse("系列分页不匹配")
+                throw SeriesError.invalidResponse(I18n.t("系列分页不匹配"))
             }
             current = next
         }

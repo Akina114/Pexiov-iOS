@@ -67,14 +67,14 @@ private struct BookmarkEditorView: View {
                     BookmarkNote(text: "\(auth.userName) · UID \(edit.owner)")
 
                     if !saving, (detail != nil || failure != nil), favorites.needsRetry(edit.work.id) {
-                        FlatTextButton(text: "重试同步", fullWidth: true) {
+                        FlatTextButton(text: I18n.t("重试同步"), fullWidth: true) {
                             dismiss(retry: true)
                         }
                     }
 
                     if let failure {
                         BookmarkNote(text: failure, error: true)
-                        FlatTextButton(text: "重新读取", fullWidth: true) {
+                        FlatTextButton(text: I18n.t("重新读取"), fullWidth: true) {
                             attempt += 1
                         }
                     } else if let detail {
@@ -85,7 +85,7 @@ private struct BookmarkEditorView: View {
                             .padding(.vertical, 24)
                     }
 
-                    FlatTextButton(text: "取消", enabled: !saving, fullWidth: true) {
+                    FlatTextButton(text: I18n.t("取消"), enabled: !saving, fullWidth: true) {
                         dismiss()
                     }
                 }
@@ -130,7 +130,7 @@ private struct BookmarkEditorView: View {
             } catch is CancellationError {
             } catch {
                 guard favorites.editor?.id == edit.id else { return }
-                failure = "无法读取收藏详情，未提交更改。"
+                failure = I18n.t("无法读取收藏详情，未提交更改。")
             }
         }
     }
@@ -138,13 +138,13 @@ private struct BookmarkEditorView: View {
     @ViewBuilder
     private func form(_ detail: BookmarkDetail) -> some View {
         if saving {
-            BookmarkNote(text: "正在核对收藏和标签，稍等一下喵…")
+            BookmarkNote(text: I18n.t("正在核对收藏和标签，稍等一下喵…"))
         } else if deleting {
-            BookmarkNote(text: "确定从 pixiv 删除这条收藏及其标签？", error: true)
-            FlatTextButton(text: "确认删除", fullWidth: true, destructive: true) {
+            BookmarkNote(text: I18n.t("确定从 pixiv 删除这条收藏及其标签？"), error: true)
+            FlatTextButton(text: I18n.t("确认删除"), fullWidth: true, destructive: true) {
                 submit(nil)
             }
-            FlatTextButton(text: "返回", fullWidth: true) {
+            FlatTextButton(text: I18n.t("返回"), fullWidth: true) {
                 deleting = false
             }
         } else {
@@ -157,7 +157,7 @@ private struct BookmarkEditorView: View {
             }
 
             if mode == .public {
-                BookmarkNote(text: "其他人可看到这条收藏。")
+                BookmarkNote(text: I18n.t("其他人可看到这条收藏。"))
             }
 
             let typed = bookmarkTags(draft)
@@ -172,18 +172,18 @@ private struct BookmarkEditorView: View {
                 return result
             }()
 
-            NexioTextField(label: "收藏标签之间留个空格喵", text: $draft)
+            NexioTextField(label: I18n.t("收藏标签之间留个空格喵"), text: $draft)
 
             if !target.valid {
-                BookmarkNote(text: "请移除含空格或控制字符的标签。", error: true)
+                BookmarkNote(text: I18n.t("请移除含空格或控制字符的标签。"), error: true)
             }
 
             HStack(spacing: 8) {
-                FlatTextButton(text: "添加", enabled: !typed.isEmpty && target.valid) {
+                FlatTextButton(text: I18n.t("添加"), enabled: !typed.isEmpty && target.valid) {
                     selected = target.tags
                     draft = ""
                 }
-                FlatTextButton(text: "已有标签") {
+                FlatTextButton(text: I18n.t("已有标签")) {
                     choosingTag = true
                 }
             }
@@ -215,7 +215,7 @@ private struct BookmarkEditorView: View {
             }
 
             FlatTextButton(
-                text: mode == .public ? "保存为公开收藏" : "保存为私密收藏",
+                text: mode == .public ? I18n.t("保存为公开收藏") : I18n.t("保存为私密收藏"),
                 enabled: target.valid && target != detail.saved,
                 fullWidth: true
             ) {
@@ -223,7 +223,7 @@ private struct BookmarkEditorView: View {
             }
 
             if detail.saved != nil {
-                FlatTextButton(text: "删除账号收藏", fullWidth: true, destructive: true) {
+                FlatTextButton(text: I18n.t("删除账号收藏"), fullWidth: true, destructive: true) {
                     deleting = true
                 }
             }
@@ -245,7 +245,7 @@ private struct BookmarkEditorView: View {
             } catch {
                 guard favorites.editor?.id == edit.id else { return }
                 detail = nil
-                failure = "无法确认更改，请重新读取收藏后再操作。"
+                failure = I18n.t("无法确认更改，请重新读取收藏后再操作。")
                 saving = false
             }
         }
@@ -304,14 +304,14 @@ struct BookmarkTagPickerView: View {
                 .ignoresSafeArea()
                 .onTapGesture { onDismiss() }
             VStack(alignment: .leading, spacing: 8) {
-                Text("\(visibility.label) · 收藏标签")
+                Text(I18n.f("{0} · 收藏标签", String(describing: visibility.label)))
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(colors.onSurface)
                 ScrollView(showsIndicators: false) {
                     LazyVStack(spacing: 0) {
                         if filtering {
-                            tagRow("所有标签", count: nil) { onPick(nil) }
-                            tagRow("未分类", count: nil) { onPick(Self.untagged) }
+                            tagRow(I18n.t("所有标签"), count: nil) { onPick(nil) }
+                            tagRow(I18n.t("未分类"), count: nil) { onPick(Self.untagged) }
                         }
                         ForEach(tags.filter { $0.name != Self.untagged }) { tag in
                             tagRow(tag.name, count: tag.count) {
@@ -322,7 +322,7 @@ struct BookmarkTagPickerView: View {
                     }
                 }
                 .frame(maxHeight: 380)
-                FlatTextButton(text: "取消", fullWidth: true) {
+                FlatTextButton(text: I18n.t("取消"), fullWidth: true) {
                     onDismiss()
                 }
             }
@@ -344,8 +344,8 @@ struct BookmarkTagPickerView: View {
     private var footer: some View {
         if failed {
             VStack(spacing: 8) {
-                BookmarkNote(text: "加载失败，请重试。")
-                FlatTextButton(text: "重试") {
+                BookmarkNote(text: I18n.t("加载失败，请重试。"))
+                FlatTextButton(text: I18n.t("重试")) {
                     Task { await loadMore() }
                 }
             }
@@ -359,7 +359,7 @@ struct BookmarkTagPickerView: View {
                     await loadMore()
                 }
         } else if tags.isEmpty {
-            BookmarkNote(text: "还没贴标签喵，编辑收藏时就能加")
+            BookmarkNote(text: I18n.t("还没贴标签喵，编辑收藏时就能加"))
                 .frame(maxWidth: .infinity)
                 .padding(12)
         }
@@ -455,7 +455,7 @@ struct FavoriteBadge: View {
             favorites.edit(illust)
         }
         .accessibilityLabel(
-            retry ? "同步未确认，长按爱心可重试" : (syncing ? "同步中…" : (starred ? "取消星标" : "加星标"))
+            retry ? I18n.t("同步未确认，长按爱心可重试") : (syncing ? I18n.t("同步中…") : (starred ? I18n.t("取消星标") : I18n.t("加星标")))
         )
     }
 }
