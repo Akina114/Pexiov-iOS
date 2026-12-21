@@ -88,6 +88,10 @@ targets:
             CFBundleURLSchemes:
               - pixiv
         ITSAppUsesNonExemptEncryption: false
+        UIBackgroundModes:
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.nexio.pixiv.ios.refresh
 
   PexiovTests:
     type: bundle.unit-test

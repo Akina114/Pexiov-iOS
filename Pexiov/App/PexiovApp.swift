@@ -4,6 +4,12 @@ import PexiovCore
 @main
 @MainActor
 struct PexiovApp: App {
+    init() {
+        AppNotifier.setup()
+        BackgroundRefreshManager.shared.register()
+        BackgroundRefreshManager.shared.scheduleNextIfNeeded()
+    }
+
     var body: some Scene {
         WindowGroup {
             RootView()
@@ -161,6 +167,8 @@ struct RootView: View {
                 TokenScreen(export: false)
             case .downloads:
                 DownloadsScreen()
+            case .notify:
+                NotifyScreen()
             case .user(let userId):
                 UserScreen(userId: userId)
             case .novel(let novel):

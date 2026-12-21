@@ -16,6 +16,7 @@ struct SettingsScreen: View {
     var onOpenAccount: () -> Void = {}
     var onOpenTokenLogin: () -> Void = {}
     var onOpenDownloads: () -> Void = {}
+    var onOpenNotify: () -> Void = {}
     var onScrollOffset: (CGFloat) -> Void = { _ in }
 
     @ObservedObject private var settings = SettingsStore.shared
@@ -342,6 +343,14 @@ struct SettingsScreen: View {
                     set: { settings.updateSaveByType($0) }
                 )
             )
+            .preferenceClip(.middle)
+
+            ArrowRow(
+                title: "通知管理",
+                summary: "关注新作 / 追更 / 特辑 / 下载 / 更新提醒与后台检查"
+            ) {
+                onOpenNotify()
+            }
             .preferenceClip(.middle)
 
             ArrowRow(

@@ -149,7 +149,30 @@ final class DownloadQueue: ObservableObject {
             state = state.replace(failed)
         }
         persist()
+        notifySummaryIfIdle()
         startNextIfNeeded()
+    }
+
+    private func notifySummaryIfIdle() {
+        guard NotifySettingsStore.shared.downloadNotify else { return }
+        guard !state.paused, !state.pages.isEmpty else { return }
+        guard state.pages.allSatisfy({ !$0.waiting }) else { return }
+        let saved = savedCount
+        let failed = failedCount
+        let title: String
+        let body: String
+        if failed == 0 {
+            title = "下载完成"
+            body = "已保存 \(saved) 页到 NexioPixiv"
+        } else if saved == 0 {
+            title = "下载失败"
+            let reason = state.pages.first(where: { $0.failure != nil })?.failure ?? "请重试"
+            body = "\(failed) 页失败：\(reason)"
+        } else {
+            title = "下载部分完成"
+            body = "已保存 \(saved) 页，\(failed) 页失败"
+        }
+        Task { await AppNotifier.post(id: "download-queue-summary", title: title, body: body) }
     }
 
     private func download(_ page: DownloadPage) async -> Result<Void, Error> {

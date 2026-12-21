@@ -110,6 +110,7 @@ struct MainContainer: View {
                                     onOpenAccount: { router.push(.account) },
                                     onOpenTokenLogin: { router.push(.tokenLogin) },
                                     onOpenDownloads: { router.push(.downloads) },
+                                    onOpenNotify: { router.push(.notify) },
                                     onScrollOffset: { scrollOffsets[4] = $0 }
                                 )
                                 .frame(width: pagerGeo.size.width, height: pagerGeo.size.height)
@@ -242,6 +243,7 @@ struct MainContainer: View {
                 onOpenAccount: { router.push(.account) },
                 onOpenTokenLogin: { router.push(.tokenLogin) },
                 onOpenDownloads: { router.push(.downloads) },
+                onOpenNotify: { router.push(.notify) },
                 onScrollOffset: { scrollOffsets[4] = $0 }
             )
         }

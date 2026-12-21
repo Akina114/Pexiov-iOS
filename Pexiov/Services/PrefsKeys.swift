@@ -60,6 +60,23 @@ enum PrefsKeys {
     static let translationRules = "translation_rules"
     static let translationRulesEnabled = "translation_rules_enabled"
 
+    // ── 通知管理（pixiv_notify） ────────────────────────────────
+    static let followNotify = "follow_notify"
+    static let seriesNotify = "series_notify"
+    static let pixivisionNotify = "pixivision_notify"
+    static let downloadNotify = "download_notify"
+    static let updateNotify = "update_notify"
+    static let notifyWifiOnly = "notify_wifi_only"
+    static let notifyQuietHours = "notify_quiet_hours"
+    static let notifyInterval = "notify_interval"
+    static let followSeenWorks = "follow_notify_seen"
+    static let followLastCheck = "follow_notify_last_check"
+    static let seriesLastCheck = "series_notify_last_check"
+    static let pixivisionLastCheck = "pixivision_notify_last_check"
+    static let pixivisionSeen = "pixivision_notify_seen"
+    static let updateLastCheck = "update_notify_last_check"
+    static let notifiedUpdateVersion = "update_notify_version"
+
     // ── Keychain 账号 ─────────────────────────────────────────
     static let kcAccessToken = "pixiv_access_token"
     static let kcRefreshToken = "pixiv_refresh_token"
