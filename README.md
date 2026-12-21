@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/app-icon.png" alt="Pexiov app icon" width="160" height="160">
+</p>
+
 # Pexiov for iOS
 
 非官方 pixiv 排行 / 推荐 / 搜索 / 收藏 / 小说客户端 —— **Pexiov** 的原生 iOS 复刻版。
