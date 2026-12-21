@@ -52,6 +52,13 @@ enum PrefsKeys {
     static let aiModel = "ai_translate_model"
     static let aiTarget = "ai_translate_target"
     static let aiNoThinking = "ai_translate_no_thinking"
+    static let aiEngine = "ai_translate_engine"
+    static let aiSecondEndpoint = "ai_translate_endpoint_2"
+    static let aiSecondModel = "ai_translate_model_2"
+    static let aiOllamaEndpoint = "ai_translate_ollama_endpoint"
+    static let aiOllamaModel = "ai_translate_ollama_model"
+    static let translationRules = "translation_rules"
+    static let translationRulesEnabled = "translation_rules_enabled"
 
     // ── Keychain 账号 ─────────────────────────────────────────
     static let kcAccessToken = "pixiv_access_token"
@@ -59,4 +66,6 @@ enum PrefsKeys {
     static let kcExpiresAt = "pixiv_expires_at"
     static let kcAccountEmail = "pixiv_account_email"
     static let kcAiApiKey = "ai_translate_key"
+    static let kcAiSecondKey = "ai_translate_key_2"
+    static let kcAiOllamaKey = "ai_translate_key_ollama"
 }

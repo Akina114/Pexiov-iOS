@@ -19,7 +19,8 @@ struct NovelScreen: View {
     @State private var translating = false
     @State private var translateProgress = ""
     @State private var translateRatio: CGFloat = 0
-    @State private var translated: [String]?
+    @State private var translationProgress: TranslationProgress?
+    @State private var translationTask: Task<Void, Never>?
     @State private var showingTranslation = false
     @State private var scrollOffset: CGFloat = 0
     @State private var historySession: HistoryEntry?
@@ -39,11 +40,16 @@ struct NovelScreen: View {
             .filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 
-    private var shownParagraphs: [String] {
-        if showingTranslation, let translated, !translated.isEmpty {
-            return translated
-        }
-        return paragraphs
+    private var progressCount: Int {
+        paragraphs.count
+    }
+
+    private var canShowTranslation: Bool {
+        showingTranslation && translationProgress?.lines.count == paragraphs.count
+    }
+
+    private var cacheKey: String {
+        "\(novel.id)|\(ai.targetLang)|\(TranslationRules.cacheSuffix(ai.activeRules))|\(paragraphs.count)"
     }
 
     private var authorMeta: String {
@@ -55,16 +61,27 @@ struct NovelScreen: View {
     }
 
     private var aiButtonText: String {
-        if translated == nil { return "AI 翻译" }
-        return showingTranslation ? "看原文" : "看译文"
+        if translating { return "取消翻译" }
+        if let progress = translationProgress, progress.complete {
+            return showingTranslation ? "看原文" : "看译文"
+        }
+        if let progress = translationProgress, progress.done > 0 || !progress.issues.isEmpty {
+            return "继续翻译"
+        }
+        return "AI 翻译"
     }
 
     private var aiStatusText: String? {
         if translating {
             return translateProgress.isEmpty ? "翻译中…" : translateProgress
         }
-        if translated != nil {
-            return showingTranslation ? "译文 · 已缓存" : "原文"
+        if let progress = translationProgress, progress.lines.count == paragraphs.count {
+            if progress.complete {
+                return showingTranslation ? "已完成 · \(progressCount)" : "原文"
+            }
+            if progress.done > 0 || !progress.issues.isEmpty {
+                return "已译 \(progress.done)/\(progressCount) · 待译 \(progress.remaining) 段"
+            }
         }
         if !ai.isReady { return "未配置" }
         return nil
@@ -120,8 +137,26 @@ struct NovelScreen: View {
                                 .transition(.opacity)
                         }
 
-                        ForEach(Array(shownParagraphs.enumerated()), id: \.offset) { index, paragraph in
-                            Text(paragraph)
+                        ForEach(Array(paragraphs.enumerated()), id: \.offset) { index, paragraph in
+                            let translatedLine: String? = {
+                                guard canShowTranslation, let lines = translationProgress?.lines,
+                                      lines.indices.contains(index) else { return nil }
+                                return lines[index]
+                            }()
+                            if canShowTranslation, translatedLine == nil {
+                                HStack(spacing: 8) {
+                                    Text("第 \(index + 1) 段 · \(translationProgress?.issues[index]?.label ?? "待翻译") · 原文")
+                                        .font(.system(size: 11))
+                                        .foregroundStyle(colors.onSurfaceVariant)
+                                    if !translating {
+                                        FlatTextButton(text: "重试此段") {
+                                            translate(only: index)
+                                        }
+                                    }
+                                }
+                                .padding(.top, 2)
+                            }
+                            Text(translatedLine ?? paragraph)
                                 .font(.system(size: 16))
                                 .foregroundStyle(colors.onSurface)
                                 .lineSpacing(8)
@@ -137,7 +172,7 @@ struct NovelScreen: View {
                                         )
                                     }
                                 )
-                            if index == shownParagraphs.count - 1 {
+                            if index == paragraphs.count - 1 {
                                 Text("— 完 —")
                                     .font(.system(size: 12))
                                     .foregroundStyle(colors.onSurfaceVariant)
@@ -179,6 +214,7 @@ struct NovelScreen: View {
                 }
                 .onDisappear {
                     progressSaveTask?.cancel()
+                    translationTask?.cancel()
                     if let latestProgress {
                         HistoryStore.shared.saveNovel(session: historySession, progress: latestProgress)
                     }
@@ -221,10 +257,28 @@ struct NovelScreen: View {
                 )
             }
         }
-        .task(id: "\(novel.id)-\(ai.targetLang)") {
-            if let cached = AiTranslationCache.load(novelId: novel.id, lang: ai.targetLang) {
-                translated = cached
+        .task(id: cacheKey) {
+            guard !paragraphs.isEmpty else { return }
+            translationTask?.cancel()
+            translating = false
+            let count = paragraphs.count
+            if let cached = AiTranslationCache.loadProgress(
+                novelId: novel.id,
+                lang: ai.targetLang,
+                rules: ai.activeRules
+            ), cached.lines.count == count {
+                translationProgress = cached
                 showingTranslation = true
+            } else if let legacy = AiTranslationCache.load(
+                novelId: novel.id,
+                lang: ai.targetLang,
+                rules: ai.activeRules
+            ), legacy.count == count {
+                translationProgress = TranslationProgress(lines: legacy.map { Optional($0) })
+                showingTranslation = true
+            } else {
+                translationProgress = TranslationProgress(count: count)
+                showingTranslation = false
             }
         }
     }
@@ -285,20 +339,25 @@ struct NovelScreen: View {
     private var aiCard: some View {
         NexioCard(cornerRadius: 20, padding: 0) {
             HStack(spacing: 8) {
-                FlatTextButton(
-                    text: aiButtonText,
-                    primary: true,
-                    enabled: !translating
-                ) {
+                FlatTextButton(text: aiButtonText, primary: true) {
                     Haptics.shared.impact(.light)
-                    if translated != nil {
-                        showingTranslation.toggle()
+                    if translating {
+                        translationTask?.cancel()
+                    } else if let progress = translationProgress, progress.complete {
+                        withAnimation(.easeOut(duration: 0.2)) {
+                            showingTranslation.toggle()
+                        }
                     } else if !ai.isReady {
-                        hint = "先到 AI 翻译页里启用并填 Key"
+                        hint = "先到 AI 翻译页里启用并配置当前引擎"
                         toast.show("先配置 AI 翻译")
                         router.push(.aiSettings)
                     } else {
-                        startTranslation()
+                        translate()
+                    }
+                }
+                if !translating, translationProgress?.complete != true, !paragraphs.isEmpty {
+                    FlatTextButton(text: "切换引擎") {
+                        router.push(.aiSettings)
                     }
                 }
                 Spacer(minLength: 0)
@@ -306,6 +365,8 @@ struct NovelScreen: View {
                     Text(status)
                         .font(.system(size: 10.5))
                         .foregroundStyle(colors.onSurfaceVariant)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.trailing)
                 }
             }
             .padding(.horizontal, 12)
@@ -337,34 +398,94 @@ struct NovelScreen: View {
 
     // MARK: - 动作
 
-    private func startTranslation() {
-        guard let content = detail?.content else { return }
+    private func translate(only: Int? = nil) {
+        guard !translating else { return }
+        let source = paragraphs
+        guard !source.isEmpty else { return }
+        guard ai.isReady else {
+            hint = "先到 AI 翻译页里启用并配置当前引擎"
+            toast.show("先配置 AI 翻译")
+            router.push(.aiSettings)
+            return
+        }
+        let engine = ai.snapshot()
+        let rules = ai.activeRules
+        let language = ai.targetLang
+        var current: TranslationProgress
+        if let existing = translationProgress, existing.lines.count == source.count {
+            current = existing
+        } else if let cached = AiTranslationCache.loadProgress(novelId: novel.id, lang: language, rules: rules),
+                  cached.lines.count == source.count {
+            current = cached
+        } else if let legacy = AiTranslationCache.load(novelId: novel.id, lang: language, rules: rules),
+                  legacy.count == source.count {
+            current = TranslationProgress(lines: legacy.map { Optional($0) })
+        } else {
+            current = TranslationProgress(count: source.count)
+        }
+        if current.complete {
+            translationProgress = current
+            showingTranslation = true
+            return
+        }
+        translationProgress = current
+        if only == nil {
+            showingTranslation = true
+        }
         translating = true
-        translateProgress = "翻译中…"
-        translateRatio = 0
+        translateProgress = "翻译中 \(current.done)/\(source.count)"
+        translateRatio = source.count > 0 ? CGFloat(current.done) / CGFloat(source.count) : 0
         let novelId = novel.id
-        let lang = ai.targetLang
-        Task {
-            let result = await AiTranslator.shared.translateNovel(content) { done, total in
-                translateProgress = "翻译中 \(done)/\(total)"
-                translateRatio = total > 0 ? CGFloat(done) / CGFloat(total) : 0
-            }
-            translating = false
-            switch result {
-            case .success(let list):
-                if !list.isEmpty {
-                    translated = list
-                    showingTranslation = true
-                    AiTranslationCache.save(novelId: novelId, lang: lang, paragraphs: list)
-                    hint = "已翻译并缓存"
-                } else {
-                    hint = "翻译失败：响应里没有译文"
+        let task = Task { @MainActor in
+            let outcome = await AiTranslator.shared.translateNovel(
+                source: source,
+                initial: current,
+                only: only,
+                engine: engine,
+                rules: rules,
+                language: language,
+                onProgress: { done, total in
+                    self.translateProgress = "翻译中 \(done)/\(total)"
+                    self.translateRatio = total > 0 ? CGFloat(done) / CGFloat(total) : 0
+                },
+                checkpoint: { snapshot in
+                    self.translationProgress = snapshot
+                    _ = AiTranslationCache.saveProgress(
+                        novelId: novelId,
+                        lang: language,
+                        rules: rules,
+                        progress: snapshot
+                    )
                 }
-            case .failure(let error):
-                let message = (error as? PixivError)?.message ?? error.localizedDescription
-                hint = "翻译失败：\(message)"
+            )
+            guard !Task.isCancelled else {
+                self.translating = false
+                self.translationTask = nil
+                return
+            }
+            self.translationProgress = outcome.progress
+            _ = AiTranslationCache.saveProgress(
+                novelId: novelId,
+                lang: language,
+                rules: rules,
+                progress: outcome.progress
+            )
+            self.translating = false
+            self.translationTask = nil
+            self.translateRatio = source.count > 0
+                ? CGFloat(outcome.progress.done) / CGFloat(source.count)
+                : 0
+            if outcome.progress.complete {
+                self.showingTranslation = true
+                self.hint = "已翻译并缓存"
+            } else if let failure = outcome.failure {
+                self.hint = "翻译未完成：\(failure.message)"
+                self.toast.show("翻译未完成：\(failure.issue.label)")
+            } else if outcome.progress.remaining > 0 {
+                self.hint = "还有 \(outcome.progress.remaining) 段待翻译"
             }
         }
+        translationTask = task
     }
 
     private func saveTxt() {
