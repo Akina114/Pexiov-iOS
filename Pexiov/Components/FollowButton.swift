@@ -2,11 +2,12 @@ import SwiftUI
 import PexiovCore
 
 /// 画师关注按钮（对应原版 `FollowButton.kt`）：
-/// 未登录显示「登录后关注」，点击只提示；已登录先查一次关注态，点击在「关注 / 已关注」之间切换。
+/// 一颗圆形加号按钮（已关注时换成对勾）；未登录点一下只提示，已登录先查一次关注态，点击在「关注 / 已关注」之间切换。
 @MainActor
 struct FollowButton: View {
     let userId: Int64
 
+    @Environment(\.pexiovColors) private var colors
     @ObservedObject private var auth = AuthManager.shared
     @State private var following: Bool?
     @State private var busy = false
@@ -17,36 +18,84 @@ struct FollowButton: View {
 
     private var label: String {
         if !auth.isLoggedIn { return I18n.t("登录后关注") }
-        if busy { return I18n.t("处理中…") }
-        return following == true ? I18n.t("已关注") : I18n.t("关注")
+        if following == true { return I18n.t("已关注") }
+        return I18n.t("关注")
     }
 
     var body: some View {
-        FlatTextButton(text: hint ?? label, enabled: !busy) {
-            if userId <= 0 { return }
-            if !auth.isLoggedIn {
-                showHint(I18n.t("先在设置里登录"))
-                return
-            }
-            if busy { return }
-            busy = true
-            let target = following != true
-            Task {
-                let result = await repository.setFollowing(userId: userId, follow: target)
-                if case .success = result {
-                    following = target
+        Button {
+            tap()
+        } label: {
+            ZStack {
+                Circle()
+                    .fill(backgroundColor)
+                if busy {
+                    ProgressView()
+                        .progressViewStyle(.circular)
+                        .tint(following == true ? colors.primary : Color.white)
+                        .scaleEffect(0.7)
+                } else if following == true {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(colors.primary)
                 } else {
-                    showHint(I18n.t("操作失败"))
+                    Image(systemName: "plus")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(Color.white)
                 }
-                busy = false
+            }
+            .frame(width: 36, height: 36)
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .disabled(busy)
+        .overlay(alignment: .top) {
+            if let hint {
+                Text(hint)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(colors.onSurface)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(Capsule(style: .continuous).fill(colors.surfaceContainerHigh))
+                    .shadow(color: Color.black.opacity(0.12), radius: 6, x: 0, y: 2)
+                    .fixedSize()
+                    .offset(y: 42)
+                    .transition(.opacity)
+                    .allowsHitTesting(false)
             }
         }
+        .animation(.easeInOut(duration: 0.18), value: hint)
         .task(id: "\(userId)-\(auth.isLoggedIn)") {
             if auth.isLoggedIn {
                 following = await repository.isFollowing(userId: userId)
             } else {
                 following = nil
             }
+        }
+        .accessibilityLabel(label)
+    }
+
+    private var backgroundColor: Color {
+        following == true ? colors.primary.opacity(0.10) : colors.primary
+    }
+
+    private func tap() {
+        if userId <= 0 { return }
+        if !auth.isLoggedIn {
+            showHint(I18n.t("先在设置里登录"))
+            return
+        }
+        if busy { return }
+        busy = true
+        let target = following != true
+        Task {
+            let result = await repository.setFollowing(userId: userId, follow: target)
+            if case .success = result {
+                following = target
+            } else {
+                showHint(I18n.t("操作失败"))
+            }
+            busy = false
         }
     }
 

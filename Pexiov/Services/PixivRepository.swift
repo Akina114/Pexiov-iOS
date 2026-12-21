@@ -461,27 +461,79 @@ actor PixivRepository {
         await task.value
     }
 
-    private func webGet(_ urlString: String) async throws -> String {
+    private func webGet(_ urlString: String, language: String = "zh-CN") async throws -> String {
         await warmUp()
         var request = URLRequest(url: try url(urlString))
         request.setValue(Self.webUA, forHTTPHeaderField: "User-Agent")
         request.setValue("https://www.pixiv.net/", forHTTPHeaderField: "Referer")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        request.setValue(language, forHTTPHeaderField: "Accept-Language")
         let (data, response) = try await webSession.data(for: request)
         try checkOK(response)
         return String(data: data, encoding: .utf8) ?? ""
     }
 
-    /// 标签元信息（pixpedia 词条）。失败返回 nil。
+    /// 标签元信息（pixpedia 词条）+ 作品总数（网页搜索首屏 total）；封面缺图时退回搜索结果首图。
     func tagInfo(tag: String) async -> TagInfo? {
         let name = tag.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return nil }
+        let language = I18n.webAcceptLanguage()
+        let info: TagInfo?
         do {
-            return TagInfoParsers.parse(try await webGet(PixivUrls.tagInfo(name)), fallbackTag: name)
+            info = TagInfoParsers.parse(
+                try await webGet(PixivUrls.tagInfo(name), language: language),
+                fallbackTag: name
+            )
         } catch {
             return nil
         }
+        guard var result = info else { return nil }
+        let web = try? await webGet(
+            PixivUrls.webSearch(query: SearchQuery.tagToken(name), page: 1),
+            language: language
+        )
+        result.workCount = web.map { PixivParsers.parseWebSearchTotal($0) } ?? 0
+        if !(await Self.isRealCover(result.coverUrl)) {
+            // pixpedia 缺图时给「転送/Redirect」占位图（URL 看不出异常）：退到搜索结果首图
+            let fallback = web.map { PixivParsers.parseWebSearch($0).first?.coverUrl ?? "" } ?? ""
+            result.coverUrl = fallback
+        }
+        return result
+    }
+
+    /// 封面是不是真作品图：pixpedia 的 Redirect 占位图固定 256×256、十几 KB；
+    /// 真实作品缩略图长边 ≥540。拉前 64KB 解 JPEG 头即可判断，不用整图下载。
+    private static func isRealCover(_ urlString: String) async -> Bool {
+        guard !urlString.isEmpty, let url = URL(string: urlString) else { return false }
+        var request = URLRequest(url: url)
+        request.setValue(AuthCore.userAgentsDesktop, forHTTPHeaderField: "User-Agent")
+        request.setValue("https://www.pixiv.net/", forHTTPHeaderField: "Referer")
+        request.setValue("bytes=0-65535", forHTTPHeaderField: "Range")
+        guard let (data, response) = try? await AppHTTP.imageSession.data(for: request),
+              let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            return true
+        }
+        guard let size = jpegSize(data) else { return true } // 解不出就不误杀
+        return max(size.width, size.height) > 300
+    }
+
+    /// 从 JPEG 字节里解宽高（SOF0/SOF2 段）；解不出返回 nil。
+    private static func jpegSize(_ bytes: Data) -> (width: Int, height: Int)? {
+        let data = [UInt8](bytes.prefix(65_536))
+        guard data.count >= 4, data[0] == 0xFF, data[1] == 0xD8 else { return nil }
+        var i = 2
+        while i + 9 < data.count {
+            if data[i] != 0xFF { return nil }
+            let marker = Int(data[i + 1])
+            if marker == 0xC0 || marker == 0xC2 {
+                let h = (Int(data[i + 5]) << 8) | Int(data[i + 6])
+                let w = (Int(data[i + 7]) << 8) | Int(data[i + 8])
+                return (w, h)
+            }
+            let len = (Int(data[i + 2]) << 8) | Int(data[i + 3])
+            i += 2 + len
+        }
+        return nil
     }
 
     /// 标签在线联想：`v2/search/autocomplete`。未登录或失败返回 nil（由调用方退回本地候选）。
@@ -536,7 +588,9 @@ actor PixivRepository {
     /// 作品详情（网页，未登录可用）。
     func illustDetail(id: Int64) async -> Illust? {
         do {
-            return PixivParsers.parseWebIllust(try await webGet(PixivUrls.illustDetail(id)))
+            return PixivParsers.parseWebIllust(
+                try await webGet(PixivUrls.illustDetail(id), language: I18n.webAcceptLanguage())
+            )
         } catch {
             return nil
         }

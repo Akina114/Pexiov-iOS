@@ -6,8 +6,8 @@
 - 已在 Xcode 27.3 + iOS 27.3 模拟器（iPhone 17）完成验收：
   - `xcodebuild -scheme Pexiov -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO`：BUILD SUCCEEDED
   - `xcodebuild -scheme Pexiov -destination 'generic/platform=iOS' build CODE_SIGNING_ALLOWED=NO`：BUILD SUCCEEDED
-  - `xcodebuild test`（iPhone 17 模拟器）：XCTest 70 条全部通过
-  - `swift test --package-path Packages/PexiovCore`：185 条通过
+  - `xcodebuild test`（iPhone 17 模拟器）：XCTest 78 条全部通过
+  - `swift test --package-path Packages/PexiovCore`：193 条通过
   - `Shaders.metal` 经 Metal Toolchain 编译进 `default.metallib` 成功
 - 模拟器冒烟截图对照：排行页（含倒影玻璃卡片 / 热门标签）、搜索标签墙与结果页、作品详情、全屏看图、画师页、小说阅读页、AI 翻译设置、关于页、设置页、星标空态、深色排行页。
 - 详情页主图在本机网络下需 ~17s 下载（master1200 约 1.7MB），属于网络耗时；卡片与搜索缩略图正常。
@@ -57,6 +57,7 @@
 - 日历弹层用系统 `.sheet`（50% detent + ultraThinMaterial 背景），选项行高与按钮布局按原版数值迁移。
 - 原版「莫奈取色」已按需改为「深色主题」手动开关（设置 → 外观首行）：开启为深色、关闭为浅色，通过 `preferredColorScheme` 联动语板、状态栏与系统材质；不再跟随系统外观，也没有壁纸动态取色。
 - 多语言：简体中文 / 繁體中文 / English / 日本語 + 跟随系统（默认跟随系统）；繁體缺词条时按常用简繁字表逐字转换，English / 日本語缺词条回落简体中文。
+- 标签词条卡 / 详情页标签胶囊与译文 / 详情信息卡默认折叠 / 圆形关注按钮 / 简介链接可点击按上游 1.6.116 移植；标签词条摘要的 AI 翻译与小说共用所选引擎，译文按「语言 + 原文」摘要缓存在 UserDefaults（最多 300 条，失败不缓存）。
 - 筛选弹层、日期弹层的玻璃质感是系统 sheet 材质，不是原版 `BlurBottomSheet` 的全屏模糊采样。
 - 全屏看图：竖读用 `ScrollView` + `.scrollPosition`，侧翻用分页 `ScrollView`（`.scrollTargetBehavior(.paging)`）；
   手势复刻了双击 1x↔2.5x、捏合 1–6x、放大后拖动、单击切顶栏，未实现 Android 的越界回弹细节。

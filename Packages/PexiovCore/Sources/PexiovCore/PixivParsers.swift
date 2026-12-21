@@ -131,9 +131,9 @@ public enum PixivParsers {
         guard let root = parseObject(body),
               let b = root["body"] as? [String: Any] else { return nil }
         guard let id = Int64(stringOrEmpty(b, "id")), id != 0 else { return nil }
+        let tagNodes = (b["tags"] as? [String: Any])?["tags"] as? [Any]
         let tags: [String]
-        if let tagsObj = b["tags"] as? [String: Any],
-           let tagArr = tagsObj["tags"] as? [Any] {
+        if let tagArr = tagNodes {
             tags = tagArr.compactMap { el -> String? in
                 guard let tagObj = el as? [String: Any] else { return nil }
                 let tag = stringOrEmpty(tagObj, "tag")
@@ -142,6 +142,7 @@ public enum PixivParsers {
         } else {
             tags = []
         }
+        let tagTranslations = parseTagTranslations(tagNodes)
         let urls = b["urls"] as? [String: Any]
         let series = b["seriesNavData"] as? [String: Any]
         let prev = series?["prev"] as? [String: Any]
@@ -169,8 +170,45 @@ public enum PixivParsers {
             seriesTitle: series.map { stringOrEmpty($0, "title") } ?? "",
             seriesOrder: series.map { intOrZero($0, "order") } ?? 0,
             seriesPrevId: prev.map { Int64(stringOrEmpty($0, "id")) ?? 0 } ?? 0,
-            seriesNextId: next.map { Int64(stringOrEmpty($0, "id")) ?? 0 } ?? 0
+            seriesNextId: next.map { Int64(stringOrEmpty($0, "id")) ?? 0 } ?? 0,
+            tagTranslations: tagTranslations
         )
+    }
+
+    /// 网页详情每条标签自带 `translation`（键名固定为 en，内容随 Accept-Language 本地化）。
+    private static func parseTagTranslations(_ nodes: [Any]?) -> [String: String] {
+        guard let nodes else { return [:] }
+        var out: [String: String] = [:]
+        for element in nodes {
+            guard let obj = element as? [String: Any] else { continue }
+            let tag = stringOrEmpty(obj, "tag")
+            guard !tag.isEmpty, let tr = obj["translation"] as? [String: Any] else { continue }
+            var value = ""
+            for key in ["zh", "zh_tw", "zh-CN", "en"] {
+                if let raw = tr[key] as? String, !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+                    break
+                }
+            }
+            if value.isEmpty {
+                for (_, raw) in tr {
+                    if let s = raw as? String, !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        value = s.trimmingCharacters(in: .whitespacesAndNewlines)
+                        break
+                    }
+                }
+            }
+            if !value.isEmpty, value != tag { out[tag] = value }
+        }
+        return out
+    }
+
+    /// 网页搜索响应里的作品总数 `body.illustManga.total`。
+    public static func parseWebSearchTotal(_ body: String) -> Int {
+        guard let root = parseObject(body),
+              let b = root["body"] as? [String: Any],
+              let illustManga = b["illustManga"] as? [String: Any] else { return 0 }
+        return intOrZero(illustManga, "total")
     }
 
     /// 热门标签 `trending-tags/illust` 的 `trend_tags[].tag`。

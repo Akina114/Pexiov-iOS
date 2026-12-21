@@ -34,6 +34,7 @@ struct DetailScreen: View {
     @State private var seriesOpeningId: Int64 = 0
     @State private var seriesProblem: String?
     @State private var showDownloadDialog = false
+    @State private var infoExpanded = false
     @StateObject private var toast = ToastPresenter()
 
     private let repository = PixivRepository.shared
@@ -253,6 +254,7 @@ struct DetailScreen: View {
                 updated.userName = loaded.userName.isEmpty ? illust.userName : loaded.userName
                 updated.userId = loaded.userId > 0 ? loaded.userId : illust.userId
                 updated.tags = loaded.tags.isEmpty ? illust.tags : loaded.tags
+                updated.tagTranslations = loaded.tagTranslations.isEmpty ? illust.tagTranslations : loaded.tagTranslations
                 updated.seriesId = loaded.seriesId > 0 ? loaded.seriesId : illust.seriesId
                 updated.seriesTitle = loaded.seriesTitle.isEmpty ? illust.seriesTitle : loaded.seriesTitle
                 updated.seriesOrder = loaded.seriesOrder > 0 ? loaded.seriesOrder : illust.seriesOrder
@@ -650,39 +652,45 @@ struct DetailScreen: View {
                     meta: "",
                     onOpenUser: { router.push(.user($0)) }
                 )
-                if !detail.tags.isEmpty {
-                    ChipFlowLayout(spacing: 8, maxRows: 3) {
-                        ForEach(detail.tags, id: \.self) { tag in
-                            Button {
-                                Haptics.shared.impact(.light)
-                                openTag(tag)
-                            } label: {
-                                Text("#\(tag)")
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(colors.onSurface)
-                                    .lineLimit(1)
-                                    .padding(.vertical, 3)
-                                    .padding(.horizontal, 2)
-                                    .contentShape(Rectangle())
+                if infoExpanded {
+                    if !detail.tags.isEmpty {
+                        ChipFlowLayout(spacing: 8) {
+                            ForEach(detail.tags, id: \.self) { tag in
+                                TagChip(tag: tag, translation: detail.tagTranslations[tag] ?? "") {
+                                    openTag(tag)
+                                }
                             }
-                            .buttonStyle(.plain)
                         }
                     }
+                    Text("PID \(detail.id)")
+                        .font(.system(size: 11))
+                        .foregroundStyle(colors.onSurfaceVariant)
+                        .contentShape(Rectangle())
+                        .onTapGesture { copyPID() }
+                        .onLongPressGesture(minimumDuration: 0.45) { copyPID() }
+                    if !introText.isEmpty {
+                        Text(introText)
+                            .font(.system(size: 12))
+                            .foregroundStyle(colors.onSurface)
+                            .lineLimit(6)
+                            .lineSpacing(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
-                Text(I18n.f("PID {0} · 点击复制", String(describing: detail.id)))
-                    .font(.system(size: 11))
-                    .foregroundStyle(colors.onSurfaceVariant)
-                    .contentShape(Rectangle())
-                    .onTapGesture { copyPID() }
-                    .onLongPressGesture(minimumDuration: 0.45) { copyPID() }
-                if !introText.isEmpty {
-                    Text(introText)
-                        .font(.system(size: 12))
-                        .foregroundStyle(colors.onSurface)
-                        .lineLimit(6)
-                        .lineSpacing(3)
-                        .fixedSize(horizontal: false, vertical: true)
+                Button {
+                    Haptics.shared.impact(.light)
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        infoExpanded.toggle()
+                    }
+                } label: {
+                    Text(infoExpanded ? I18n.t("收起") : I18n.t("展开"))
+                        .font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(colors.primary)
+                        .padding(.vertical, 3)
+                        .padding(.horizontal, 2)
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.plain)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }

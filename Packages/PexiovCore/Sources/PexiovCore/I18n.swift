@@ -106,6 +106,23 @@ public enum I18n {
         return .hans
     }
 
+    /// 网页接口使用的语言判断：返回语言码（zh / ja / en…）与是否繁体中文。
+    public static func webLanguageInfo(_ locale: Locale) -> (language: String, traditional: Bool) {
+        let lang = locale.language.languageCode?.identifier.lowercased() ?? "zh"
+        let region = locale.region?.identifier.uppercased() ?? ""
+        let script = locale.language.script?.identifier.lowercased() ?? ""
+        let traditional = script == "hant" || ["TW", "HK", "MO"].contains(region)
+        return (lang, traditional)
+    }
+
+    /// 网页接口的 `Accept-Language`，跟随界面语言（标签译文才会是用户看得懂的那一种）。
+    public static func webAcceptLanguage(locale: Locale = LanguageSettings.shared.resolvedLocale) -> String {
+        let info = webLanguageInfo(locale)
+        if info.language == "ja" { return "ja-JP" }
+        if info.language == "zh" { return info.traditional ? "zh-TW" : "zh-CN" }
+        return "en-US"
+    }
+
     /// 纯函数翻译：不读全局状态，便于测试与后台线程使用。
     public static func translate(
         _ zh: String,

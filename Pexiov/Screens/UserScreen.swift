@@ -178,12 +178,7 @@ struct UserScreen: View {
                     FollowButton(userId: userId)
                 }
                 if let comment = profile?.comment, !comment.isEmpty {
-                    Text(comment)
-                        .font(.system(size: 13))
-                        .foregroundStyle(colors.onSurfaceVariant)
-                        .lineSpacing(4)
-                        .lineLimit(6)
-                        .fixedSize(horizontal: false, vertical: true)
+                    BioText(text: comment)
                 }
                 if let entry = MuteEntry.user(id: userId, name: profile?.name ?? I18n.f("画师 {0}", String(describing: userId))) {
                     HStack {

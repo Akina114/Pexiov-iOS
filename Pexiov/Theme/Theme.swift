@@ -306,7 +306,7 @@ extension Result {
 /// 应用版本信息（Bundle 的 CFBundleShortVersionString，与 Android versionName 对齐）。
 enum AppInfo {
     static var version: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.6.107"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.6.116"
     }
 }
 

@@ -36,6 +36,8 @@ public struct Illust: Codable, Hashable, Sendable, Identifiable {
     /// 系列内的上一话 / 下一话 id，0 表示没有。
     public var seriesPrevId: Int64
     public var seriesNextId: Int64
+    /// 标签译文（标签原名 -> 译文），来自网页详情的 `tags.tags[].translation`。
+    public var tagTranslations: [String: String]
 
     public init(
         rank: Int,
@@ -60,7 +62,8 @@ public struct Illust: Codable, Hashable, Sendable, Identifiable {
         seriesTitle: String = "",
         seriesOrder: Int = 0,
         seriesPrevId: Int64 = 0,
-        seriesNextId: Int64 = 0
+        seriesNextId: Int64 = 0,
+        tagTranslations: [String: String] = [:]
     ) {
         self.rank = rank
         self.id = id
@@ -85,13 +88,14 @@ public struct Illust: Codable, Hashable, Sendable, Identifiable {
         self.seriesOrder = seriesOrder
         self.seriesPrevId = seriesPrevId
         self.seriesNextId = seriesNextId
+        self.tagTranslations = tagTranslations
     }
 
     enum CodingKeys: String, CodingKey {
         case rank, id, title, userName, userId, tags, width, height
         case viewCount, thumbUrl, bookmarkCount, type, pageCount, likeCount, createDate
         case xRestrict, aiType, comment, seriesId, seriesTitle, seriesOrder
-        case seriesPrevId, seriesNextId
+        case seriesPrevId, seriesNextId, tagTranslations
     }
 
     public init(from decoder: Decoder) throws {
@@ -119,6 +123,7 @@ public struct Illust: Codable, Hashable, Sendable, Identifiable {
         seriesOrder = try c.decodeIfPresent(Int.self, forKey: .seriesOrder) ?? 0
         seriesPrevId = try c.decodeIfPresent(Int64.self, forKey: .seriesPrevId) ?? 0
         seriesNextId = try c.decodeIfPresent(Int64.self, forKey: .seriesNextId) ?? 0
+        tagTranslations = try c.decodeIfPresent([String: String].self, forKey: .tagTranslations) ?? [:]
     }
 
     public var isManga: Bool { type == 1 }

@@ -434,10 +434,10 @@ struct SearchScreen: View {
                 if let info = tagInfo, info.hasPixpedia, !mutes.hiddenTag(info.tag) {
                     TagInfoCard(
                         info: info,
-                        isFavorite: tagFavorites.contains(info.tag)
-                    ) {
-                        tagFavorites.toggle(info.tag)
-                    }
+                        isFavorite: tagFavorites.contains(info.tag),
+                        onToggleFavorite: { tagFavorites.toggle(info.tag) },
+                        onPickTag: pickRelatedTag
+                    )
                 }
                 StateCard(text: emptyResultText)
                 if !session.endReached {
@@ -493,10 +493,10 @@ struct SearchScreen: View {
                 if let info = tagInfo, info.hasPixpedia, !mutes.hiddenTag(info.tag) {
                     TagInfoCard(
                         info: info,
-                        isFavorite: tagFavorites.contains(info.tag)
-                    ) {
-                        tagFavorites.toggle(info.tag)
-                    }
+                        isFavorite: tagFavorites.contains(info.tag),
+                        onToggleFavorite: { tagFavorites.toggle(info.tag) },
+                        onPickTag: pickRelatedTag
+                    )
                 }
                 ForEach(Array(items.enumerated()), id: \.offset) { index, illust in
                     IllustCard(illust: illust, showRank: false, showBookmarks: true) {
@@ -563,6 +563,14 @@ struct SearchScreen: View {
     }
 
     /// 把标签拼进当前搜索词：写成 #标签，多个标签空格分隔即同时满足。
+    /// 点标签词条卡里的相关标签：把搜索词换成 `#标签` 并直接搜索。
+    private func pickRelatedTag(_ tag: String) {
+        let token = SearchQuery.tagToken(tag)
+        guard !token.isEmpty else { return }
+        session.query = token
+        doSearch(token)
+    }
+
     private func searchWithTag(_ tag: String) {
         let token = SearchQuery.tagToken(tag)
         guard !token.isEmpty else { return }
@@ -870,51 +878,196 @@ private struct TagInfoCard: View {
     let info: TagInfo
     let isFavorite: Bool
     let onToggleFavorite: () -> Void
+    var onPickTag: (String) -> Void = { _ in }
 
     @Environment(\.pexiovColors) private var colors
+    @Environment(\.colorScheme) private var colorScheme
+    @ObservedObject private var ai = AiSettings.shared
+    @State private var expanded = false
+    @State private var translated: String?
+
+    private var related: [String] {
+        var seen = Set<String>()
+        return (info.children + info.siblings).filter { tag in
+            tag != info.tag && seen.insert(tag).inserted
+        }
+    }
+
+    private var shownTranslation: String {
+        let trimmed = info.translation.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty || trimmed == info.tag ? "" : trimmed
+    }
+
+    private var abstractText: String {
+        translated ?? info.abstract
+    }
+
+    private var hasMore: Bool {
+        !info.description.isEmpty || !related.isEmpty || abstractText.count > 72
+    }
+
+    private var autoNote: String {
+        translated != nil ? I18n.t("已自动翻译至") + ai.targetLang : ""
+    }
+
+    private var shareText: String {
+        let encoded = info.tag
+            .addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)?
+            .replacingOccurrences(of: "/", with: "%2F") ?? info.tag
+        var text = "#\(info.tag)"
+        if !shownTranslation.isEmpty { text += "（\(shownTranslation)）" }
+        text += "\nhttps://www.pixiv.net/tags/\(encoded)/artworks"
+        return text
+    }
 
     var body: some View {
         NexioCard(cornerRadius: 20, padding: 0) {
-            VStack(alignment: .leading, spacing: 0) {
+            ZStack(alignment: .top) {
                 if !info.coverUrl.isEmpty {
                     RemoteImage(url: info.coverUrl, contentMode: .fill) {
                         colors.surfaceVariant
                     }
                     .frame(maxWidth: .infinity)
-                    .frame(height: 140)
+                    .frame(height: 236)
                     .clipped()
+                    .opacity(colorScheme == .dark ? 0.22 : 0.30)
+                    LinearGradient(
+                        stops: [
+                            .init(color: colors.card.opacity(0.10), location: 0),
+                            .init(color: colors.card.opacity(0.62), location: 0.55),
+                            .init(color: colors.card, location: 1),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: 236)
                 }
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 10) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text("#\(info.tag)")
-                            .font(.system(size: 16, weight: .semibold))
+                            .font(.system(size: 22, weight: .bold))
                             .foregroundStyle(colors.onSurface)
                             .lineLimit(1)
-                        Spacer(minLength: 0)
+                        if !shownTranslation.isEmpty {
+                            Text(shownTranslation)
+                                .font(.system(size: 14))
+                                .foregroundStyle(colors.primary)
+                                .lineLimit(1)
+                        }
+                        if info.workCount > 0 {
+                            Text("\(I18n.t("作品数量")) \(formatCount(info.workCount))")
+                                .font(.system(size: 11))
+                                .foregroundStyle(colors.onSurfaceVariant)
+                                .lineLimit(1)
+                        }
+                    }
+                    HStack(spacing: 10) {
                         Button {
                             Haptics.shared.impact(.light)
                             onToggleFavorite()
                         } label: {
-                            Image(systemName: isFavorite ? "star.fill" : "star")
-                                .font(.system(size: 16, weight: .semibold))
-                                .foregroundStyle(isFavorite ? colors.primary : colors.onSurfaceVariant)
-                                .frame(width: 36, height: 36)
-                                .contentShape(Circle())
+                            pillLabel(text: isFavorite ? I18n.t("已收藏") : I18n.t("收藏标签"))
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(isFavorite ? I18n.t("取消收藏标签") : I18n.t("收藏标签"))
+                        ShareLink(item: shareText) {
+                            pillLabel(text: I18n.t("分享标签"))
+                        }
+                        .buttonStyle(.plain)
                     }
-                    Text(info.abstract)
-                        .font(.system(size: 13))
-                        .foregroundStyle(colors.onSurfaceVariant)
-                        .lineSpacing(3)
-                        .fixedSize(horizontal: false, vertical: true)
+                    Rectangle()
+                        .fill(colors.dividerLine)
+                        .frame(height: 0.6)
+                    if !abstractText.isEmpty {
+                        Text(abstractText)
+                            .font(.system(size: 13))
+                            .foregroundStyle(colors.onSurface)
+                            .lineSpacing(3)
+                            .lineLimit(expanded ? nil : 3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if hasMore || !autoNote.isEmpty {
+                        HStack(spacing: 8) {
+                            if hasMore {
+                                Button {
+                                    Haptics.shared.impact(.light)
+                                    withAnimation(.easeInOut(duration: 0.18)) {
+                                        expanded.toggle()
+                                    }
+                                } label: {
+                                    Text(expanded ? I18n.t("收起") : I18n.t("展开"))
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(colors.primary)
+                                        .padding(.vertical, 3)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                            }
+                            if !autoNote.isEmpty {
+                                Text(autoNote)
+                                    .font(.system(size: 11))
+                                    .foregroundStyle(colors.onSurfaceVariant)
+                                    .lineLimit(1)
+                                Spacer(minLength: 0)
+                            }
+                        }
+                    }
+                    if expanded, !info.description.isEmpty {
+                        Rectangle()
+                            .fill(colors.dividerLine)
+                            .frame(height: 0.6)
+                        Text(info.description)
+                            .font(.system(size: 13))
+                            .foregroundStyle(colors.onSurface)
+                            .lineSpacing(3)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    if expanded, !related.isEmpty {
+                        Rectangle()
+                            .fill(colors.dividerLine)
+                            .frame(height: 0.6)
+                        Text(I18n.t("相关标签"))
+                            .font(.system(size: 11))
+                            .foregroundStyle(colors.onSurfaceVariant)
+                        ChipFlowLayout(spacing: 8) {
+                            ForEach(related, id: \.self) { tag in
+                                TagChip(tag: tag) {
+                                    onPickTag(tag)
+                                }
+                            }
+                        }
+                    }
                 }
-                .padding(.horizontal, 14)
-                .padding(.top, 8)
-                .padding(.bottom, 14)
+                .padding(16)
             }
         }
+        .onChange(of: info.tag) { _, _ in
+            expanded = false
+        }
+        .task(id: "\(info.tag)|\(info.abstract)|\(ai.targetLang)|\(ai.isReady)") {
+            let cached = TagAbstractTranslation.cached(text: info.abstract, language: ai.targetLang)
+            translated = cached
+            guard cached == nil, ai.isReady, !info.abstract.isEmpty else { return }
+            let result = await TagAbstractTranslation.translate(text: info.abstract, language: ai.targetLang)
+            guard !Task.isCancelled else { return }
+            if let result, !result.isEmpty {
+                translated = result
+            }
+        }
+    }
+
+    private func pillLabel(text: String) -> some View {
+        Text(text)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(colors.onSurface.opacity(0.86))
+            .lineLimit(1)
+            .padding(.horizontal, 18)
+            .padding(.vertical, 9)
+            .background(
+                Capsule(style: .continuous)
+                    .fill(colorScheme == .dark ? colors.surfaceContainer : Color.white)
+            )
+            .shadow(color: Color.black.opacity(colorScheme == .light ? 0.08 : 0), radius: 2, x: 0, y: 1)
+            .contentShape(Capsule(style: .continuous))
     }
 }
 

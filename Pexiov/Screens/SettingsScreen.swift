@@ -142,11 +142,7 @@ struct SettingsScreen: View {
                 .buttonStyle(.plain)
 
                 if let comment = myProfile?.comment, !comment.isEmpty {
-                    Text(comment)
-                        .font(.system(size: 11))
-                        .foregroundStyle(colors.onSurfaceVariant)
-                        .lineLimit(3)
-                        .multilineTextAlignment(.leading)
+                    BioText(text: comment, maxLines: 4)
                 }
 
                 if !myWorks.isEmpty {
