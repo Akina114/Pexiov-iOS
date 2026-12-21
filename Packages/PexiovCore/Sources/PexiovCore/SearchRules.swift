@@ -19,14 +19,27 @@ public enum SearchRules {
         return "\(level)+"
     }
 
-    /// 收藏数与浏览量同时达标才保留。
-    public static func matches(_ illust: Illust, minBookmarks: Int, minViews: Int) -> Bool {
-        illust.bookmarkCount >= minBookmarks && illust.viewCount >= minViews
+    /// 收藏数、浏览量同时达标，且包含全部 requiredTags（混合搜索里的 #标签）才保留。
+    public static func matches(
+        _ illust: Illust,
+        minBookmarks: Int,
+        minViews: Int,
+        requiredTags: [String] = []
+    ) -> Bool {
+        guard illust.bookmarkCount >= minBookmarks, illust.viewCount >= minViews else { return false }
+        guard !requiredTags.isEmpty else { return true }
+        let own = Set(illust.tags.map { $0.lowercased() })
+        return requiredTags.allSatisfy { own.contains($0.lowercased()) }
     }
 
-    /// 实际翻页预算：无门槛只取 1 页；有门槛限制在 1..10（requested 可超 10，会被压回）。
-    public static func pageBudget(minBookmarks: Int, minViews: Int, requested: Int) -> Int {
-        if minBookmarks > 0 || minViews > 0 {
+    /// 实际翻页预算：无门槛只取 1 页；有门槛或标签筛选时限制在 1..10（requested 可超 10，会被压回）。
+    public static func pageBudget(
+        minBookmarks: Int,
+        minViews: Int,
+        requested: Int,
+        hasTagFilter: Bool = false
+    ) -> Int {
+        if minBookmarks > 0 || minViews > 0 || hasTagFilter {
             return min(max(requested, 1), 10)
         }
         return 1
@@ -39,11 +52,12 @@ public enum SearchRules {
         seen: inout Set<Int64>,
         batch: [Illust],
         minBookmarks: Int,
-        minViews: Int
+        minViews: Int,
+        requiredTags: [String] = []
     ) -> Int {
         var added = 0
         for item in batch {
-            if matches(item, minBookmarks: minBookmarks, minViews: minViews),
+            if matches(item, minBookmarks: minBookmarks, minViews: minViews, requiredTags: requiredTags),
                seen.insert(item.id).inserted {
                 out.append(item)
                 added += 1

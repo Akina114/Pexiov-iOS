@@ -30,8 +30,11 @@ import Testing
 
     @Test func appSearchFirstPagePopularUsesPopularPreviewForEveryone() {
         let url = PixivUrls.appSearch(query: "blue sky", page: 1, sort: 0, isPremium: false)
-        #expect(url == "https://app-api.pixiv.net/v1/search/popular-preview/illust?word=blue+sky&search_target=partial_match_for_tags&filter=for_android")
+        #expect(url == "https://app-api.pixiv.net/v1/search/popular-preview/illust?word=blue+sky&search_target=keyword&filter=for_android")
         #expect(url == PixivUrls.appSearch(query: "blue sky", page: 1, sort: 0, isPremium: true))
+        let tagUrl = PixivUrls.popularPreview("#猫 #女の子")
+        #expect(tagUrl.hasSuffix("&search_target=exact_match_for_tags&filter=for_android"))
+        #expect(tagUrl.contains("word=%E7%8C%AB+%E5%A5%B3%E3%81%AE%E5%AD%90"))
     }
 
     @Test func appSearchPopularPage2NonPremiumReturnsNilToStopPaging() {
@@ -53,6 +56,19 @@ import Testing
         #expect(url != nil)
         #expect(url!.contains("sort=date_desc"))
         #expect(url!.contains("offset=0"))
+        #expect(url!.contains("search_target=keyword"))
+    }
+
+    @Test func appSearchTagOnlyUsesExactMatchAndTagsOnlyWord() {
+        let url = PixivUrls.appSearch(query: "#猫 #女の子", page: 1, sort: 1, isPremium: false)
+        #expect(url != nil)
+        #expect(url!.contains("word=%E7%8C%AB+%E5%A5%B3%E3%81%AE%E5%AD%90"))
+        #expect(url!.contains("search_target=exact_match_for_tags"))
+        // 关键词 + 标签混写：服务端只发关键词，标签由本地过滤
+        let mixed = PixivUrls.appSearch(query: "room #猫", page: 1, sort: 1, isPremium: false)
+        #expect(mixed != nil)
+        #expect(mixed!.contains("word=room"))
+        #expect(mixed!.contains("search_target=keyword"))
     }
 
     @Test func appSearchEarliestOrderUsesDateAsc() {
@@ -72,7 +88,10 @@ import Testing
     }
 
     @Test func webSearchEncodesQueryInPathAndWordAndKeepsPage() {
-        #expect(PixivUrls.webSearch(query: "a b", page: 4) == "https://www.pixiv.net/ajax/search/artworks/a+b?word=a+b&order=date_d&mode=all&p=4&s_mode=s_tag_full&type=all&lang=zh")
+        #expect(PixivUrls.webSearch(query: "a b", page: 4) == "https://www.pixiv.net/ajax/search/artworks/a+b?word=a+b&order=date_d&mode=all&p=4&s_mode=s_tc&type=all&lang=zh")
+        let tags = PixivUrls.webSearch(query: "#猫 #女の子", page: 1, sort: 1)
+        #expect(tags.contains("s_mode=s_tag_full"))
+        #expect(tags.contains("word=%E7%8C%AB+%E5%A5%B3%E3%81%AE%E5%AD%90"))
     }
 
     @Test func webSearchSupportsSortAndDateRange() {
@@ -100,7 +119,8 @@ import Testing
     }
 
     @Test func novelEndpoints() {
-        #expect(PixivUrls.novelSearch(query: "a b") == "https://www.pixiv.net/ajax/search/novels/a+b?word=a+b&order=date_d&mode=all&p=1&s_mode=s_tag")
+        #expect(PixivUrls.novelSearch(query: "a b") == "https://www.pixiv.net/ajax/search/novels/a+b?word=a+b&order=date_d&mode=all&p=1&s_mode=s_tc")
+        #expect(PixivUrls.novelSearch(query: "#猫") == "https://www.pixiv.net/ajax/search/novels/%E7%8C%AB?word=%E7%8C%AB&order=date_d&mode=all&p=1&s_mode=s_tag_full")
         #expect(PixivUrls.novelDetail(9) == "https://www.pixiv.net/ajax/novel/9")
     }
 }

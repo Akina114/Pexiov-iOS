@@ -61,6 +61,19 @@ import Testing
         #expect(!SearchRules.isLastPage(36))
     }
 
+    @Test func requiredTagsMatchAllIgnoringCase() {
+        let item = Illust(rank: 0, id: 1, title: "t", userName: "u", userId: 0, tags: ["猫", "女の子", "Original"], width: 0, height: 0, viewCount: 0, thumbUrl: "")
+        #expect(SearchRules.matches(item, minBookmarks: 0, minViews: 0, requiredTags: ["猫"]))
+        #expect(SearchRules.matches(item, minBookmarks: 0, minViews: 0, requiredTags: ["猫", "女の子"]))
+        #expect(SearchRules.matches(item, minBookmarks: 0, minViews: 0, requiredTags: ["original"]))
+        #expect(!SearchRules.matches(item, minBookmarks: 0, minViews: 0, requiredTags: ["猫", "空"]))
+        #expect(SearchRules.pageBudget(minBookmarks: 0, minViews: 0, requested: 6, hasTagFilter: true) == 6)
+        #expect(SearchRules.pageBudget(minBookmarks: 0, minViews: 0, requested: 0, hasTagFilter: true) == 1)
+        var out: [Illust] = []
+        var seen = Set<Int64>()
+        #expect(SearchRules.appendFiltered(&out, seen: &seen, batch: [item], minBookmarks: 0, minViews: 0, requiredTags: ["猫"]) == 1)
+    }
+
     @Test func thresholdLevelsMatchUpstream() {
         #expect(SearchRules.bookmarkLevels == [0, 250, 500, 1000, 5000, 10000, 50000, 100000])
         #expect(SearchRules.viewLevels == [0, 1000, 5000, 10000])

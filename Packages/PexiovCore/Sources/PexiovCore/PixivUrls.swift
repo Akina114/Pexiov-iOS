@@ -74,8 +74,29 @@ public enum PixivUrls {
         "\(appApiBase)/v1/trending-tags/illust?filter=for_android"
     }
 
+    /// 默认关键词搜索；`#标签` 走标签完全一致，多个标签空格分隔即同时满足。
+    private static func appSearchWord(_ query: String) -> (word: String, target: String) {
+        let parsed = SearchQuery.parse(query)
+        if parsed.isTagOnly {
+            return (parsed.tagWord, "exact_match_for_tags")
+        }
+        let word = parsed.keywordWord.isEmpty ? parsed.word : parsed.keywordWord
+        return (word.isEmpty ? query.trimmingCharacters(in: .whitespacesAndNewlines) : word, "keyword")
+    }
+
+    /// 网页接口没有独立的关键词模式：关键词走标题/简介（s_tc），`#标签` 走标签完全一致。
+    private static func webSearchWord(_ query: String) -> (word: String, mode: String) {
+        let parsed = SearchQuery.parse(query)
+        if parsed.isTagOnly {
+            return (parsed.tagWord, "s_tag_full")
+        }
+        let word = parsed.keywordWord.isEmpty ? parsed.word : parsed.keywordWord
+        return (word.isEmpty ? query.trimmingCharacters(in: .whitespacesAndNewlines) : word, "s_tc")
+    }
+
     public static func popularPreview(_ query: String) -> String {
-        "\(appApiBase)/v1/search/popular-preview/illust?word=\(encode(query))&search_target=partial_match_for_tags&filter=for_android"
+        let (word, target) = appSearchWord(query)
+        return "\(appApiBase)/v1/search/popular-preview/illust?word=\(encode(word))&search_target=\(target)&filter=for_android"
     }
 
     public static func searchUsers(_ query: String) -> String {
@@ -111,7 +132,8 @@ public enum PixivUrls {
         default: order = "popular_desc"
         }
         let offset = (page - 1) * 30
-        return "\(appApiBase)/v1/search/illust?word=\(encode(query))&sort=\(order)&search_target=partial_match_for_tags&filter=for_android&offset=\(offset)\(dateRange(startKey: "start_date", endKey: "end_date", start: startDate, end: endDate))"
+        let (word, target) = appSearchWord(query)
+        return "\(appApiBase)/v1/search/illust?word=\(encode(word))&sort=\(order)&search_target=\(target)&filter=for_android&offset=\(offset)\(dateRange(startKey: "start_date", endKey: "end_date", start: startDate, end: endDate))"
     }
 
     /// 未登录网页搜索：每页约 36 条。
@@ -124,14 +146,15 @@ public enum PixivUrls {
         startDate: String? = nil,
         endDate: String? = nil
     ) -> String {
-        let q = encode(query)
+        let (word, mode) = webSearchWord(query)
+        let q = encode(word)
         let order: String
         switch sort {
         case 0: order = "popular_d"
         case 2: order = "date"
         default: order = "date_d"
         }
-        return "\(webBase)/ajax/search/artworks/\(q)?word=\(q)&order=\(order)&mode=all&p=\(page)&s_mode=s_tag_full&type=all&lang=zh\(dateRange(startKey: "scd", endKey: "ecd", start: startDate, end: endDate))"
+        return "\(webBase)/ajax/search/artworks/\(q)?word=\(q)&order=\(order)&mode=all&p=\(page)&s_mode=\(mode)&type=all&lang=zh\(dateRange(startKey: "scd", endKey: "ecd", start: startDate, end: endDate))"
     }
 
     /// `&k1=a&k2=b` 形式的日期区间；两端都缺省时返回空串。
@@ -144,8 +167,9 @@ public enum PixivUrls {
 
     /// 小说搜索（网页，未登录可用）：每页约 30 条，order 只支持日期序。
     public static func novelSearch(query: String, page: Int = 1) -> String {
-        let q = encode(query)
-        return "\(webBase)/ajax/search/novels/\(q)?word=\(q)&order=date_d&mode=all&p=\(page)&s_mode=s_tag"
+        let (word, mode) = webSearchWord(query)
+        let q = encode(word)
+        return "\(webBase)/ajax/search/novels/\(q)?word=\(q)&order=date_d&mode=all&p=\(page)&s_mode=\(mode)"
     }
 
     /// 小说详情（网页）：正文在 body.content。

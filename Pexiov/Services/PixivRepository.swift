@@ -191,7 +191,7 @@ actor PixivRepository {
         for tag in tags {
             var preview: Illust?
             do {
-                var request = URLRequest(url: try url(PixivUrls.popularPreview(tag)))
+                var request = URLRequest(url: try url(PixivUrls.popularPreview(SearchQuery.tagToken(tag))))
                 request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
                 request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
                 let (data, response) = try await session.data(for: request)
@@ -280,8 +280,20 @@ actor PixivRepository {
         var page = startPage
         var end = false
         var used = 0
-        let budget = SearchRules.pageBudget(minBookmarks: minBookmarks, minViews: minViews, requested: pageBudget)
+        // 混合输入（关键词 + #标签）：服务端按关键词搜，标签在本机逐条过滤。
+        let parsed = SearchQuery.parse(query)
+        let requiredTags = parsed.isMixed ? parsed.tags : []
+        let budget = SearchRules.pageBudget(
+            minBookmarks: minBookmarks,
+            minViews: minViews,
+            requested: pageBudget,
+            hasTagFilter: !requiredTags.isEmpty
+        )
         while used < budget {
+            // 筛选时一次要翻多页，页间稍作停顿避免连续请求触发限流。
+            if used > 0 {
+                try? await Task.sleep(for: .milliseconds(120))
+            }
             let batch = try await search(
                 query: query,
                 page: page,
@@ -293,7 +305,14 @@ actor PixivRepository {
                 end = true
                 break
             }
-            SearchRules.appendFiltered(&out, seen: &seen, batch: batch, minBookmarks: minBookmarks, minViews: minViews)
+            SearchRules.appendFiltered(
+                &out,
+                seen: &seen,
+                batch: batch,
+                minBookmarks: minBookmarks,
+                minViews: minViews,
+                requiredTags: requiredTags
+            )
             page += 1
             used += 1
             if SearchRules.isLastPage(batch.count) { end = true }
@@ -456,7 +475,7 @@ actor PixivRepository {
                 group.addTask { [self] in
                     let cover: Illust?
                     do {
-                        cover = try await self.searchWeb(query: tag, page: 1).first
+                        cover = try await self.searchWeb(query: SearchQuery.tagToken(tag), page: 1).first
                     } catch {
                         cover = nil
                     }

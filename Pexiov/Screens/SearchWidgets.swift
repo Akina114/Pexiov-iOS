@@ -37,7 +37,7 @@ struct TagBlock: View {
                                 let index = row * Self.columns + col
                                 if chunk.indices.contains(index) {
                                     let tag = chunk[index]
-                                    TagTile(tag: tag) { onPickTag(tag.tag) }
+                                    TagTile(tag: tag) { onPickTag(SearchQuery.tagToken(tag.tag)) }
                                         .frame(width: colW, height: Self.heightFractions[col][row] * colW)
                                 }
                             }

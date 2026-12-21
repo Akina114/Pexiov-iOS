@@ -13,6 +13,7 @@ struct SearchScreen: View {
     @ObservedObject private var auth = AuthManager.shared
     @ObservedObject private var history = SearchHistory.shared
     @ObservedObject private var material = AppMaterialSettings.shared
+    @ObservedObject private var mutes = MuteStore.shared
 
     @State private var loading = false
     @State private var loadingMore = false
@@ -38,6 +39,11 @@ struct SearchScreen: View {
             ? (settings.minBookmarks > 0 ? 1 : 0) + (settings.minViews > 0 ? 1 : 0)
             : 0
         return thresholdCount + (settings.searchPeriod != SearchPeriod.all ? 1 : 0)
+    }
+
+    /// 列表实际展示的结果：统一过 R-18 / R-18G / AI / 本地屏蔽过滤。
+    private var shownResults: [Illust] {
+        ContentFilter.visible(session.results)
     }
 
     var body: some View {
@@ -83,7 +89,7 @@ struct SearchScreen: View {
         if !session.searched { return "tags" }
         if session.searchType == 1 && auth.isLoggedIn { return session.users.isEmpty ? "users-empty" : "users" }
         if session.searchType == 2 { return session.novels.isEmpty ? "novels-empty" : "novels" }
-        return session.results.isEmpty ? "results-empty" : "results"
+        return shownResults.isEmpty ? "results-empty" : "results"
     }
 
     // MARK: - 顶栏（搜索框 + 类型 + 排序 / 筛选）
@@ -108,7 +114,7 @@ struct SearchScreen: View {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(colors.onSurfaceVariant)
-                    TextField("标签 / PID / 画师名", text: $session.query)
+                    TextField("关键词 / #标签 / PID / 画师名", text: $session.query)
                         .font(.system(size: 16))
                         .foregroundStyle(colors.onSurface)
                         .textInputAutocapitalization(.never)
@@ -118,17 +124,6 @@ struct SearchScreen: View {
                         .onSubmit {
                             doSearch(session.query)
                         }
-                    if !session.query.isEmpty {
-                        Button {
-                            session.query = ""
-                            searchFocused = false
-                        } label: {
-                            Image(systemName: "xmark.circle.fill")
-                                .font(.system(size: 16))
-                                .foregroundStyle(colors.onSurfaceVariant.opacity(0.7))
-                        }
-                        .buttonStyle(.plain)
-                    }
                 }
                 .padding(.horizontal, 14)
                 .frame(height: 44)
@@ -395,7 +390,7 @@ struct SearchScreen: View {
                     .padding(.bottom, 32)
                 }
             }
-        } else if session.results.isEmpty {
+        } else if shownResults.isEmpty {
             VStack(spacing: 10) {
                 StateCard(text: emptyResultText)
                 if !session.endReached {
@@ -406,12 +401,21 @@ struct SearchScreen: View {
             }
             .padding(16)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .onAppear {
+                // 整页被内容过滤/屏蔽滤空时继续往后翻，避免停在空白页。
+                if !session.results.isEmpty && !session.endReached && !loadingMore {
+                    loadMore()
+                }
+            }
         } else {
             resultsList
         }
     }
 
     private var emptyResultText: String {
+        if !session.results.isEmpty {
+            return "本页作品已被当前设置过滤"
+        }
         if auth.isLoggedIn && (settings.minBookmarks > 0 || settings.minViews > 0) {
             return settings.searchSort != 0
                 ? "按最新/最早里很少有这么高门槛的作品，换热门或放宽筛选试试"
@@ -436,14 +440,15 @@ struct SearchScreen: View {
 
     @ViewBuilder
     private var resultsList: some View {
+        let items = shownResults
         ScrollView(showsIndicators: false) {
             LazyVStack(spacing: 10) {
-                ForEach(Array(session.results.enumerated()), id: \.offset) { index, illust in
+                ForEach(Array(items.enumerated()), id: \.offset) { index, illust in
                     IllustCard(illust: illust, showRank: false, showBookmarks: true) {
                         router.pushDetail(illust, sourceContext: ZoomContext.search)
                     }
                     .onAppear {
-                        if index >= session.results.count - 3 {
+                        if index >= items.count - 3 {
                             loadMore()
                         }
                     }
@@ -496,19 +501,31 @@ struct SearchScreen: View {
         }
         session.query = word
         session.error = nil
+        let parsed = SearchQuery.parse(w)
+        if parsed.isEmpty {
+            session.lastQuery = w
+            session.searched = true
+            session.results = []
+            session.error = "请输入关键词，或用 #标签 搜索"
+            return
+        }
         let wantUser = session.searchType == 1 && auth.isLoggedIn
         let wantNovel = session.searchType == 2
-        // 纯数字且够长：当作作品 PID，直接开详情页（画师 / 小说模式不拦）
-        if !wantUser && !wantNovel && w.count >= 6 && w.allSatisfy({ $0.isNumber }) {
+        // 纯数字且够长（且不是 #标签）：当作作品 PID，直接开详情页（画师 / 小说模式不拦）
+        if !wantUser && !wantNovel && parsed.isKeywordOnly,
+           parsed.keywords.count == 1,
+           let only = parsed.keywords.first,
+           only.count >= 6,
+           only.allSatisfy({ $0.isNumber }) {
             loading = true
             searchTask?.cancel()
             searchTask = Task {
-                let illust = await repository.illustDetail(id: Int64(w) ?? 0)
+                let illust = await repository.illustDetail(id: Int64(only) ?? 0)
                 loading = false
                 if let illust {
                     router.pushDetail(illust)
                 } else {
-                    session.error = "没找到 PID \(w) 的作品"
+                    session.error = "没找到 PID \(only) 的作品"
                 }
             }
             return
@@ -582,6 +599,7 @@ struct SearchScreen: View {
         if session.searchType == 2 { return }
         loadingMore = true
         Task {
+            var keepLoadingWhenFilteredOut = false
             do {
                 let batch = try await repository.searchFiltered(
                     query: session.lastQuery,
@@ -598,10 +616,17 @@ struct SearchScreen: View {
                 if batch.endReached {
                     session.endReached = true
                 }
+                keepLoadingWhenFilteredOut = !session.endReached
+                    && !session.results.isEmpty
+                    && ContentFilter.visible(session.results).isEmpty
             } catch {
                 // 加载更多失败保持原样，不打断已有结果
             }
             loadingMore = false
+            // 追加的一批全部被内容过滤/屏蔽时继续往后翻，不让人对着空白等。
+            if keepLoadingWhenFilteredOut {
+                loadMore()
+            }
         }
     }
 }
