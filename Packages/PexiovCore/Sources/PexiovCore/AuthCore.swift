@@ -134,14 +134,14 @@ public enum AuthCore {
     /// 解析令牌响应（`response` 或顶层字段；缺 access_token / refresh_token 抛错）。
     public static func parseTokenResponse(_ data: Data) throws -> AuthToken {
         guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
-            throw PixivError.message("响应不是 JSON")
+            throw PixivError.message(I18n.t("响应不是 JSON"))
         }
         let node = (root["response"] as? [String: Any]) ?? root
         guard let access = node["access_token"] as? String, !access.isEmpty else {
-            throw PixivError.message("响应缺少 access_token")
+            throw PixivError.message(I18n.t("响应缺少 access_token"))
         }
         guard let refresh = node["refresh_token"] as? String, !refresh.isEmpty else {
-            throw PixivError.message("响应缺少 refresh_token")
+            throw PixivError.message(I18n.t("响应缺少 refresh_token"))
         }
         var expiresIn: Int64 = 3600
         if let raw = node["expires_in"], !(raw is NSNull),

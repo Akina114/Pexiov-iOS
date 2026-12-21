@@ -14,8 +14,8 @@ public enum SearchRules {
 
     /// 门槛短标签：0 = 不限，整万折成「N万+」，其余「N+」。
     public static func levelLabel(_ level: Int) -> String {
-        if level <= 0 { return "不限" }
-        if level % 10000 == 0 { return "\(level / 10000)万+" }
+        if level <= 0 { return I18n.t("不限") }
+        if level % 10000 == 0 { return I18n.f("{0}万+", String(level / 10000)) }
         return "\(level)+"
     }
 

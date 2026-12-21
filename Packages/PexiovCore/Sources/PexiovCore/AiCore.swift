@@ -111,7 +111,7 @@ public enum AiTranslatorCore {
     /// 解析 `/models` 响应里的 `data[].id`（去空、字典序升序）。
     public static func parseModels(_ body: String) throws -> [String] {
         guard let root = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any] else {
-            throw PixivError.message("响应不是 JSON")
+            throw PixivError.message(I18n.t("响应不是 JSON"))
         }
         guard let data = root["data"] as? [Any] else { return [] }
         return data.compactMap { element -> String? in
@@ -127,7 +127,7 @@ public enum AiTranslatorCore {
     /// 从 chat/completions 响应里取 `choices[0].message.content`。
     public static func extractContent(_ body: String) throws -> String {
         guard let root = try? JSONSerialization.jsonObject(with: Data(body.utf8)) as? [String: Any] else {
-            throw PixivError.message("响应不是 JSON")
+            throw PixivError.message(I18n.t("响应不是 JSON"))
         }
         if let choices = root["choices"] as? [Any],
            let first = choices.first as? [String: Any],

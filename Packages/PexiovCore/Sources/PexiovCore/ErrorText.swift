@@ -19,7 +19,7 @@ public enum PixivError: Error, LocalizedError, Equatable, Sendable {
 public enum ErrorText {
 
     /// 兼容旧文案。
-    public static let HINT = "连不上喵，检查下代理？"
+    public static var HINT: String { I18n.t("连不上喵，检查下代理？") }
 
     private static let httpPattern = try! NSRegularExpression(pattern: #"HTTP\s*(\d{3})"#)
 
@@ -43,23 +43,23 @@ public enum ErrorText {
         if let urlError = error as? URLError {
             switch urlError.code {
             case .cannotFindHost, .dnsLookupFailed:
-                return "找不到 pixiv 的地址喵…代理开了吗？"
+                return I18n.t("找不到 pixiv 的地址喵…代理开了吗？")
             case .cannotConnectToHost:
-                return "连不上喵，代理是不是没启动？"
+                return I18n.t("连不上喵，代理是不是没启动？")
             case .timedOut:
-                return "等太久啦喵…代理有点慢，换一个试试？"
+                return I18n.t("等太久啦喵…代理有点慢，换一个试试？")
             case .secureConnectionFailed, .serverCertificateUntrusted, .serverCertificateHasBadDate,
                  .serverCertificateNotYetValid, .serverCertificateHasUnknownRoot,
                  .clientCertificateRejected, .clientCertificateRequired:
-                return "握手失败喵，这个节点好像不太行"
+                return I18n.t("握手失败喵，这个节点好像不太行")
             default:
-                return "网络出小差喵，检查下代理和网络"
+                return I18n.t("网络出小差喵，检查下代理和网络")
             }
         }
         if error is PixivError {
-            return "出了点小状况喵，待会儿再试试"
+            return I18n.t("出了点小状况喵，待会儿再试试")
         }
-        return "出了点小状况喵，待会儿再试试"
+        return I18n.t("出了点小状况喵，待会儿再试试")
     }
 
     /// 只有文案、没有异常时用。
@@ -68,15 +68,15 @@ public enum ErrorText {
     private static func text(forHTTP code: Int) -> String {
         switch code {
         case 401, 403:
-            return "被 pixiv 拦住啦喵（HTTP \(code)），换个代理节点试试？"
+            return I18n.f("被 pixiv 拦住啦喵（HTTP {0}），换个代理节点试试？", String(code))
         case 404:
-            return "这个页面找不到喵（HTTP 404），可能被删掉了"
+            return I18n.t("这个页面找不到喵（HTTP 404），可能被删掉了")
         case 429:
-            return "请求太快被限流了喵（HTTP 429），歇一会儿再来"
+            return I18n.t("请求太快被限流了喵（HTTP 429），歇一会儿再来")
         case 500...599:
-            return "pixiv 那边打喷嚏了喵（HTTP \(code)），等会儿再试"
+            return I18n.f("pixiv 那边打喷嚏了喵（HTTP {0}），等会儿再试", String(code))
         default:
-            return "这次没成功喵（HTTP \(code)），看看代理还正常吗"
+            return I18n.f("这次没成功喵（HTTP {0}），看看代理还正常吗", String(code))
         }
     }
 }

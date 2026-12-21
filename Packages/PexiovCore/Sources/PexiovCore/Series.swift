@@ -151,10 +151,10 @@ public struct SeriesPage: Sendable {
     /// 追加下一页目录；游标重复或缺少尾页时抛错。
     public func append(_ page: SeriesPage) throws -> SeriesPage {
         guard ref.key == page.ref.key else {
-            throw SeriesError.invalidResponse("系列分页不匹配")
+            throw SeriesError.invalidResponse(I18n.t("系列分页不匹配"))
         }
         guard let currentNext = nextUrl else {
-            throw SeriesError.invalidResponse("系列没有下一页游标")
+            throw SeriesError.invalidResponse(I18n.t("系列没有下一页游标"))
         }
         var seen = visited
         seen.insert(currentNext)
@@ -163,7 +163,7 @@ public struct SeriesPage: Sendable {
             cursor = nil
         }
         guard cursor != nil || latestResolved || page.latestResolved else {
-            throw SeriesError.invalidResponse("系列目录缺少尾页")
+            throw SeriesError.invalidResponse(I18n.t("系列目录缺少尾页"))
         }
         let excluded = hiddenLatestId ?? page.hiddenLatestId
         var merged: [SeriesChapter] = []
@@ -190,14 +190,14 @@ public enum SeriesError: Error, Equatable, Sendable, LocalizedError {
     public var errorDescription: String? {
         switch self {
         case .invalidResponse(let reason): return reason
-        case .loginRequired: return "无法验证登录状态，请检查网络或重新登录"
+        case .loginRequired: return I18n.t("无法验证登录状态，请检查网络或重新登录")
         }
     }
 }
 
 public func seriesError(_ error: Error) -> String {
     if let error = error as? SeriesError, error == .loginRequired {
-        return error.errorDescription ?? "无法验证登录状态，请检查网络或重新登录"
+        return error.errorDescription ?? I18n.t("无法验证登录状态，请检查网络或重新登录")
     }
     return ErrorText.of(error)
 }
@@ -205,15 +205,15 @@ public func seriesError(_ error: Error) -> String {
 /// 系列目录 URL 构造与游标校验（不向跨站、跨系列或其他 API 发送带登录态的翻页请求）。
 public enum SeriesUrl {
     public static func url(ref: SeriesRef, cursor: String? = nil) throws -> URL {
-        guard ref.id > 0 else { throw SeriesError.invalidResponse("系列 ID 无效") }
+        guard ref.id > 0 else { throw SeriesError.invalidResponse(I18n.t("系列 ID 无效")) }
         let path = ref.novel ? "/v2/novel/series" : "/v1/illust/series"
         let parameter = ref.novel ? "series_id" : "illust_series_id"
         guard var firstComponents = URLComponents(string: "https://app-api.pixiv.net" + path) else {
-            throw SeriesError.invalidResponse("系列地址无效")
+            throw SeriesError.invalidResponse(I18n.t("系列地址无效"))
         }
         firstComponents.queryItems = [URLQueryItem(name: parameter, value: String(ref.id))]
         guard let first = firstComponents.url else {
-            throw SeriesError.invalidResponse("系列地址无效")
+            throw SeriesError.invalidResponse(I18n.t("系列地址无效"))
         }
         guard let cursor else { return first }
         guard var components = URLComponents(string: cursor),
@@ -224,24 +224,24 @@ public enum SeriesUrl {
               components.password == nil,
               components.fragment == nil,
               components.path == path else {
-            throw SeriesError.invalidResponse("系列分页游标无效")
+            throw SeriesError.invalidResponse(I18n.t("系列分页游标无效"))
         }
         let items = components.queryItems ?? []
         let names = items.map(\.name)
         guard items.count == Set(names).count else {
-            throw SeriesError.invalidResponse("系列分页游标无效")
+            throw SeriesError.invalidResponse(I18n.t("系列分页游标无效"))
         }
         guard items.first(where: { $0.name == parameter })?.value == String(ref.id) else {
-            throw SeriesError.invalidResponse("系列分页游标无效")
+            throw SeriesError.invalidResponse(I18n.t("系列分页游标无效"))
         }
         if let offsetText = items.first(where: { $0.name == "offset" })?.value {
             guard let offset = Int64(offsetText), offset > 0 else {
-                throw SeriesError.invalidResponse("系列分页游标无效")
+                throw SeriesError.invalidResponse(I18n.t("系列分页游标无效"))
             }
         }
         components.queryItems = items.sorted { $0.name < $1.name }
         guard let normalized = components.url, normalized != first else {
-            throw SeriesError.invalidResponse("系列分页游标无效")
+            throw SeriesError.invalidResponse(I18n.t("系列分页游标无效"))
         }
         return normalized
     }
@@ -250,9 +250,9 @@ public enum SeriesUrl {
 /// 系列目录解析（对应原版 `SeriesApi.parse`）。
 public enum SeriesParsers {
     public static func parse(ref: SeriesRef, body: String, filter: SeriesFilter) throws -> SeriesPage {
-        guard ref.id > 0 else { throw SeriesError.invalidResponse("系列 ID 无效") }
+        guard ref.id > 0 else { throw SeriesError.invalidResponse(I18n.t("系列 ID 无效")) }
         guard let root = PixivParsers.parseObject(body) else {
-            throw SeriesError.invalidResponse("系列响应格式错误")
+            throw SeriesError.invalidResponse(I18n.t("系列响应格式错误"))
         }
         if let error = root["error"], !(error is NSNull) {
             let ok: Bool
@@ -263,18 +263,18 @@ public enum SeriesParsers {
             } else {
                 ok = false
             }
-            guard ok else { throw SeriesError.invalidResponse("系列请求失败") }
+            guard ok else { throw SeriesError.invalidResponse(I18n.t("系列请求失败")) }
         }
         let detail = root[ref.novel ? "novel_series_detail" : "illust_series_detail"] as? [String: Any]
         if let detailIdValue = detail?["id"], !(detailIdValue is NSNull) {
             guard let detailId = Int64(text(detailIdValue)), detailId == ref.id else {
-                throw SeriesError.invalidResponse("系列详情与请求不一致")
+                throw SeriesError.invalidResponse(I18n.t("系列详情与请求不一致"))
             }
         }
         let detailTitle = detail.map { text($0["title"]) } ?? ""
         let resolved = SeriesRef(id: ref.id, title: detailTitle.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? ref.title : detailTitle, novel: ref.novel)
         guard let array = root[ref.novel ? "novels" : "illusts"] as? [Any] else {
-            throw SeriesError.invalidResponse("系列作品列表缺失")
+            throw SeriesError.invalidResponse(I18n.t("系列作品列表缺失"))
         }
         let total = detail.map { number($0, ref.novel ? "content_count" : "series_work_count") } ?? 0
         let author = detail?["user"] as? [String: Any]
@@ -377,7 +377,7 @@ public enum SeriesParsers {
             nextUrl = nil
         } else if let rawNext = root["next_url"], !(rawNext is NSNull) {
             guard let nextText = rawNext as? String else {
-                throw SeriesError.invalidResponse("系列翻页地址无效")
+                throw SeriesError.invalidResponse(I18n.t("系列翻页地址无效"))
             }
             let trimmed = nextText.trimmingCharacters(in: .whitespacesAndNewlines)
             if trimmed.isEmpty {
@@ -393,7 +393,7 @@ public enum SeriesParsers {
         var explicit: [String: Any]?
         if let value = explicitValue, !(value is NSNull) {
             guard let obj = value as? [String: Any] else {
-                throw SeriesError.invalidResponse("系列最新篇格式错误")
+                throw SeriesError.invalidResponse(I18n.t("系列最新篇格式错误"))
             }
             explicit = obj
         }
@@ -411,11 +411,11 @@ public enum SeriesParsers {
         }
         if let candidate {
             guard let idText = candidate["id"].map(text), let id = Int64(idText), id > 0 else {
-                throw SeriesError.invalidResponse("系列最新篇缺少 ID")
+                throw SeriesError.invalidResponse(I18n.t("系列最新篇缺少 ID"))
             }
             if let series = candidate["series"] as? [String: Any],
                let seriesId = Int64(text(series["id"])), seriesId != 0, seriesId != ref.id {
-                throw SeriesError.invalidResponse("系列最新篇不匹配")
+                throw SeriesError.invalidResponse(I18n.t("系列最新篇不匹配"))
             }
         }
         let items: [SeriesChapter?] = array.enumerated().map { index, value in
@@ -624,12 +624,12 @@ public enum SeriesLibrary {
     public static func decode(_ raw: String) throws -> [String: SeriesEntry] {
         guard let data = raw.data(using: .utf8),
               let array = try? JSONSerialization.jsonObject(with: data) as? [Any] else {
-            throw SeriesError.invalidResponse("追更记录格式错误")
+            throw SeriesError.invalidResponse(I18n.t("追更记录格式错误"))
         }
         var result: [String: SeriesEntry] = [:]
         for value in array {
             guard let row = value as? [String: Any] else {
-                throw SeriesError.invalidResponse("追更记录格式错误")
+                throw SeriesError.invalidResponse(I18n.t("追更记录格式错误"))
             }
             func field(_ key: String) -> String? {
                 guard let raw = row[key], !(raw is NSNull) else { return nil }
@@ -644,7 +644,7 @@ public enum SeriesLibrary {
             }
             func requiredId(_ key: String) throws -> Int64 {
                 guard let text = field(key), let id = Int64(text), id > 0 else {
-                    throw SeriesError.invalidResponse("追更记录缺少 \(key)")
+                    throw SeriesError.invalidResponse(I18n.f("追更记录缺少 {0}", key))
                 }
                 return id
             }
@@ -655,10 +655,10 @@ public enum SeriesLibrary {
             switch novelText {
             case "true": novel = true
             case "false": novel = false
-            default: throw SeriesError.invalidResponse("追更记录类型无效")
+            default: throw SeriesError.invalidResponse(I18n.t("追更记录类型无效"))
             }
             guard let sinceText = field("since"), let followedAt = Int64(sinceText), followedAt >= 0 else {
-                throw SeriesError.invalidResponse("追更记录时间无效")
+                throw SeriesError.invalidResponse(I18n.t("追更记录时间无效"))
             }
             let author: Int64 = {
                 guard let text = field("author"), let value = Int64(text), value > 0 else { return 0 }
@@ -693,7 +693,7 @@ public enum SeriesLibrary {
                 )
             }()
             guard let readValues = row["read"] as? [Any] else {
-                throw SeriesError.invalidResponse("追更记录阅读进度缺失")
+                throw SeriesError.invalidResponse(I18n.t("追更记录阅读进度缺失"))
             }
             var read = Set<Int64>()
             for item in readValues {
@@ -702,7 +702,7 @@ public enum SeriesLibrary {
                 else if let number = item as? NSNumber { textValue = number.stringValue }
                 else { textValue = nil }
                 guard let textValue, let id = Int64(textValue), id > 0 else {
-                    throw SeriesError.invalidResponse("追更记录阅读进度无效")
+                    throw SeriesError.invalidResponse(I18n.t("追更记录阅读进度无效"))
                 }
                 read.insert(id)
             }
@@ -715,7 +715,7 @@ public enum SeriesLibrary {
                 authorId: author
             )
             guard result[entry.key] == nil else {
-                throw SeriesError.invalidResponse("追更记录重复")
+                throw SeriesError.invalidResponse(I18n.t("追更记录重复"))
             }
             result[entry.key] = entry
         }

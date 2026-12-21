@@ -13,7 +13,8 @@ let package = Package(
     targets: [
         .target(
             name: "PexiovCore",
-            path: "Sources/PexiovCore"
+            path: "Sources/PexiovCore",
+            resources: [.process("Resources")]
         ),
         .testTarget(
             name: "PexiovCoreTests",

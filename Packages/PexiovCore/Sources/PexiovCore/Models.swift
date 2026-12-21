@@ -127,9 +127,9 @@ public struct Illust: Codable, Hashable, Sendable, Identifiable {
     /// 类型文案：插画 / 漫画 / 动图。
     public var typeLabel: String {
         switch type {
-        case 1: return "漫画"
-        case 2: return "动图"
-        default: return "插画"
+        case 1: return I18n.t("漫画")
+        case 2: return I18n.t("动图")
+        default: return I18n.t("插画")
         }
     }
 
@@ -142,8 +142,10 @@ public struct Illust: Codable, Hashable, Sendable, Identifiable {
     /// 系列行文案：`系列「标题」第 3 话`。
     public var seriesLabel: String? {
         guard seriesId > 0 else { return nil }
-        let name = seriesTitle.isEmpty ? "连载" : seriesTitle
-        return seriesOrder > 0 ? "系列「\(name)」第 \(seriesOrder) 话" : "系列「\(name)」"
+        let name = seriesTitle.isEmpty ? I18n.t("连载") : seriesTitle
+        return seriesOrder > 0
+            ? I18n.f("系列「{0}」第 {1} 话", name, String(seriesOrder))
+            : I18n.f("系列「{0}」", name)
     }
 
     /// 分级角标：R-18 / R-18G，全年龄为 nil。
@@ -271,17 +273,17 @@ public enum RankingMode: String, CaseIterable, Codable, Hashable, Sendable {
 
     public var label: String {
         switch self {
-        case .daily: return "日排行"
-        case .weekly: return "周排行"
-        case .monthly: return "月排行"
-        case .rookie: return "新人"
-        case .original: return "原创"
-        case .male: return "男性向"
-        case .female: return "女性向"
-        case .dailyR18: return "日"
-        case .weeklyR18: return "周"
-        case .maleR18: return "男性向"
-        case .femaleR18: return "女性向"
+        case .daily: return I18n.t("日排行")
+        case .weekly: return I18n.t("周排行")
+        case .monthly: return I18n.t("月排行")
+        case .rookie: return I18n.t("新人")
+        case .original: return I18n.t("原创")
+        case .male: return I18n.t("男性向")
+        case .female: return I18n.t("女性向")
+        case .dailyR18: return I18n.t("日")
+        case .weeklyR18: return I18n.t("周")
+        case .maleR18: return I18n.t("男性向")
+        case .femaleR18: return I18n.t("女性向")
         }
     }
 
@@ -386,7 +388,7 @@ public struct Novel: Codable, Hashable, Sendable, Identifiable {
     /// 字数文案（`5613 字`），没有数据时为空串。
     public var charLabel: String {
         let count = characterCount > 0 ? characterCount : textCount
-        return count > 0 ? "\(count) 字" : ""
+        return count > 0 ? I18n.f("{0} 字", String(count)) : ""
     }
 
     /// 阅读时长（分钟），不足一分钟返回 0。

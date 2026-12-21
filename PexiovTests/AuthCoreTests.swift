@@ -60,10 +60,16 @@ final class AuthCoreTests: XCTestCase {
     }
 
     func testErrorTextHttpCodes() {
-        XCTAssertEqual(ErrorText.of(PixivError.http(429)), "请求太快被限流了喵（HTTP 429），歇一会儿再来")
-        XCTAssertEqual(ErrorText.of(PixivError.http(403)), "被 pixiv 拦住啦喵（HTTP 403），换个代理节点试试？")
-        XCTAssertEqual(ErrorText.of(PixivError.message("搜索失败 HTTP 500")), "pixiv 那边打喷嚏了喵（HTTP 500），等会儿再试")
-        XCTAssertEqual(ErrorText.of(URLError(.timedOut)), "等太久啦喵…代理有点慢，换一个试试？")
+        XCTAssertEqual(ErrorText.of(PixivError.http(429)), I18n.t("请求太快被限流了喵（HTTP 429），歇一会儿再来"))
+        XCTAssertEqual(
+            ErrorText.of(PixivError.http(403)),
+            I18n.format("被 pixiv 拦住啦喵（HTTP {0}），换个代理节点试试？", args: ["403"])
+        )
+        XCTAssertEqual(
+            ErrorText.of(PixivError.message("搜索失败 HTTP 500")),
+            I18n.format("pixiv 那边打喷嚏了喵（HTTP {0}），等会儿再试", args: ["500"])
+        )
+        XCTAssertEqual(ErrorText.of(URLError(.timedOut)), I18n.t("等太久啦喵…代理有点慢，换一个试试？"))
         XCTAssertEqual(ErrorText.of(message: "x"), ErrorText.HINT)
     }
 }

@@ -12,9 +12,9 @@ public enum EngineSlot: String, CaseIterable, Codable, Hashable, Sendable {
 
     public var label: String {
         switch self {
-        case .primary: return "兼容服务 1"
-        case .secondary: return "兼容服务 2"
-        case .ollama: return "Ollama 本地服务"
+        case .primary: return I18n.t("兼容服务 1")
+        case .secondary: return I18n.t("兼容服务 2")
+        case .ollama: return I18n.t("Ollama 本地服务")
         }
     }
 
@@ -163,14 +163,14 @@ public struct TranslationEngine: Equatable, Sendable {
 
     /// 请求前校验；返回给用户看的错误文案，nil 表示可以发请求。
     public func requestError(listModels: Bool = false) -> String? {
-        if components == nil { return "请填写有效的服务地址" }
+        if components == nil { return I18n.t("请填写有效的服务地址") }
         if !ollama, key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return "请填写当前服务的 API Key"
+            return I18n.t("请填写当前服务的 API Key")
         }
         if !key.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value <= 126 }) {
-            return "密钥格式不正确"
+            return I18n.t("密钥格式不正确")
         }
-        if (listModels ? modelsUrl : chatUrl).isEmpty { return "请填写有效的服务地址" }
+        if (listModels ? modelsUrl : chatUrl).isEmpty { return I18n.t("请填写有效的服务地址") }
         return nil
     }
 }
@@ -187,14 +187,14 @@ public enum TranslationIssue: String, Codable, Hashable, Sendable {
 
     public var label: String {
         switch self {
-        case .filtered: return "内容过滤"
-        case .refused: return "服务拒译"
-        case .truncated: return "响应截断"
-        case .format: return "译文格式异常"
-        case .network: return "网络中断"
-        case .auth: return "认证失败"
-        case .rateLimit: return "请求限流"
-        case .service: return "服务异常"
+        case .filtered: return I18n.t("内容过滤")
+        case .refused: return I18n.t("服务拒译")
+        case .truncated: return I18n.t("响应截断")
+        case .format: return I18n.t("译文格式异常")
+        case .network: return I18n.t("网络中断")
+        case .auth: return I18n.t("认证失败")
+        case .rateLimit: return I18n.t("请求限流")
+        case .service: return I18n.t("服务异常")
         }
     }
 }
@@ -269,7 +269,7 @@ public enum TranslationResponse {
     public static func content(_ body: String, ollama: Bool) throws -> String {
         guard let data = body.data(using: .utf8),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw TranslationFailure(.format, message: "响应不是 JSON")
+            throw TranslationFailure(.format, message: I18n.t("响应不是 JSON"))
         }
         if let issue = errorType(root) { throw TranslationFailure(issue) }
         if let error = root["error"], !(error is NSNull) {
@@ -352,24 +352,24 @@ public enum TranslationRules {
 
     public static func read(data: Data) throws -> String {
         guard data.count <= maxBytes else {
-            throw TranslationRulesError.invalid("文件过大，请精简翻译规则")
+            throw TranslationRulesError.invalid(I18n.t("文件过大，请精简翻译规则"))
         }
         guard let value = String(data: data, encoding: .utf8) else {
-            throw TranslationRulesError.invalid("请选择 UTF-8 纯文本文件")
+            throw TranslationRulesError.invalid(I18n.t("请选择 UTF-8 纯文本文件"))
         }
         let raw = normalize(value)
         let text = raw.hasPrefix("{") ? try readOverride(raw) : raw
         guard !text.isEmpty else {
-            throw TranslationRulesError.invalid("文件里没有翻译规则")
+            throw TranslationRulesError.invalid(I18n.t("文件里没有翻译规则"))
         }
         guard text.utf16.count <= maxChars else {
-            throw TranslationRulesError.invalid("规则超过 \(maxChars) 个字符")
+            throw TranslationRulesError.invalid(I18n.f("规则超过 {0} 个字符", String(maxChars)))
         }
         let hasBadControl = text.unicodeScalars.contains { scalar in
             CharacterSet.controlCharacters.contains(scalar) && scalar.value != 10 && scalar.value != 9
         }
         guard !hasBadControl else {
-            throw TranslationRulesError.invalid("请选择 UTF-8 纯文本文件")
+            throw TranslationRulesError.invalid(I18n.t("请选择 UTF-8 纯文本文件"))
         }
         return text
     }
@@ -377,23 +377,23 @@ public enum TranslationRules {
     private static func readOverride(_ json: String) throws -> String {
         guard let data = json.data(using: .utf8),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw TranslationRulesError.invalid("无法读取 dsh-purge 规则 JSON")
+            throw TranslationRulesError.invalid(I18n.t("无法读取 dsh-purge 规则 JSON"))
         }
         if let ok = root["ok"] {
             guard strictBool(ok) == true else {
-                throw TranslationRulesError.invalid("插件没有返回有效规则")
+                throw TranslationRulesError.invalid(I18n.t("插件没有返回有效规则"))
             }
         }
         for name in ["content", "defaultContent"] {
             guard let entry = root[name] else { continue }
             if entry is NSNull { continue }
             guard let string = entry as? String else {
-                throw TranslationRulesError.invalid("提示词字段必须是文本")
+                throw TranslationRulesError.invalid(I18n.t("提示词字段必须是文本"))
             }
             let rule = normalize(string)
             if !rule.isEmpty { return rule }
         }
-        throw TranslationRulesError.invalid("JSON 中没有 dsh-purge 提示词")
+        throw TranslationRulesError.invalid(I18n.t("JSON 中没有 dsh-purge 提示词"))
     }
 
     /// 关闭或空白时沿用原缓存名，启用时只将规则摘要放进文件名。
@@ -502,11 +502,11 @@ public enum TranslationRunner {
         only: Int? = nil
     ) throws -> [ClosedRange<Int>] {
         guard saved.lines.count == source.count else {
-            throw TranslationFailure(.format, message: "翻译进度与原文不匹配")
+            throw TranslationFailure(.format, message: I18n.t("翻译进度与原文不匹配"))
         }
         if let only {
             guard source.indices.contains(only) else {
-                throw TranslationFailure(.format, message: "段落编号无效")
+                throw TranslationFailure(.format, message: I18n.t("段落编号无效"))
             }
             return saved.lines[only] == nil ? [only...only] : []
         }
@@ -612,8 +612,8 @@ public enum TranslationPrompt {
         let pieces = content.components(separatedBy: marker).map(clean)
         if pieces.count != expected || (!allowMissing && pieces.contains(where: { $0.isEmpty })) {
             let hint = rules.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? "译文段落数不匹配"
-                : "译文段落数不匹配，请检查自定义规则"
+                ? I18n.t("译文段落数不匹配")
+                : I18n.t("译文段落数不匹配，请检查自定义规则")
             throw TranslationFailure(.format, message: hint)
         }
         return pieces.map { piece in
@@ -629,7 +629,7 @@ public enum TranslationModels {
     public static func parse(_ body: String, ollama: Bool = false) throws -> [String] {
         guard let data = body.data(using: .utf8),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw TranslationFailure(.format, message: "响应不是 JSON")
+            throw TranslationFailure(.format, message: I18n.t("响应不是 JSON"))
         }
         guard let array = root[ollama ? "models" : "data"] as? [Any] else { return [] }
         var seen = Set<String>()

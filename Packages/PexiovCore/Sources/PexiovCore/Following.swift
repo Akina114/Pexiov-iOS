@@ -7,8 +7,8 @@ public enum FollowVisibility: String, Codable, CaseIterable, Hashable, Sendable 
 
     public var label: String {
         switch self {
-        case .public: return "公开"
-        case .private: return "匿名"
+        case .public: return I18n.t("公开")
+        case .private: return I18n.t("匿名")
         }
     }
 }
@@ -68,10 +68,10 @@ public enum FollowingParsers {
         offset: Int
     ) throws -> FollowingPage {
         guard let root = PixivParsers.parseObject(body) else {
-            throw FollowingError.invalidResponse("关注列表响应格式错误")
+            throw FollowingError.invalidResponse(I18n.t("关注列表响应格式错误"))
         }
         guard let entries = root["user_previews"] as? [Any] else {
-            throw FollowingError.invalidResponse("关注列表缺失")
+            throw FollowingError.invalidResponse(I18n.t("关注列表缺失"))
         }
         var authors: [FollowedAuthor] = []
         var seen = Set<Int64>()
@@ -102,7 +102,7 @@ public enum FollowingParsers {
             authors.append(FollowedAuthor(user: profile, account: account, works: works))
         }
         if !entries.isEmpty, authors.isEmpty {
-            throw FollowingError.invalidResponse("关注列表数据无效")
+            throw FollowingError.invalidResponse(I18n.t("关注列表数据无效"))
         }
         let next = nextOffset(text(root["next_url"]), owner: owner, visibility: visibility, offset: offset, hasAuthors: !authors.isEmpty)
         return FollowingPage(authors: authors, nextOffset: next)

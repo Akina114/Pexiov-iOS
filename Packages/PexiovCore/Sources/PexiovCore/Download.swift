@@ -191,10 +191,10 @@ public enum DownloadStoreCodec {
     public static func decode(_ raw: String) throws -> DownloadState {
         guard let data = raw.data(using: .utf8),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw DownloadStoreError.invalid("下载记录格式错误")
+            throw DownloadStoreError.invalid(I18n.t("下载记录格式错误"))
         }
         guard let version = intValue(root["version"]), version == 1 else {
-            throw DownloadStoreError.invalid("下载记录版本不支持")
+            throw DownloadStoreError.invalid(I18n.t("下载记录版本不支持"))
         }
         let paused: Bool
         if root["paused"] == nil || root["paused"] is NSNull {
@@ -202,10 +202,10 @@ public enum DownloadStoreCodec {
         } else if let flag = strictBool(root["paused"]) {
             paused = flag
         } else {
-            throw DownloadStoreError.invalid("下载记录状态无效")
+            throw DownloadStoreError.invalid(I18n.t("下载记录状态无效"))
         }
         guard let rows = root["pages"] as? [Any] else {
-            throw DownloadStoreError.invalid("下载记录缺少列表")
+            throw DownloadStoreError.invalid(I18n.t("下载记录缺少列表"))
         }
         var pages: [DownloadPage] = []
         for value in rows {
@@ -217,16 +217,16 @@ public enum DownloadStoreCodec {
                   let base = row["base"] as? String,
                   let dir = row["dir"] as? String,
                   let saved = strictBool(row["saved"]) else {
-                throw DownloadStoreError.invalid("下载记录条目无效")
+                throw DownloadStoreError.invalid(I18n.t("下载记录条目无效"))
             }
             var failure: String?
             if let raw = row["failure"], !(raw is NSNull) {
-                guard let text = raw as? String else { throw DownloadStoreError.invalid("下载失败原因无效") }
+                guard let text = raw as? String else { throw DownloadStoreError.invalid(I18n.t("下载失败原因无效")) }
                 failure = text
             }
             var pending: String?
             if let raw = row["pending"], !(raw is NSNull) {
-                guard let text = raw as? String else { throw DownloadStoreError.invalid("下载临时标记无效") }
+                guard let text = raw as? String else { throw DownloadStoreError.invalid(I18n.t("下载临时标记无效")) }
                 pending = text
             }
             pages.append(DownloadPage(
