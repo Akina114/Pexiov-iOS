@@ -287,11 +287,15 @@ struct DetailScreen: View {
         let current = min(max(pageIndex, 0), total - 1)
         return OverlayDialog(
             title: "下载到应用",
-            summary: detail.title.isEmpty ? "PID \(detail.id)" : detail.title
+            summary: detail.isUgoira
+                ? "动图能播放，下载只保存静态封面喵"
+                : (detail.title.isEmpty ? "PID \(detail.id)" : detail.title)
         ) {
             VStack(spacing: 8) {
                 FlatTextButton(
-                    text: total > 1 ? "下载当前页 · \(current + 1) / \(total)" : "下载原图",
+                    text: detail.isUgoira
+                        ? "保存封面"
+                        : (total > 1 ? "下载当前页 · \(current + 1) / \(total)" : "下载原图"),
                     primary: true,
                     fullWidth: true
                 ) {
@@ -331,23 +335,31 @@ struct DetailScreen: View {
 
     @ViewBuilder
     private var mainImage: some View {
-        Button {
-            openViewer(at: pageIndex)
-        } label: {
-            RemoteImage(url: detail.pageUrl(pageIndex), contentMode: .fit) {
-                colors.surfaceVariant
+        if detail.isUgoira {
+            UgoiraPlayerView(illust: detail)
+                .frame(maxWidth: .infinity)
+                .aspectRatio(mainRatio, contentMode: .fit)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        } else {
+            Button {
+                openViewer(at: pageIndex)
+            } label: {
+                RemoteImage(url: detail.pageUrl(pageIndex), contentMode: .fit) {
+                    colors.surfaceVariant
+                }
+                .frame(maxWidth: .infinity)
+                .aspectRatio(mainRatio, contentMode: .fit)
+                .background(colors.surfaceVariant)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
-            .frame(maxWidth: .infinity)
-            .aspectRatio(mainRatio, contentMode: .fit)
-            .background(colors.surfaceVariant)
-            .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .buttonStyle(.plain)
+            .zoomTransitionSource(
+                id: ZoomContext.viewerSourceID(illustId: detail.id),
+                namespace: zoomNamespace
+            )
         }
-        .buttonStyle(.plain)
-        .zoomTransitionSource(
-            id: ZoomContext.viewerSourceID(illustId: detail.id),
-            namespace: zoomNamespace
-        )
     }
 
     @ViewBuilder
