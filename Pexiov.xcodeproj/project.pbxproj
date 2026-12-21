@@ -744,7 +744,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/Pexiov.entitlements;
 				CODE_SIGN_IDENTITY = "";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 286;
+				CURRENT_PROJECT_VERSION = 287;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -754,7 +754,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.6.116;
+				MARKETING_VERSION = 1.6.117;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nexio.pixiv.ios;
 				PRODUCT_NAME = Pexiov;
 				SDKROOT = iphoneos;
@@ -852,7 +852,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/Pexiov.entitlements;
 				CODE_SIGN_IDENTITY = "";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 286;
+				CURRENT_PROJECT_VERSION = 287;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -862,7 +862,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.6.116;
+				MARKETING_VERSION = 1.6.117;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nexio.pixiv.ios;
 				PRODUCT_NAME = Pexiov;
 				SDKROOT = iphoneos;
