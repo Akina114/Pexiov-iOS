@@ -74,6 +74,11 @@ public enum PixivUrls {
         "\(appApiBase)/v1/trending-tags/illust?filter=for_android"
     }
 
+    /// 标签元信息（网页 `ajax/search/tags/{tag}`）。
+    public static func tagInfo(_ tag: String) -> String {
+        "\(webBase)/ajax/search/tags/\(encode(tag))"
+    }
+
     /// 默认关键词搜索；`#标签` 走标签完全一致，多个标签空格分隔即同时满足。
     private static func appSearchWord(_ query: String) -> (word: String, target: String) {
         let parsed = SearchQuery.parse(query)
