@@ -9,6 +9,7 @@ struct SettingsScreen: View {
     let onLogin: () -> Void
     let onOpenAiTranslate: () -> Void
     var onOpenMutes: () -> Void = {}
+    var onOpenHistory: () -> Void = {}
     var onScrollOffset: (CGFloat) -> Void = { _ in }
 
     @ObservedObject private var settings = SettingsStore.shared
@@ -16,6 +17,7 @@ struct SettingsScreen: View {
     @ObservedObject private var ai = AiSettings.shared
     @ObservedObject private var favorites = FavoritesStore.shared
     @ObservedObject private var mutes = MuteStore.shared
+    @ObservedObject private var history = HistoryStore.shared
     @Environment(\.pexMetrics) private var metrics
     @Environment(\.pexiovColors) private var colors
     @Environment(\.openURL) private var openURL
@@ -216,6 +218,14 @@ struct SettingsScreen: View {
                     set: { settings.updateShowAi($0) }
                 )
             )
+            .preferenceClip(.middle)
+
+            ArrowRow(
+                title: "浏览历史",
+                summary: history.entries.isEmpty ? "还没有浏览记录" : "\(history.entries.count) 条记录 · 含小说进度"
+            ) {
+                onOpenHistory()
+            }
             .preferenceClip(.middle)
 
             ArrowRow(

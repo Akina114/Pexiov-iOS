@@ -123,6 +123,8 @@ struct RootView: View {
                 AiScreen()
             case .mutes:
                 MuteScreen()
+            case .history:
+                HistoryScreen()
             case .user(let userId):
                 UserScreen(userId: userId)
             case .novel(let novel):

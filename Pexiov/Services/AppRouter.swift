@@ -24,6 +24,7 @@ enum Page: Hashable {
     case viewer(ViewerSpec)
     case aiSettings
     case mutes
+    case history
     case user(Int64)
     case novel(Novel)
     case login
