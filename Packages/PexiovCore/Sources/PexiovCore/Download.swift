@@ -1,0 +1,272 @@
+import CoreFoundation
+import Foundation
+
+/// 保存到相册 / 应用下载目录时的文件名（对应原版 `data/SaveFileName.kt`）。
+public enum SaveFileName {
+    private static let illegal = try! NSRegularExpression(pattern: "[\\\\/:*?\"<>|\\u0000-\\u001F]")
+    private static let spaces = try! NSRegularExpression(pattern: "\\s+")
+
+    /// `renamed` 关闭时退回旧的 `pixiv_{id}_p{page}`。
+    public static func base(title: String, userName: String, id: Int64, page: Int, renamed: Bool = true) -> String {
+        if !renamed {
+            return id > 0 ? "pixiv_\(id)_p\(page)" : "pixiv_p\(page)"
+        }
+        var parts: [String] = []
+        let artist = clean(userName)
+        if !artist.isEmpty { parts.append(artist) }
+        let name = clean(title)
+        if !name.isEmpty { parts.append(name) }
+        parts.append(id > 0 ? "\(id)_p\(page)" : "p\(page)")
+        return parts.joined(separator: " - ")
+    }
+
+    /// 类型目录名：插画 / 漫画 / 动图。
+    public static func typeFolder(_ type: Int) -> String {
+        switch type {
+        case 1: return "漫画"
+        case 2: return "动图"
+        default: return "插画"
+        }
+    }
+
+    /// 图片的二级目录；`byType` 关掉时返回空串，直接落在根目录下。
+    public static func imageSubDir(type: Int, byType: Bool) -> String {
+        byType ? typeFolder(type) : ""
+    }
+
+    /// 清掉非法字符与多余空白，单段最多 48 个字。
+    private static func clean(_ raw: String) -> String {
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        let ns = trimmed as NSString
+        let full = NSRange(location: 0, length: ns.length)
+        let replaced = illegal.stringByReplacingMatches(in: trimmed, range: full, withTemplate: "_")
+        let squeezed = spaces.stringByReplacingMatches(
+            in: replaced,
+            range: NSRange(location: 0, length: (replaced as NSString).length),
+            withTemplate: " "
+        )
+        return String(squeezed.trimmingCharacters(in: .whitespacesAndNewlines).prefix(48))
+    }
+}
+
+/// 下载队列里的一页。文件名和目录在入队时确定，重启、重试都不受后来更改的偏好影响。
+public struct DownloadPage: Codable, Hashable, Sendable, Identifiable {
+    public var id: Int64
+    public var index: Int
+    public var title: String
+    public var url: String
+    public var base: String
+    public var dir: String
+    public var saved: Bool
+    public var failure: String?
+    public var pendingUri: String?
+
+    public var key: String {
+        id > 0 ? "\(id)_p\(index)" : "\(url)_p\(index)"
+    }
+
+    public var ident: String { key }
+
+    public var waiting: Bool { !saved && failure == nil }
+
+    public init(
+        id: Int64,
+        index: Int,
+        title: String,
+        url: String,
+        base: String,
+        dir: String,
+        saved: Bool = false,
+        failure: String? = nil,
+        pendingUri: String? = nil
+    ) {
+        self.id = id
+        self.index = index
+        self.title = title
+        self.url = url
+        self.base = base
+        self.dir = dir
+        self.saved = saved
+        self.failure = failure
+        self.pendingUri = pendingUri
+    }
+}
+
+public struct DownloadProgress: Equatable, Sendable {
+    public var key: String
+    public var bytes: Int64
+    public var total: Int64
+
+    public init(key: String, bytes: Int64 = 0, total: Int64 = -1) {
+        self.key = key
+        self.bytes = bytes
+        self.total = total
+    }
+}
+
+public struct DownloadState: Equatable, Sendable {
+    public var pages: [DownloadPage]
+    public var paused: Bool
+
+    public init(pages: [DownloadPage] = [], paused: Bool = false) {
+        self.pages = pages
+        self.paused = paused
+    }
+
+    public func enqueue(_ requests: [DownloadPage]) -> DownloadState {
+        var known = Set(pages.map(\.key))
+        var added: [DownloadPage] = []
+        for request in requests where request.index >= 0
+            && !request.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            if known.insert(request.key).inserted {
+                added.append(request)
+            }
+        }
+        if added.isEmpty { return self }
+        return DownloadState(pages: pages + added, paused: paused)
+    }
+
+    public func retry(_ key: String? = nil) -> DownloadState {
+        DownloadState(
+            pages: pages.map { page in
+                guard page.failure != nil, key == nil || page.key == key else { return page }
+                var copy = page
+                copy.failure = nil
+                return copy
+            },
+            paused: paused
+        )
+    }
+
+    public func clearCompleted() -> DownloadState {
+        DownloadState(pages: pages.filter { !$0.saved }, paused: paused)
+    }
+
+    public func replace(_ page: DownloadPage) -> DownloadState {
+        DownloadState(
+            pages: pages.map { $0.key == page.key ? page : $0 },
+            paused: paused
+        )
+    }
+}
+
+public enum DownloadStoreError: Error, Equatable, Sendable, LocalizedError {
+    case invalid(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .invalid(let reason): return reason
+        }
+    }
+}
+
+/// 下载记录持久化（版本 1，显式字段名；对应原版 `DownloadStore`）。
+public enum DownloadStoreCodec {
+    public static func encode(_ state: DownloadState) -> String {
+        let rows: [[String: Any]] = state.pages.map { page in
+            var row: [String: Any] = [
+                "id": page.id,
+                "index": page.index,
+                "title": page.title,
+                "url": page.url,
+                "base": page.base,
+                "dir": page.dir,
+                "saved": page.saved,
+            ]
+            if let failure = page.failure { row["failure"] = failure }
+            if let pending = page.pendingUri { row["pending"] = pending }
+            return row
+        }
+        let root: [String: Any] = [
+            "version": 1,
+            "paused": state.paused,
+            "pages": rows,
+        ]
+        guard JSONSerialization.isValidJSONObject(root),
+              let data = try? JSONSerialization.data(withJSONObject: root, options: [.sortedKeys]),
+              let text = String(data: data, encoding: .utf8) else { return "{}" }
+        return text
+    }
+
+    public static func decode(_ raw: String) throws -> DownloadState {
+        guard let data = raw.data(using: .utf8),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            throw DownloadStoreError.invalid("下载记录格式错误")
+        }
+        guard let version = intValue(root["version"]), version == 1 else {
+            throw DownloadStoreError.invalid("下载记录版本不支持")
+        }
+        let paused: Bool
+        if root["paused"] == nil || root["paused"] is NSNull {
+            paused = false
+        } else if let flag = strictBool(root["paused"]) {
+            paused = flag
+        } else {
+            throw DownloadStoreError.invalid("下载记录状态无效")
+        }
+        guard let rows = root["pages"] as? [Any] else {
+            throw DownloadStoreError.invalid("下载记录缺少列表")
+        }
+        var pages: [DownloadPage] = []
+        for value in rows {
+            guard let row = value as? [String: Any],
+                  let id = int64Value(row["id"]),
+                  let index = intValue(row["index"]),
+                  let title = row["title"] as? String,
+                  let url = row["url"] as? String,
+                  let base = row["base"] as? String,
+                  let dir = row["dir"] as? String,
+                  let saved = strictBool(row["saved"]) else {
+                throw DownloadStoreError.invalid("下载记录条目无效")
+            }
+            var failure: String?
+            if let raw = row["failure"], !(raw is NSNull) {
+                guard let text = raw as? String else { throw DownloadStoreError.invalid("下载失败原因无效") }
+                failure = text
+            }
+            var pending: String?
+            if let raw = row["pending"], !(raw is NSNull) {
+                guard let text = raw as? String else { throw DownloadStoreError.invalid("下载临时标记无效") }
+                pending = text
+            }
+            pages.append(DownloadPage(
+                id: id,
+                index: index,
+                title: title,
+                url: url,
+                base: base,
+                dir: dir,
+                saved: saved,
+                failure: failure,
+                pendingUri: pending
+            ))
+        }
+        return DownloadState(paused: paused).enqueue(pages)
+    }
+
+    private static func intValue(_ value: Any?) -> Int? {
+        guard let value, !(value is NSNull) else { return nil }
+        if let number = value as? NSNumber {
+            if CFGetTypeID(number) == CFBooleanGetTypeID() { return nil }
+            return number.intValue
+        }
+        if let text = value as? String { return Int(text) }
+        return nil
+    }
+
+    private static func int64Value(_ value: Any?) -> Int64? {
+        guard let value, !(value is NSNull) else { return nil }
+        if let number = value as? NSNumber {
+            if CFGetTypeID(number) == CFBooleanGetTypeID() { return nil }
+            return number.int64Value
+        }
+        if let text = value as? String { return Int64(text) }
+        return nil
+    }
+
+    private static func strictBool(_ value: Any?) -> Bool? {
+        guard let value, !(value is NSNull), let number = value as? NSNumber,
+              CFGetTypeID(number) == CFBooleanGetTypeID() else { return nil }
+        return number.boolValue
+    }
+}
