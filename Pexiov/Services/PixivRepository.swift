@@ -235,20 +235,59 @@ actor PixivRepository {
         startDate: String? = nil,
         endDate: String? = nil
     ) async throws -> [Illust] {
-        guard let token = await AuthManager.shared.accessToken() else {
-            return try await searchWeb(query: query, page: page, sort: sort, startDate: startDate, endDate: endDate)
-        }
-        let premium = await AuthManager.shared.isPremium
-        guard let urlString = PixivUrls.appSearch(
+        try await searchBatch(
             query: query,
             page: page,
             sort: sort,
-            isPremium: premium,
             startDate: startDate,
             endDate: endDate
-        ) else {
-            return []
+        ).items
+    }
+
+    /// 搜索并带回响应里的 `next_url`。nextUrl 非空时直接跟随游标，不按固定 offset 重算。
+    func searchBatch(
+        query: String,
+        page: Int = 1,
+        sort: Int = 0,
+        startDate: String? = nil,
+        endDate: String? = nil,
+        nextUrl: String? = nil
+    ) async throws -> RecommendBatch {
+        guard let token = await AuthManager.shared.accessToken() else {
+            let items = try await searchWeb(
+                query: query,
+                page: page,
+                sort: sort,
+                startDate: startDate,
+                endDate: endDate
+            )
+            return RecommendBatch(items: items, nextUrl: nil)
         }
+        let urlString: String?
+        if let nextUrl, !nextUrl.isEmpty {
+            urlString = nextUrl
+        } else {
+            // 热度翻页前必须拿到新鲜的会员状态；失败时退回本地缓存。
+            let premium: Bool
+            if sort == 0 && page == 1 {
+                if let fresh = await AuthManager.shared.refreshPremiumStatus() {
+                    premium = fresh
+                } else {
+                    premium = await AuthManager.shared.isPremium
+                }
+            } else {
+                premium = await AuthManager.shared.isPremium
+            }
+            urlString = PixivUrls.appSearch(
+                query: query,
+                page: page,
+                sort: sort,
+                isPremium: premium,
+                startDate: startDate,
+                endDate: endDate
+            )
+        }
+        guard let urlString else { return RecommendBatch(items: [], nextUrl: nil) }
         var request = URLRequest(url: try url(urlString))
         request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
         request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
@@ -256,14 +295,14 @@ actor PixivRepository {
         let (data, response) = try await session.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
-            if page > 1 { return [] }
+            if page > 1 { return RecommendBatch(items: [], nextUrl: nil) }
             throw PixivError.message("搜索失败 HTTP \(code)")
         }
-        return PixivParsers.parseAppRanking(String(data: data, encoding: .utf8) ?? "")
+        return PixivParsers.parseRecommendBatch(String(data: data, encoding: .utf8) ?? "")
     }
 
-    /// 搜索排序 + 本地收藏数 / 浏览量过滤；一页凑不够 target 条就继续往后翻（最多 pageBudget 页）。
-    /// `startDate` / `endDate`（yyyy-MM-dd）会带到每一页请求里，保证翻页范围一致。
+    /// 搜索排序 + 本地收藏数 / 浏览量 / 标签过滤；一页凑不够 target 条就继续往后翻（最多 pageBudget 页）。
+    /// 会员热度跟随响应 next_url 游标分页，其余按页码 offset 翻页。
     func searchFiltered(
         query: String,
         startPage: Int = 1,
@@ -273,13 +312,16 @@ actor PixivRepository {
         startDate: String? = nil,
         endDate: String? = nil,
         target: Int = 20,
-        pageBudget: Int = 6
+        pageBudget: Int = 6,
+        startNextUrl: String? = nil
     ) async throws -> SearchBatch {
         var out: [Illust] = []
         var seen = Set<Int64>()
         var page = startPage
         var end = false
         var used = 0
+        var cursor: String? = startNextUrl
+        var followCursor = false
         // 混合输入（关键词 + #标签）：服务端按关键词搜，标签在本机逐条过滤。
         let parsed = SearchQuery.parse(query)
         let requiredTags = parsed.isMixed ? parsed.tags : []
@@ -294,13 +336,15 @@ actor PixivRepository {
             if used > 0 {
                 try? await Task.sleep(for: .milliseconds(120))
             }
-            let batch = try await search(
+            let result = try await searchBatch(
                 query: query,
                 page: page,
                 sort: sort,
                 startDate: startDate,
-                endDate: endDate
+                endDate: endDate,
+                nextUrl: cursor
             )
+            let batch = result.items
             if batch.isEmpty {
                 end = true
                 break
@@ -315,10 +359,25 @@ actor PixivRepository {
             )
             page += 1
             used += 1
-            if SearchRules.isLastPage(batch.count) { end = true }
+            let loggedIn = await AuthManager.shared.isLoggedIn
+            let premium = await AuthManager.shared.isPremium
+            followCursor = loggedIn && sort == 0 && premium
+            if followCursor {
+                cursor = result.nextUrl
+                if cursor?.isEmpty ?? true { end = true }
+            } else {
+                // app-api 30 条一页、网页 36 条一页，不足 20 视为最后一页
+                if SearchRules.isLastPage(batch.count) { end = true }
+                if sort == 0 && loggedIn { end = true }
+            }
             if end || out.count >= target { break }
         }
-        return SearchBatch(items: out, nextPage: page, endReached: end)
+        return SearchBatch(
+            items: out,
+            nextPage: page,
+            endReached: end,
+            nextUrl: followCursor ? cursor : nil
+        )
     }
 
     // MARK: - 网页接口（未登录可用）
@@ -351,6 +410,28 @@ actor PixivRepository {
         let (data, response) = try await webSession.data(for: request)
         try checkOK(response)
         return String(data: data, encoding: .utf8) ?? ""
+    }
+
+    /// 标签在线联想：`v2/search/autocomplete`。未登录或失败返回 nil（由调用方退回本地候选）。
+    func tagSuggestions(word: String) async -> [SuggestedTag]? {
+        guard let token = await AuthManager.shared.accessToken() else { return nil }
+        guard var comps = URLComponents(string: "https://app-api.pixiv.net/v2/search/autocomplete") else { return nil }
+        comps.queryItems = [
+            URLQueryItem(name: "merge_plain_keyword_results", value: "true"),
+            URLQueryItem(name: "word", value: word),
+        ]
+        guard let url = comps.url else { return nil }
+        var request = URLRequest(url: url)
+        request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
+        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        do {
+            let (data, response) = try await session.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else { return nil }
+            return TagCompletion.parse(String(data: data, encoding: .utf8) ?? "")
+        } catch {
+            return nil
+        }
     }
 
     /// 网页搜索（未登录可用）：sort 0 = 热门、1 = 日期递减、2 = 日期递增；可带时间区间（scd / ecd）。

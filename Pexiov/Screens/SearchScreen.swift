@@ -14,6 +14,7 @@ struct SearchScreen: View {
     @ObservedObject private var history = SearchHistory.shared
     @ObservedObject private var material = AppMaterialSettings.shared
     @ObservedObject private var mutes = MuteStore.shared
+    @ObservedObject private var tagFavorites = TagFavorites.shared
 
     @State private var loading = false
     @State private var loadingMore = false
@@ -25,6 +26,11 @@ struct SearchScreen: View {
     @State private var tags: [RecommendedTag] = []
     @State private var didConsumePending = false
     @State private var searchTask: Task<Void, Never>?
+    @State private var searchFieldFrame: CGRect = .zero
+    @State private var suggestionItems: [SuggestedTag] = []
+    @State private var suggestionWord = ""
+    @State private var suggestionRemoteFailed = false
+    @State private var suggestionTask: Task<Void, Never>?
     @FocusState private var searchFocused: Bool
 
     private let repository = PixivRepository.shared
@@ -61,10 +67,29 @@ struct SearchScreen: View {
             }
         }
         .overlay {
+            tagSuggestionOverlay
+        }
+        .overlay {
             filterOverlay
         }
         .onPreferenceChange(FilterButtonFrameKey.self) { frame in
             filterButtonFrame = frame
+        }
+        .onPreferenceChange(SearchFieldFrameKey.self) { frame in
+            searchFieldFrame = frame
+        }
+        .onChange(of: session.query) { _, _ in
+            scheduleSuggestions()
+        }
+        .onChange(of: searchFocused) { _, focused in
+            if focused {
+                scheduleSuggestions()
+            } else {
+                clearSuggestions()
+            }
+        }
+        .onChange(of: session.searchType) { _, _ in
+            scheduleSuggestions()
         }
         .environment(\.pexiovZoomContext, ZoomContext.search)
         .task(id: auth.isLoggedIn) {
@@ -128,6 +153,11 @@ struct SearchScreen: View {
                 .padding(.horizontal, 14)
                 .frame(height: 44)
                 .glassCapsule()
+                .background(
+                    GeometryReader { proxy in
+                        Color.clear.preference(key: SearchFieldFrameKey.self, value: proxy.frame(in: .global))
+                    }
+                )
 
                 Button {
                     closeFilterMenu()
@@ -337,23 +367,29 @@ struct SearchScreen: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if !session.searched {
             TagWall(
-                tags: tags,
+                tags: tags.filter { !mutes.hiddenTag($0.tag) },
                 availableWidth: metrics.contentWidth - 24,
                 onPickTag: { tag in
+                    searchFocused = false
                     session.query = tag
                     doSearch(tag)
+                },
+                onPickFavoriteTag: { tag in
+                    searchFocused = false
+                    searchWithTag(tag)
                 }
             )
         } else if session.searchType == 1 && auth.isLoggedIn {
-            if session.users.isEmpty {
+            let shownUsers = session.users.filter { !mutes.hiddenUser($0.userId) }
+            if shownUsers.isEmpty {
                 ScrollView(showsIndicators: false) {
-                    StateCard(text: "没有找到相关画师")
+                    StateCard(text: session.users.isEmpty ? "没有找到相关画师" : "相关画师已被本地屏蔽")
                         .padding(16)
                 }
             } else {
                 ScrollView(showsIndicators: false) {
                     LazyVStack(spacing: 10) {
-                        ForEach(session.users) { user in
+                        ForEach(shownUsers) { user in
                             NexioCard(cornerRadius: 20, padding: 0) {
                                 AuthorRow(
                                     userName: user.name,
@@ -491,11 +527,153 @@ struct SearchScreen: View {
         }
     }
 
+    /// 把标签拼进当前搜索词：写成 #标签，多个标签空格分隔即同时满足。
+    private func searchWithTag(_ tag: String) {
+        let token = SearchQuery.tagToken(tag)
+        guard !token.isEmpty else { return }
+        let parts = session.query.split(whereSeparator: { $0.isWhitespace }).map(String.init)
+        let next: String
+        if parts.contains(where: { $0.caseInsensitiveCompare(token) == .orderedSame }) {
+            next = parts.joined(separator: " ")
+        } else {
+            next = (parts + [token]).joined(separator: " ")
+        }
+        session.query = next
+        doSearch(next)
+    }
+
+    // MARK: - 标签联想
+
+    private func clearSuggestions() {
+        suggestionTask?.cancel()
+        suggestionItems = []
+        suggestionWord = ""
+        suggestionRemoteFailed = false
+    }
+
+    private func scheduleSuggestions() {
+        suggestionTask?.cancel()
+        let query = session.query
+        let word = TagCompletion.lastWord(query)
+        guard searchFocused, !showFilter, session.searchType != 1, !word.isEmpty else {
+            suggestionItems = []
+            suggestionWord = ""
+            suggestionRemoteFailed = false
+            return
+        }
+        suggestionWord = word
+        let loggedIn = auth.isLoggedIn
+        let localNames = tagFavorites.items + tags.map(\.tag) + fallbackTagNames
+        suggestionTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(260))
+            guard !Task.isCancelled, session.query == query, searchFocused, !showFilter else { return }
+            var remote: [SuggestedTag]?
+            if loggedIn {
+                remote = await repository.tagSuggestions(word: word)
+            }
+            guard !Task.isCancelled, session.query == query, searchFocused, !showFilter else { return }
+            let base = remote ?? TagCompletion.local(word, names: localNames)
+            suggestionItems = Array(base.filter { !mutes.hiddenTag($0.name) }.prefix(10))
+            suggestionRemoteFailed = loggedIn && remote == nil
+        }
+    }
+
+    private func pickSuggestion(_ name: String, submit: Bool) {
+        let next = TagCompletion.replaceLastTag(session.query, name: name)
+        if submit {
+            searchFocused = false
+            clearSuggestions()
+            session.query = next
+            doSearch(next)
+        } else {
+            session.query = next + " "
+        }
+    }
+
+    /// 标签联想浮层：跟在搜索框下方，点候选直接搜索，「填入」只补全。
+    @ViewBuilder
+    private var tagSuggestionOverlay: some View {
+        if searchFocused, !showFilter, session.searchType != 1, !suggestionWord.isEmpty,
+           !suggestionItems.isEmpty || suggestionRemoteFailed || !auth.isLoggedIn {
+            GeometryReader { geo in
+                let anchor = searchFieldFrame == .zero
+                    ? CGRect(x: 16, y: 60, width: geo.size.width - 32, height: 44)
+                    : searchFieldFrame
+                let width = max(1, geo.size.width - 32)
+                let x = max(12, min(anchor.minX, geo.size.width - width - 12))
+                let y = anchor.maxY + 6
+                ZStack(alignment: .topLeading) {
+                    Color.black.opacity(0.001)
+                        .frame(width: geo.size.width, height: max(0, geo.size.height - y))
+                        .contentShape(Rectangle())
+                        .offset(y: y)
+                        .onTapGesture {
+                            searchFocused = false
+                            clearSuggestions()
+                        }
+                    VStack(alignment: .leading, spacing: 0) {
+                        if !auth.isLoggedIn || suggestionRemoteFailed {
+                            Text(auth.isLoggedIn ? "在线联想暂时用不了，先找本地标签" : "登录后就能用在线标签联想")
+                                .font(.system(size: 11))
+                                .foregroundStyle(colors.onSurfaceVariant)
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 8)
+                            Rectangle()
+                                .fill(colors.onSurface.opacity(0.08))
+                                .frame(height: 0.5)
+                                .padding(.horizontal, 12)
+                        }
+                        ScrollView(showsIndicators: false) {
+                            VStack(spacing: 0) {
+                                ForEach(Array(suggestionItems.enumerated()), id: \.offset) { _, item in
+                                    HStack(spacing: 8) {
+                                        Button {
+                                            pickSuggestion(item.name, submit: true)
+                                        } label: {
+                                            VStack(alignment: .leading, spacing: 2) {
+                                                Text(item.name)
+                                                    .font(.system(size: 15, weight: .medium))
+                                                    .foregroundStyle(colors.onSurface)
+                                                    .lineLimit(1)
+                                                if !item.translation.isEmpty {
+                                                    Text(item.translation)
+                                                        .font(.system(size: 11))
+                                                        .foregroundStyle(colors.onSurfaceVariant)
+                                                        .lineLimit(1)
+                                                }
+                                            }
+                                            .frame(maxWidth: .infinity, alignment: .leading)
+                                            .contentShape(Rectangle())
+                                        }
+                                        .buttonStyle(.plain)
+                                        FlatTextButton(text: "填入") {
+                                            pickSuggestion(item.name, submit: false)
+                                        }
+                                    }
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 8)
+                                }
+                            }
+                        }
+                        .frame(maxHeight: 300)
+                    }
+                    .padding(.vertical, 6)
+                    .frame(width: width)
+                    .liquidGlass(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .shadow(color: Color.black.opacity(0.16), radius: 16, x: 0, y: 8)
+                    .offset(x: x, y: y)
+                }
+            }
+            .ignoresSafeArea()
+        }
+    }
+
     private func doSearch(_ word: String) {
         if loading { return }
         let w = word.trimmingCharacters(in: .whitespacesAndNewlines)
         if w.isEmpty { return }
         searchFocused = false
+        clearSuggestions()
         if showFilter || expandedFilterGroup != nil {
             closeFilterMenu()
         }
@@ -536,6 +714,7 @@ struct SearchScreen: View {
         session.searched = true
         session.page = 1
         session.endReached = false
+        session.nextUrl = nil
         session.users = []
         session.results = []
         session.novels = []
@@ -584,6 +763,7 @@ struct SearchScreen: View {
                     session.results = batch.items
                     session.page = batch.nextPage
                     session.endReached = batch.endReached
+                    session.nextUrl = batch.nextUrl
                 } catch {
                     session.error = ErrorText.of(error)
                 }
@@ -608,11 +788,13 @@ struct SearchScreen: View {
                     minBookmarks: auth.isLoggedIn ? settings.minBookmarks : 0,
                     minViews: auth.isLoggedIn ? settings.minViews : 0,
                     startDate: session.rangeStart,
-                    endDate: session.rangeEnd
+                    endDate: session.rangeEnd,
+                    startNextUrl: session.nextUrl
                 )
                 var seen = Set(session.results.map(\.id))
                 session.results.append(contentsOf: batch.items.filter { seen.insert($0.id).inserted })
                 session.page = batch.nextPage
+                session.nextUrl = batch.nextUrl
                 if batch.endReached {
                     session.endReached = true
                 }
@@ -632,6 +814,13 @@ struct SearchScreen: View {
 }
 
 private struct FilterButtonFrameKey: PreferenceKey {
+    static let defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        value = nextValue()
+    }
+}
+
+private struct SearchFieldFrameKey: PreferenceKey {
     static let defaultValue: CGRect = .zero
     static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
         value = nextValue()

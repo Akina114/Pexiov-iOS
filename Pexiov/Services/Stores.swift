@@ -110,6 +110,8 @@ final class SearchSession: ObservableObject {
     @Published var novels: [Novel] = []
     @Published var page = 1
     @Published var endReached = false
+    /// 会员热度分页游标（响应 next_url）；非会员/日期序为 nil。
+    @Published var nextUrl: String?
     @Published var error: String?
     /// 0 作品 / 1 画师 / 2 小说。
     @Published var searchType = 0
@@ -128,6 +130,7 @@ final class SearchSession: ObservableObject {
         error = nil
         page = 1
         endReached = false
+        nextUrl = nil
         rangeStart = nil
         rangeEnd = nil
     }

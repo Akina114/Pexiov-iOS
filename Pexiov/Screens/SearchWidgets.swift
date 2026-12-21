@@ -10,6 +10,7 @@ struct TagBlock: View {
     let onPickTag: (String) -> Void
 
     @ObservedObject private var auth = AuthManager.shared
+    @ObservedObject private var favorites = TagFavorites.shared
     @Environment(\.pexiovColors) private var colors
 
     private static let columns = 3
@@ -37,8 +38,24 @@ struct TagBlock: View {
                                 let index = row * Self.columns + col
                                 if chunk.indices.contains(index) {
                                     let tag = chunk[index]
+                                    let isFavorite = favorites.contains(tag.tag)
                                     TagTile(tag: tag) { onPickTag(SearchQuery.tagToken(tag.tag)) }
                                         .frame(width: colW, height: Self.heightFractions[col][row] * colW)
+                                        .overlay(alignment: .topTrailing) {
+                                            if isFavorite {
+                                                Image(systemName: "star.fill")
+                                                    .font(.system(size: 11, weight: .semibold))
+                                                    .foregroundStyle(.white)
+                                                    .shadow(color: .black.opacity(0.45), radius: 3, x: 0, y: 1)
+                                                    .padding(7)
+                                            }
+                                        }
+                                        .simultaneousGesture(
+                                            LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                                                Haptics.shared.impact(.medium)
+                                                favorites.toggle(tag.tag)
+                                            }
+                                        )
                                 }
                             }
                             Spacer(minLength: 0)
@@ -60,18 +77,62 @@ struct TagWall: View {
     let tags: [RecommendedTag]
     let availableWidth: CGFloat
     let onPickTag: (String) -> Void
+    var onPickFavoriteTag: (String) -> Void = { _ in }
 
     @ObservedObject private var history = SearchHistory.shared
+    @ObservedObject private var favorites = TagFavorites.shared
     @Environment(\.pexiovColors) private var colors
 
     var body: some View {
         ScrollView(showsIndicators: false) {
             LazyVStack(spacing: 8, pinnedViews: [.sectionHeaders]) {
                 Section {
+                    if !favorites.items.isEmpty {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(spacing: 8) {
+                                SmallTitle(text: "我的标签")
+                                Spacer(minLength: 0)
+                                Text("点选叠加 · 长按移除")
+                                    .font(.system(size: 10.5))
+                                    .foregroundStyle(colors.onSurfaceVariant)
+                                    .padding(.trailing, 8)
+                            }
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 8) {
+                                    ForEach(favorites.items, id: \.self) { tag in
+                                        Button {
+                                            Haptics.shared.impact(.light)
+                                            onPickFavoriteTag(tag)
+                                        } label: {
+                                            Text("#\(tag)")
+                                                .font(.system(size: 12))
+                                                .foregroundStyle(colors.primary)
+                                                .lineLimit(1)
+                                                .padding(.horizontal, 14)
+                                                .padding(.vertical, 7)
+                                                .background(Capsule().fill(colors.primary.opacity(0.12)))
+                                        }
+                                        .buttonStyle(.plain)
+                                        .simultaneousGesture(
+                                            LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                                                Haptics.shared.impact(.light)
+                                                favorites.remove(tag)
+                                            }
+                                        )
+                                    }
+                                }
+                                .padding(.vertical, 2)
+                            }
+                        }
+                        .padding(.top, 8)
+                    }
                     if !history.items.isEmpty {
                         HStack(spacing: 8) {
                             SmallTitle(text: "搜索历史")
                             Spacer(minLength: 0)
+                            Text("长按删除")
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(colors.onSurfaceVariant)
                             FlatTextButton(text: "清空") {
                                 history.clear()
                             }
@@ -81,37 +142,26 @@ struct TagWall: View {
 
                         ForEach(history.items, id: \.self) { word in
                             NexioCard(cornerRadius: 20, padding: 0) {
-                                HStack(spacing: 0) {
-                                    Button {
-                                        Haptics.shared.impact(.light)
-                                        onPickTag(word)
-                                    } label: {
-                                        Text(word)
-                                            .font(.system(size: 12))
-                                            .foregroundStyle(colors.onSurface)
-                                            .lineLimit(1)
-                                            .frame(maxWidth: .infinity, alignment: .leading)
-                                            .padding(.vertical, 12)
-                                            .contentShape(Rectangle())
-                                    }
-                                    .buttonStyle(.plain)
-
-                                    Button {
+                                Button {
+                                    Haptics.shared.impact(.light)
+                                    onPickTag(word)
+                                } label: {
+                                    Text(word)
+                                        .font(.system(size: 12))
+                                        .foregroundStyle(colors.onSurface)
+                                        .lineLimit(1)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .padding(.horizontal, 14)
+                                        .padding(.vertical, 12)
+                                        .contentShape(Rectangle())
+                                }
+                                .buttonStyle(.plain)
+                                .simultaneousGesture(
+                                    LongPressGesture(minimumDuration: 0.45).onEnded { _ in
                                         Haptics.shared.impact(.light)
                                         history.remove(word)
-                                    } label: {
-                                        Image(systemName: "xmark")
-                                            .font(.system(size: 11, weight: .medium))
-                                            .foregroundStyle(colors.onSurfaceVariant)
-                                            .frame(width: 30, height: 30)
-                                            .contentShape(Rectangle())
                                     }
-                                    .buttonStyle(.plain)
-                                    .accessibilityLabel("删除这条历史")
-                                }
-                                .padding(.leading, 14)
-                                .padding(.trailing, 4)
-                                .padding(.vertical, 2)
+                                )
                             }
                         }
                     }

@@ -93,6 +93,42 @@ final class AuthManager: ObservableObject {
         }
     }
 
+    /// 读取当前账号最新会员状态，不把本地缓存当作权限真相（对齐原版 refreshPremiumStatus）。
+    func refreshPremiumStatus() async -> Bool? {
+        guard isLoggedIn, let token = await accessToken(), userId > 0 else { return nil }
+        guard let url = URL(string: "https://app-api.pixiv.net/v1/user/detail?user_id=\(userId)&filter=for_android") else {
+            return nil
+        }
+        var request = URLRequest(url: url)
+        request.setValue(AuthCore.appUA, forHTTPHeaderField: "User-Agent")
+        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        do {
+            let (data, response) = try await AppHTTP.session.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  let root = try JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+            let user = (root["user"] as? [String: Any])
+                ?? ((root["response"] as? [String: Any])?["user"] as? [String: Any])
+            guard let raw = user?["is_premium"] else { return nil }
+            let premium: Bool
+            if let value = raw as? Bool {
+                premium = value
+            } else if let value = raw as? NSNumber {
+                premium = value.boolValue
+            } else if let value = raw as? String {
+                let lowered = value.lowercased()
+                premium = lowered == "true" || lowered == "1"
+            } else {
+                return nil
+            }
+            isPremium = premium
+            defaults.set(premium, forKey: PrefsKeys.isPremium)
+            return premium
+        } catch {
+            return nil
+        }
+    }
+
     /// access_token 过期前自动续期；返回可用 token 或 nil。
     func accessToken() async -> String? {
         let refresh = KeychainStore.string(forKey: PrefsKeys.kcRefreshToken) ?? ""

@@ -138,16 +138,18 @@ public struct RecommendBatch: Hashable, Sendable {
     }
 }
 
-/// 一次搜索批量：结果 + 下一批起始页 + 是否到底。
+/// 一次搜索批量：结果 + 下一批起始页 + 是否到底 + 会员热度游标下一批地址。
 public struct SearchBatch: Hashable, Sendable {
     public var items: [Illust]
     public var nextPage: Int
     public var endReached: Bool
+    public var nextUrl: String?
 
-    public init(items: [Illust], nextPage: Int, endReached: Bool) {
+    public init(items: [Illust], nextPage: Int, endReached: Bool, nextUrl: String? = nil) {
         self.items = items
         self.nextPage = nextPage
         self.endReached = endReached
+        self.nextUrl = nextUrl
     }
 }
 
