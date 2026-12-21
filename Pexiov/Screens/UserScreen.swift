@@ -89,14 +89,7 @@ struct UserScreen: View {
                                 columns: workColumns,
                                 availableWidth: availWidth,
                                 spacing: 10,
-                                heightFor: { illust, colWidth in
-                                    Masonry.tileHeight(
-                                        illust,
-                                        columnWidth: colWidth,
-                                        rowScale: settings.gridRowScale,
-                                        columns: workColumns
-                                    )
-                                }
+                                rowScale: settings.gridRowScale
                             ) { illust in
                                 IllustTile(illust: illust) {
                                     router.pushDetail(illust, sourceContext: ZoomContext.user(userId))

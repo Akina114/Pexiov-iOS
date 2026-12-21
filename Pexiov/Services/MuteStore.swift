@@ -7,6 +7,8 @@ final class MuteStore: ObservableObject {
     static let shared = MuteStore()
 
     @Published private(set) var rules: MuteRules
+    /// 规则版本号：每次屏蔽规则实际变化时 +1，供列表过滤缓存判断能否复用。
+    private(set) var rulesRevision = 0
     private let defaults = UserDefaults.standard
 
     private init() {
@@ -36,6 +38,7 @@ final class MuteStore: ObservableObject {
             next = next.update(entry, muted: muted)
         }
         guard next != rules else { return }
+        rulesRevision += 1
         rules = next
         defaults.set(next.encode(), forKey: PrefsKeys.muteRules)
     }

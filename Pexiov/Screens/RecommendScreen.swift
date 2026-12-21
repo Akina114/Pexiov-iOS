@@ -17,7 +17,6 @@ struct RecommendScreen: View {
     @ObservedObject private var mutes = MuteStore.shared
     @Environment(\.pexMetrics) private var metrics
     @Environment(\.pexiovColors) private var colors
-    @State private var scrollOffset: CGFloat = 0
 
     /// 统一过 R-18 / R-18G / AI / 本地屏蔽过滤后的展示列表。
     private var shownItems: [Illust] {
@@ -123,14 +122,7 @@ struct RecommendScreen: View {
                                 columns: columns,
                                 availableWidth: availWidth,
                                 spacing: 10,
-                                heightFor: { illust, colWidth in
-                                    Masonry.tileHeight(
-                                        illust,
-                                        columnWidth: colWidth,
-                                        rowScale: settings.gridRowScale,
-                                        columns: columns
-                                    )
-                                }
+                                rowScale: settings.gridRowScale
                             ) { illust in
                                 IllustTile(illust: illust) { onOpenDetail(illust) }
                                     .onAppear {
@@ -152,10 +144,7 @@ struct RecommendScreen: View {
                 .padding(.bottom, bottomPadding)
             }
         }
-        .trackScrollOffset { scrolled in
-            scrollOffset = scrolled
-            onScrollOffset(scrolled)
-        }
+        .trackScrollOffset { onScrollOffset($0) }
         .refreshable {
             await viewModel.refreshAsync()
         }

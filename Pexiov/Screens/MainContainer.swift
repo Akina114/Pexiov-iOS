@@ -19,7 +19,7 @@ struct MainContainer: View {
     @State private var pagerProgress: CGFloat
     @State private var programmaticPaging = false
     @State private var dateSheetOpen = false
-    @State private var scrollOffsets: [Int: CGFloat] = [:]
+    @State private var scrollStore = TabScrollStore()
     @StateObject private var recommendVM = RecommendViewModel()
     @StateObject private var rankingVM = RankingViewModel()
     @StateObject private var feedVM = FeedViewModel()
@@ -72,7 +72,7 @@ struct MainContainer: View {
                                     onOpenDetail: { router.pushDetail($0, sourceContext: ZoomContext.recommend) },
                                     onOpenLogin: { router.push(.login) },
                                     onOpenPixivision: { router.push(.pixivision($0)) },
-                                    onScrollOffset: { scrollOffsets[0] = $0 }
+                                    onScrollOffset: { scrollStore.update(offset: $0, for: 0) }
                                 )
                                 .frame(width: pagerGeo.size.width, height: pagerGeo.size.height)
                                 .environment(\.pexiovZoomContext, ZoomContext.recommend)
@@ -84,7 +84,7 @@ struct MainContainer: View {
                                     onOpenDetail: { router.pushDetail($0, sourceContext: ZoomContext.ranking) },
                                     onDateSheetVisibilityChange: { dateSheetOpen = $0 },
                                     onOpenTag: { openTag($0) },
-                                    onScrollOffset: { scrollOffsets[1] = $0 }
+                                    onScrollOffset: { scrollStore.update(offset: $0, for: 1) }
                                 )
                                 .frame(width: pagerGeo.size.width, height: pagerGeo.size.height)
                                 .environment(\.pexiovZoomContext, ZoomContext.ranking)
@@ -95,7 +95,7 @@ struct MainContainer: View {
                                     onOpenDetail: { router.pushDetail($0, sourceContext: ZoomContext.feed) },
                                     onOpenUser: { router.push(.user($0)) },
                                     onOpenLogin: { router.push(.login) },
-                                    onScrollOffset: { scrollOffsets[2] = $0 }
+                                    onScrollOffset: { scrollStore.update(offset: $0, for: 2) }
                                 )
                                 .frame(width: pagerGeo.size.width, height: pagerGeo.size.height)
                                 .environment(\.pexiovZoomContext, ZoomContext.feed)
@@ -107,7 +107,7 @@ struct MainContainer: View {
                                         router.pushDetail($0, sourceContext: ZoomContext.favorites, recordHistory: false)
                                     },
                                     onOpenLogin: { router.push(.login) },
-                                    onScrollOffset: { scrollOffsets[3] = $0 }
+                                    onScrollOffset: { scrollStore.update(offset: $0, for: 3) }
                                 )
                                 .frame(width: pagerGeo.size.width, height: pagerGeo.size.height)
                                 .environment(\.pexiovZoomContext, ZoomContext.favorites)
@@ -125,7 +125,7 @@ struct MainContainer: View {
                                     onOpenTokenLogin: { router.push(.tokenLogin) },
                                     onOpenDownloads: { router.push(.downloads) },
                                     onOpenSettings: { router.push(.settings) },
-                                    onScrollOffset: { scrollOffsets[4] = $0 }
+                                    onScrollOffset: { scrollStore.update(offset: $0, for: 4) }
                                 )
                                 .frame(width: pagerGeo.size.width, height: pagerGeo.size.height)
                                 .id(4)
@@ -166,11 +166,12 @@ struct MainContainer: View {
                 )
                 .environment(\.pexMetrics, activeMetrics)
             } else {
-                MainTopBar(
+                MainTopBarHost(
+                    store: scrollStore,
+                    tab: tab,
                     title: tabTitle,
                     showSearch: tab == 0 || tab == 1,
-                    onSearch: { router.push(.search) },
-                    scrollOffset: scrollOffsets[tab] ?? 0
+                    onSearch: { router.push(.search) }
                 )
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
@@ -213,7 +214,7 @@ struct MainContainer: View {
                 onOpenDetail: { router.pushDetail($0, sourceContext: ZoomContext.recommend) },
                 onOpenLogin: { router.push(.login) },
                 onOpenPixivision: { router.push(.pixivision($0)) },
-                onScrollOffset: { scrollOffsets[0] = $0 }
+                onScrollOffset: { scrollStore.update(offset: $0, for: 0) }
             )
             .environment(\.pexiovZoomContext, ZoomContext.recommend)
         case 1:
@@ -222,7 +223,7 @@ struct MainContainer: View {
                 onOpenDetail: { router.pushDetail($0, sourceContext: ZoomContext.ranking) },
                 onDateSheetVisibilityChange: { dateSheetOpen = $0 },
                 onOpenTag: { openTag($0) },
-                onScrollOffset: { scrollOffsets[1] = $0 }
+                onScrollOffset: { scrollStore.update(offset: $0, for: 1) }
             )
             .environment(\.pexiovZoomContext, ZoomContext.ranking)
         case 2:
@@ -231,7 +232,7 @@ struct MainContainer: View {
                 onOpenDetail: { router.pushDetail($0, sourceContext: ZoomContext.feed) },
                 onOpenUser: { router.push(.user($0)) },
                 onOpenLogin: { router.push(.login) },
-                onScrollOffset: { scrollOffsets[2] = $0 }
+                onScrollOffset: { scrollStore.update(offset: $0, for: 2) }
             )
             .environment(\.pexiovZoomContext, ZoomContext.feed)
         case 3:
@@ -241,7 +242,7 @@ struct MainContainer: View {
                     router.pushDetail($0, sourceContext: ZoomContext.favorites, recordHistory: false)
                 },
                 onOpenLogin: { router.push(.login) },
-                onScrollOffset: { scrollOffsets[3] = $0 }
+                onScrollOffset: { scrollStore.update(offset: $0, for: 3) }
             )
             .environment(\.pexiovZoomContext, ZoomContext.favorites)
         default:
@@ -257,7 +258,7 @@ struct MainContainer: View {
                 onOpenTokenLogin: { router.push(.tokenLogin) },
                 onOpenDownloads: { router.push(.downloads) },
                 onOpenSettings: { router.push(.settings) },
-                onScrollOffset: { scrollOffsets[4] = $0 }
+                onScrollOffset: { scrollStore.update(offset: $0, for: 4) }
             )
         }
     }

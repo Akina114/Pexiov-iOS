@@ -517,14 +517,7 @@ struct SearchScreen: View {
                         columns: columns,
                         availableWidth: max(1, metrics.contentWidth - 32),
                         spacing: 10,
-                        heightFor: { illust, colWidth in
-                            Masonry.tileHeight(
-                                illust,
-                                columnWidth: colWidth,
-                                rowScale: settings.gridRowScale,
-                                columns: columns
-                            )
-                        }
+                        rowScale: settings.gridRowScale
                     ) { illust in
                         IllustTile(illust: illust) {
                             router.pushDetail(illust, sourceContext: ZoomContext.search)

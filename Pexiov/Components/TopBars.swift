@@ -1,4 +1,5 @@
 import SwiftUI
+import Observation
 import PexiovCore
 
 /// 滚动偏移观测：屏幕的 ScrollView 命名 `.coordinateSpace(name: "pexiovScroll")`，
@@ -83,6 +84,44 @@ struct ProgressiveBlurTopBar: View {
         }
         .frame(height: height, alignment: .top)
         .allowsHitTesting(false)
+    }
+}
+
+/// 主页各 tab 的折叠进度存储（0...1）。独立 `@Observable` 模型：
+/// 滚动时只刷新真正读取进度的顶栏，MainContainer 与各 tab 列表页不再每帧重算。
+@MainActor
+@Observable
+final class TabScrollStore {
+    private var progressByTab: [Int: CGFloat] = [:]
+
+    /// 归一化到 0...1 并钳制（56pt 折叠距离与 MainTopBar 一致）；值没变就跳过写入，避免无效刷新。
+    func update(offset: CGFloat, for tab: Int, collapseDistance: CGFloat = 56) {
+        let progress = min(max(offset / max(collapseDistance, 1), 0), 1)
+        guard progressByTab[tab] != progress else { return }
+        progressByTab[tab] = progress
+    }
+
+    func scrollOffset(for tab: Int, collapseDistance: CGFloat = 56) -> CGFloat {
+        (progressByTab[tab] ?? 0) * collapseDistance
+    }
+}
+
+/// 隔离滚动进度读取：只有这个视图在滚动时重算，MainContainer 不读取进度。
+@MainActor
+struct MainTopBarHost: View {
+    let store: TabScrollStore
+    let tab: Int
+    let title: String
+    let showSearch: Bool
+    let onSearch: () -> Void
+
+    var body: some View {
+        MainTopBar(
+            title: title,
+            showSearch: showSearch,
+            onSearch: onSearch,
+            scrollOffset: store.scrollOffset(for: tab)
+        )
     }
 }
 

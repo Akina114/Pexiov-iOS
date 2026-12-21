@@ -47,46 +47,101 @@ enum Masonry {
     }
 }
 
+/// 瀑布流分桶缓存：按「作品 id 序列 + 列数 + 可用宽度 + 间距 + 行高系数」复用上次的分桶结果，
+/// 避免列表 body 重算时每次都重新分配（O(n × 列数)）。
+/// 桶里存的是原列表下标，取元素时始终读当前 items，不会返回旧副本。
 @MainActor
-struct MasonryGrid<Item: Identifiable, Cell: View>: View {
-    let items: [Item]
+private final class MasonryLayoutCache {
+    struct Entry: Identifiable {
+        let index: Int
+        let id: Int64
+    }
+
+    private var ids: [Int64] = []
+    private var columns = 0
+    private var availableWidth: CGFloat = -1
+    private var spacing: CGFloat = -1
+    private var rowScale = -1
+    private var cachedBuckets: [[Entry]] = []
+
+    func buckets(
+        items: [Illust],
+        columns: Int,
+        availableWidth: CGFloat,
+        spacing: CGFloat,
+        rowScale: Int
+    ) -> [[Entry]] {
+        let nextIds = items.map(\.id)
+        if nextIds == ids,
+           columns == self.columns,
+           availableWidth == self.availableWidth,
+           spacing == self.spacing,
+           rowScale == self.rowScale {
+            return cachedBuckets
+        }
+        let cols = max(columns, 1)
+        let colW = Masonry.columnWidth(availableWidth: availableWidth, columns: cols, spacing: spacing)
+        var heights = [CGFloat](repeating: 0, count: cols)
+        var buckets = [[Entry]](repeating: [], count: cols)
+        for (index, illust) in items.enumerated() {
+            var best = 0
+            for i in 1..<cols where heights[i] < heights[best] - 0.01 {
+                best = i
+            }
+            buckets[best].append(Entry(index: index, id: illust.id))
+            heights[best] += Masonry.tileHeight(illust, columnWidth: colW, rowScale: rowScale, columns: cols) + spacing
+        }
+        ids = nextIds
+        self.columns = columns
+        self.availableWidth = availableWidth
+        self.spacing = spacing
+        self.rowScale = rowScale
+        cachedBuckets = buckets
+        return buckets
+    }
+}
+
+@MainActor
+struct MasonryGrid<Cell: View>: View {
+    let items: [Illust]
     let columns: Int
     let availableWidth: CGFloat
     var spacing: CGFloat = 10
-    let heightFor: (Item, CGFloat) -> CGFloat
-    let content: (Item) -> Cell
+    var rowScale: Int = 1
+    let content: (Illust) -> Cell
+
+    @State private var layoutCache = MasonryLayoutCache()
 
     init(
-        items: [Item],
+        items: [Illust],
         columns: Int,
         availableWidth: CGFloat,
         spacing: CGFloat = 10,
-        heightFor: @escaping (Item, CGFloat) -> CGFloat,
-        @ViewBuilder content: @escaping (Item) -> Cell
+        rowScale: Int = 1,
+        @ViewBuilder content: @escaping (Illust) -> Cell
     ) {
         self.items = items
         self.columns = columns
         self.availableWidth = availableWidth
         self.spacing = spacing
-        self.heightFor = heightFor
+        self.rowScale = rowScale
         self.content = content
     }
 
     var body: some View {
         let colW = Masonry.columnWidth(availableWidth: availableWidth, columns: columns, spacing: spacing)
-        let buckets = Masonry.distribute(
-            items,
+        let buckets = layoutCache.buckets(
+            items: items,
             columns: columns,
             availableWidth: availableWidth,
-            spacing: spacing
-        ) { item, _ in
-            heightFor(item, colW)
-        }
+            spacing: spacing,
+            rowScale: rowScale
+        )
         HStack(alignment: .top, spacing: spacing) {
-            ForEach(Array(buckets.enumerated()), id: \.offset) { _, bucket in
+            ForEach(buckets.indices, id: \.self) { column in
                 LazyVStack(spacing: spacing) {
-                    ForEach(bucket) { item in
-                        content(item)
+                    ForEach(buckets[column]) { entry in
+                        content(items[entry.index])
                     }
                 }
                 .frame(width: colW)

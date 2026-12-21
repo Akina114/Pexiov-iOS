@@ -16,8 +16,43 @@ enum ContentFilter {
         return true
     }
 
+    /// 列表过滤的记忆化键：作品 id 序列 + 内容过滤设置 + 本地屏蔽规则版本。
+    private struct VisibleKey: Equatable {
+        var ids: [Int64]
+        var showAi: Bool
+        var r18Enabled: Bool
+        var r18gEnabled: Bool
+        var muteRevision: Int
+    }
+
+    private struct VisibleCache {
+        var key: VisibleKey
+        /// 命中时存原列表下标而不是作品值，保证返回的总是当前列表里的最新元素。
+        var indices: [Int]
+    }
+
+    private static var visibleCache: VisibleCache?
+
     static func visible(_ list: [Illust]) -> [Illust] {
-        list.filter(visible)
+        if list.isEmpty { return [] }
+        let settings = SettingsStore.shared
+        let key = VisibleKey(
+            ids: list.map(\.id),
+            showAi: settings.showAi,
+            r18Enabled: settings.r18Enabled,
+            r18gEnabled: settings.r18gEnabled,
+            muteRevision: MuteStore.shared.rulesRevision
+        )
+        if let cache = visibleCache, cache.key == key {
+            return cache.indices.map { list[$0] }
+        }
+        var indices: [Int] = []
+        indices.reserveCapacity(list.count)
+        for (index, illust) in list.enumerated() where visible(illust) {
+            indices.append(index)
+        }
+        visibleCache = VisibleCache(key: key, indices: indices)
+        return indices.map { list[$0] }
     }
 
     /// 分级：优先接口 `xRestrict`；缺失时退回标签兜底（R-18G / R-18）。
