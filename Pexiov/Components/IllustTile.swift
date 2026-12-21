@@ -180,6 +180,8 @@ struct IllustTile: View {
         }
 
         let loaded = await CardCache.shared.load(url: url) { pv in
+            // 完整素材已就绪时不再用迟到的预览覆盖主色
+            guard artwork == nil else { return }
             preview = pv
             withAnimation(.easeInOut(duration: 0.3)) {
                 previewOpacity = 1
