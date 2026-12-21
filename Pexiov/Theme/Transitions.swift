@@ -111,20 +111,20 @@ struct PagerOffsetReporter: View {
 }
 
 extension View {
-    /// 输出水平分页的连续进度（0...3）：iOS 18+ 用 onScrollGeometryChange，iOS 17 退回 PreferenceKey。
+    /// 输出水平分页的连续进度（0...maxProgress）：iOS 18+ 用 onScrollGeometryChange，iOS 17 退回 PreferenceKey。
     @ViewBuilder
-    func trackPagerProgress(pageWidth: CGFloat, onChange: @escaping (CGFloat) -> Void) -> some View {
+    func trackPagerProgress(pageWidth: CGFloat, maxProgress: CGFloat, onChange: @escaping (CGFloat) -> Void) -> some View {
         if #available(iOS 18.0, *) {
             self.onScrollGeometryChange(for: CGFloat.self) { geometry in
                 guard geometry.containerSize.width > 0 else { return 0 }
-                return min(max(geometry.contentOffset.x / geometry.containerSize.width, 0), 3)
+                return min(max(geometry.contentOffset.x / geometry.containerSize.width, 0), maxProgress)
             } action: { _, newValue in
                 onChange(newValue)
             }
         } else {
             self.coordinateSpace(name: "tabPagerSpace")
                 .onPreferenceChange(PagerProgressPreferenceKey.self) { value in
-                    onChange(min(max(value, 0), 3))
+                    onChange(min(max(value, 0), maxProgress))
                 }
         }
     }

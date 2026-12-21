@@ -132,7 +132,7 @@ struct MainContainer: View {
                             }
                             .scrollTargetLayout()
                         }
-                        .trackPagerProgress(pageWidth: pagerGeo.size.width) { progress in
+                        .trackPagerProgress(pageWidth: pagerGeo.size.width, maxProgress: 4) { progress in
                             pagerProgress = progress
                         }
                         .scrollTargetBehavior(.paging)
