@@ -271,19 +271,19 @@ struct TagTile: View {
                 LinearGradient(colors: [.clear, Color.black.opacity(0.6)], startPoint: .top, endPoint: .bottom)
                 VStack(alignment: .leading, spacing: 1) {
                     Text(tag.tag)
-                        .font(.system(size: 12))
+                        .font(.system(size: 10))
                         .foregroundStyle(.white)
                         .lineLimit(1)
                         .truncationMode(.tail)
                     if tag.bookmarkCount > 0 {
                         Text(I18n.f("{0} 收藏", String(describing: formatCount(tag.bookmarkCount))))
-                            .font(.system(size: 10))
+                            .font(.system(size: 9))
                             .foregroundStyle(.white.opacity(0.85))
                             .lineLimit(1)
                     }
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 8)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 6)
             }
             .frame(width: size.width, height: size.height, alignment: .bottomLeading)
             .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))

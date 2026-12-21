@@ -1,8 +1,8 @@
 import SwiftUI
 import PexiovCore
 
-/// 热门标签墙中的一块：3 列 × 3 行（9 个）、每列三格高度互补，整块上下边缘齐平。
-/// 相比原版 4 列 × 2 行的 8 格，单卡更宽更高，标签文字更易读。
+/// 热门标签墙中的一块（对应原版 `TagWall` 的标签块）：3 列 × 2 行一组（6 个）。
+/// 每列上格高度系数 0.98 / 1.18 / 0.80，下格补到 2.2 列宽 —— 各列总高一致、上下边缘齐平但仍然错落不对称。
 @MainActor
 struct TagBlock: View {
     let tags: [RecommendedTag]
@@ -14,64 +14,67 @@ struct TagBlock: View {
     @Environment(\.pexiovColors) private var colors
 
     private static let columns = 3
-    private static let rows = 3
+    private static let chunkSize = 6
     private static let spacing: CGFloat = 8
-    /// 每列三格的高度系数之和（乘列宽即该列总高）；三列之和相同，保证上下边缘齐平。
+    /// 每列两格加起来的高度（单位：列宽），各列相同 → 整块上下边缘齐平。
     private static let blockFraction: CGFloat = 2.2
-    private static let heightFractions: [[CGFloat]] = [
-        [0.76, 0.72, 0.72],
-        [0.68, 0.82, 0.70],
-        [0.80, 0.66, 0.74],
-    ]
+    /// 每列上格占的高度系数（乘列宽），互为错落。
+    private static let topFractions: [CGFloat] = [0.98, 1.18, 0.80]
 
     var body: some View {
         let colW = max(1, (availableWidth - Self.spacing * CGFloat(Self.columns - 1)) / CGFloat(Self.columns))
-        let bandHeight = Self.blockFraction * colW + Self.spacing * CGFloat(Self.rows - 1)
-        let chunkSize = Self.columns * Self.rows
         VStack(alignment: .leading, spacing: 8) {
             SmallTitle(text: auth.isLoggedIn ? I18n.t("热门标签") : I18n.t("推荐标签"))
-            ForEach(Array(tags.chunked(into: chunkSize).enumerated()), id: \.offset) { _, chunk in
+            ForEach(Array(tags.chunked(into: Self.chunkSize).enumerated()), id: \.offset) { _, chunk in
                 HStack(alignment: .top, spacing: Self.spacing) {
                     ForEach(0..<Self.columns, id: \.self) { col in
                         VStack(spacing: Self.spacing) {
-                            ForEach(0..<Self.rows, id: \.self) { row in
-                                let index = row * Self.columns + col
-                                if chunk.indices.contains(index) {
-                                    let tag = chunk[index]
-                                    let isFavorite = favorites.contains(tag.tag)
-                                    TagTile(tag: tag) { onPickTag(SearchQuery.tagToken(tag.tag)) }
-                                        .frame(width: colW, height: Self.heightFractions[col][row] * colW)
-                                        .overlay(alignment: .topTrailing) {
-                                            if isFavorite {
-                                                Image(systemName: "star.fill")
-                                                    .font(.system(size: 11, weight: .semibold))
-                                                    .foregroundStyle(.white)
-                                                    .shadow(color: .black.opacity(0.45), radius: 3, x: 0, y: 1)
-                                                    .padding(7)
-                                            }
-                                        }
-                                        .simultaneousGesture(
-                                            LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                                                Haptics.shared.impact(.medium)
-                                                favorites.toggle(tag.tag)
-                                            }
-                                        )
-                                }
+                            if chunk.indices.contains(col) {
+                                tagTile(chunk[col], width: colW, height: Self.topFractions[col] * colW)
                             }
-                            Spacer(minLength: 0)
+                            let bottomIndex = col + Self.columns
+                            if chunk.indices.contains(bottomIndex) {
+                                tagTile(
+                                    chunk[bottomIndex],
+                                    width: colW,
+                                    height: (Self.blockFraction - Self.topFractions[col]) * colW
+                                )
+                            }
                         }
-                        .frame(width: colW, height: bandHeight, alignment: .top)
+                        .frame(width: colW, alignment: .top)
                     }
                 }
             }
         }
         .padding(.bottom, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(colors.pageBackground)
+    }
+
+    @ViewBuilder
+    private func tagTile(_ tag: RecommendedTag, width: CGFloat, height: CGFloat) -> some View {
+        let isFavorite = favorites.contains(tag.tag)
+        TagTile(tag: tag) { onPickTag(SearchQuery.tagToken(tag.tag)) }
+            .frame(width: width, height: height)
+            .overlay(alignment: .topTrailing) {
+                if isFavorite {
+                    Image(systemName: "star.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.45), radius: 3, x: 0, y: 1)
+                        .padding(6)
+                }
+            }
+            .simultaneousGesture(
+                LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                    Haptics.shared.impact(.medium)
+                    favorites.toggle(tag.tag)
+                }
+            )
     }
 }
 
-/// 标签墙 + 搜索历史（热门标签整块 sticky，搜索历史在它下面滚）。
+/// 标签墙 + 搜索历史（对应原版 `TagWall`）：我的标签 → 搜索历史 → 推荐 / 热门标签块。
+/// 我的标签与搜索历史都用流式胶囊排布（点搜索 / 叠加，长按移除 / 删除）。
 @MainActor
 struct TagWall: View {
     let tags: [RecommendedTag]
@@ -85,90 +88,82 @@ struct TagWall: View {
 
     var body: some View {
         ScrollView(showsIndicators: false) {
-            LazyVStack(spacing: 8, pinnedViews: [.sectionHeaders]) {
-                Section {
-                    if !favorites.items.isEmpty {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(spacing: 8) {
-                                SmallTitle(text: I18n.t("我的标签"))
-                                Spacer(minLength: 0)
-                                Text(I18n.t("点选叠加 · 长按移除"))
-                                    .font(.system(size: 10.5))
-                                    .foregroundStyle(colors.onSurfaceVariant)
-                                    .padding(.trailing, 8)
-                            }
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 8) {
-                                    ForEach(favorites.items, id: \.self) { tag in
-                                        Button {
-                                            Haptics.shared.impact(.light)
-                                            onPickFavoriteTag(tag)
-                                        } label: {
-                                            Text("#\(tag)")
-                                                .font(.system(size: 12))
-                                                .foregroundStyle(colors.primary)
-                                                .lineLimit(1)
-                                                .padding(.horizontal, 14)
-                                                .padding(.vertical, 7)
-                                                .background(Capsule().fill(colors.primary.opacity(0.12)))
-                                        }
-                                        .buttonStyle(.plain)
-                                        .simultaneousGesture(
-                                            LongPressGesture(minimumDuration: 0.45).onEnded { _ in
-                                                Haptics.shared.impact(.light)
-                                                favorites.remove(tag)
-                                            }
-                                        )
-                                    }
-                                }
-                                .padding(.vertical, 2)
-                            }
-                        }
-                        .padding(.top, 8)
-                    }
-                    if !history.items.isEmpty {
+            LazyVStack(alignment: .leading, spacing: 8) {
+                if !favorites.items.isEmpty {
+                    VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
-                            SmallTitle(text: I18n.t("搜索历史"))
+                            SmallTitle(text: I18n.t("我的标签"))
                             Spacer(minLength: 0)
-                            Text(I18n.t("长按删除"))
+                            Text(I18n.t("点选叠加 · 长按移除"))
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(colors.onSurfaceVariant)
-                            FlatTextButton(text: I18n.t("清空")) {
-                                history.clear()
-                            }
+                                .padding(.trailing, 8)
                         }
-                        .padding(.top, 8)
-                        .padding(.leading, 4)
-
-                        ForEach(history.items, id: \.self) { word in
-                            NexioCard(cornerRadius: 20, padding: 0) {
+                        ChipFlowLayout(spacing: 8) {
+                            ForEach(favorites.items, id: \.self) { tag in
                                 Button {
                                     Haptics.shared.impact(.light)
-                                    onPickTag(word)
+                                    onPickFavoriteTag(tag)
                                 } label: {
-                                    Text(word)
-                                        .font(.system(size: 12))
-                                        .foregroundStyle(colors.onSurface)
+                                    Text("#\(tag)")
+                                        .font(.system(size: 13))
+                                        .foregroundStyle(colors.primary)
                                         .lineLimit(1)
-                                        .frame(maxWidth: .infinity, alignment: .leading)
                                         .padding(.horizontal, 14)
-                                        .padding(.vertical, 12)
-                                        .contentShape(Rectangle())
+                                        .padding(.vertical, 7)
+                                        .background(Capsule(style: .continuous).fill(colors.primary.opacity(0.12)))
                                 }
                                 .buttonStyle(.plain)
                                 .simultaneousGesture(
                                     LongPressGesture(minimumDuration: 0.45).onEnded { _ in
                                         Haptics.shared.impact(.light)
-                                        history.remove(word)
+                                        favorites.remove(tag)
                                     }
                                 )
                             }
                         }
                     }
-                } header: {
-                    if !tags.isEmpty {
-                        TagBlock(tags: tags, availableWidth: availableWidth, onPickTag: onPickTag)
+                    .padding(.top, 8)
+                }
+                if !history.items.isEmpty {
+                    HStack(spacing: 8) {
+                        SmallTitle(text: I18n.t("搜索历史"))
+                        Spacer(minLength: 0)
+                        Text(I18n.t("长按删除"))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(colors.onSurfaceVariant)
+                            .padding(.trailing, 8)
+                        FlatTextButton(text: I18n.t("清空")) {
+                            history.clear()
+                        }
                     }
+                    .padding(.top, 8)
+                    ChipFlowLayout(spacing: 8) {
+                        ForEach(history.items, id: \.self) { word in
+                            Button {
+                                Haptics.shared.impact(.light)
+                                onPickTag(word)
+                            } label: {
+                                Text(word)
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(colors.onSurface)
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 7)
+                                    .background(Capsule(style: .continuous).fill(colors.onSurface.opacity(0.07)))
+                            }
+                            .buttonStyle(.plain)
+                            .simultaneousGesture(
+                                LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                                    Haptics.shared.impact(.light)
+                                    history.remove(word)
+                                }
+                            )
+                        }
+                    }
+                }
+                if !tags.isEmpty {
+                    TagBlock(tags: tags, availableWidth: availableWidth, onPickTag: onPickTag)
                 }
             }
             .padding(.horizontal, 12)

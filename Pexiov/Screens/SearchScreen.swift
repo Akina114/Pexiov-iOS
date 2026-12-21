@@ -40,7 +40,7 @@ struct SearchScreen: View {
 
     private let fallbackTagNames = [
         "初音ミク", "オリジナル", "ブルーアーカイブ", "原神",
-        "Fate/GrandOrder", "女の子", "背景", "立ち絵", "ウマ娘",
+        "Fate/GrandOrder", "女の子", "風景", "東方Project",
     ]
 
     private var activeFilters: Int {
@@ -488,6 +488,7 @@ struct SearchScreen: View {
     @ViewBuilder
     private var resultsList: some View {
         let items = shownResults
+        let columns = min(max(settings.gridColumns, 1), 5)
         ScrollView(showsIndicators: false) {
             LazyVStack(spacing: 10) {
                 if let info = tagInfo, info.hasPixpedia, !mutes.hiddenTag(info.tag) {
@@ -498,13 +499,41 @@ struct SearchScreen: View {
                         onPickTag: pickRelatedTag
                     )
                 }
-                ForEach(Array(items.enumerated()), id: \.offset) { index, illust in
-                    IllustCard(illust: illust, showRank: false, showBookmarks: true) {
-                        router.pushDetail(illust, sourceContext: ZoomContext.search)
+                if columns <= 1 {
+                    ForEach(Array(items.enumerated()), id: \.offset) { index, illust in
+                        IllustCard(illust: illust, showRank: false, showBookmarks: true) {
+                            router.pushDetail(illust, sourceContext: ZoomContext.search)
+                        }
+                        .onAppear {
+                            if index >= items.count - 3 {
+                                loadMore()
+                            }
+                        }
                     }
-                    .onAppear {
-                        if index >= items.count - 3 {
-                            loadMore()
+                } else {
+                    // 多列：跟排行页同一套瀑布流，格子高度按作品原始比例（对应原版 StaggeredGrid + IllustTile）
+                    MasonryGrid(
+                        items: items,
+                        columns: columns,
+                        availableWidth: max(1, metrics.contentWidth - 32),
+                        spacing: 10,
+                        heightFor: { illust, colWidth in
+                            Masonry.tileHeight(
+                                illust,
+                                columnWidth: colWidth,
+                                rowScale: settings.gridRowScale,
+                                columns: columns
+                            )
+                        }
+                    ) { illust in
+                        IllustTile(illust: illust) {
+                            router.pushDetail(illust, sourceContext: ZoomContext.search)
+                        }
+                        .onAppear {
+                            guard let index = items.firstIndex(where: { $0.id == illust.id }) else { return }
+                            if index >= items.count - max(3, columns * 2) {
+                                loadMore()
+                            }
                         }
                     }
                 }
@@ -534,12 +563,12 @@ struct SearchScreen: View {
 
     private func loadTags() async {
         if auth.isLoggedIn {
-            let loaded = await repository.recommendedTags(limit: 9)
+            let loaded = await repository.recommendedTags(limit: 8)
             tags = loaded
         } else {
-            let fallback = await repository.fallbackTags(limit: 9)
+            let fallback = await repository.fallbackTags(limit: 8)
             if fallback.isEmpty {
-                tags = fallbackTagNames.prefix(9).map { RecommendedTag(tag: $0, thumbUrl: "", bookmarkCount: 0) }
+                tags = fallbackTagNames.map { RecommendedTag(tag: $0, thumbUrl: "", bookmarkCount: 0) }
             } else {
                 tags = fallback
             }
