@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 import PexiovCore
 
 /// 全屏看图 / 漫画阅读（对应原版 `ImageViewerScreen.kt`）：
@@ -13,12 +14,14 @@ struct ImageViewerScreen: View {
     var thumbs: [String] = []
     var illustId: Int64 = 0
     var zoomSourceID: String? = nil
+    var isManga: Bool = false
 
     @EnvironmentObject private var router: AppRouter
     @Environment(\.pexMetrics) private var metrics
     @Environment(\.pexiovTransitionNamespace) private var zoomNamespace
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var settings = SettingsStore.shared
+    @ObservedObject private var ai = AiSettings.shared
 
     @State private var chromeVisible = true
     @State private var showThumbs = false
@@ -27,6 +30,13 @@ struct ImageViewerScreen: View {
     @State private var scrollID: Int?
     @State private var scale: CGFloat = 1
     @State private var offset: CGSize = .zero
+    @State private var translatedPages: [Int: UIImage] = [:]
+    @State private var translatingPages: Set<Int> = []
+    @State private var mangaErrors: [Int: String] = [:]
+    @State private var showTranslated = false
+    @State private var translateAllTask: Task<Void, Never>?
+    @State private var showMangaAlert = false
+    @State private var mangaAlertText = ""
 
     private var pages: [String] {
         urls.isEmpty ? [""] : urls
@@ -60,7 +70,8 @@ struct ImageViewerScreen: View {
         aspectRatio: CGFloat = 0,
         thumbs: [String] = [],
         illustId: Int64 = 0,
-        zoomSourceID: String? = nil
+        zoomSourceID: String? = nil,
+        isManga: Bool = false
     ) {
         self.urls = urls
         self.startIndex = startIndex
@@ -68,6 +79,7 @@ struct ImageViewerScreen: View {
         self.thumbs = thumbs
         self.illustId = illustId
         self.zoomSourceID = zoomSourceID
+        self.isManga = isManga
         let resolved = urls.isEmpty ? [""] : urls
         let start = min(max(startIndex, 0), max(resolved.count - 1, 0))
         _scrollID = State(initialValue: start)
@@ -135,13 +147,39 @@ struct ImageViewerScreen: View {
             scale = 1
             offset = .zero
         }
+        .onDisappear {
+            translateAllTask?.cancel()
+        }
         .zoomNavigationTransition(sourceID: zoomSourceID, namespace: zoomNamespace)
+        .alert(mangaAlertText, isPresented: $showMangaAlert) {
+            Button("去配置") {
+                showMangaAlert = false
+                router.push(.aiSettings)
+            }
+            Button("取消", role: .cancel) {}
+        }
     }
 
     private var bottomText: String? {
         if let saveState { return saveState }
-        if pages.count <= 1 { return nil }
-        return "\(currentPage + 1) / \(pages.count)" + (vertical ? " · 竖读" : " · 左右翻页")
+        var parts: [String] = []
+        if pages.count > 1 {
+            parts.append("\(currentPage + 1) / \(pages.count)" + (vertical ? " · 竖读" : " · 左右翻页"))
+        }
+        if let mangaStatus {
+            parts.append(mangaStatus)
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    private var mangaStatus: String? {
+        guard isManga else { return nil }
+        if translatingPages.contains(currentPage) { return "翻译中…" }
+        if let error = mangaErrors[currentPage] { return "翻译失败：\(error)" }
+        if showTranslated {
+            return translatedPages[currentPage] != nil ? "嵌字" : "尚未翻译"
+        }
+        return nil
     }
 
     // MARK: - 阅读器
@@ -153,6 +191,7 @@ struct ImageViewerScreen: View {
                 ForEach(pages.indices, id: \.self) { index in
                     ZoomablePage(
                         url: pages[index],
+                        translatedImage: showTranslated ? translatedPages[index] : nil,
                         width: pageW,
                         height: pageH,
                         scale: $scale,
@@ -175,8 +214,16 @@ struct ImageViewerScreen: View {
         ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(spacing: 0) {
                 ForEach(pages.indices, id: \.self) { index in
-                    RemoteImage(url: pages[index], contentMode: .fit) {
-                        Color.black
+                    Group {
+                        if showTranslated, let translated = translatedPages[index] {
+                            Image(uiImage: translated)
+                                .resizable()
+                                .aspectRatio(contentMode: .fit)
+                        } else {
+                            RemoteImage(url: pages[index], contentMode: .fit) {
+                                Color.black
+                            }
+                        }
                     }
                     .frame(width: pageW, height: pageW / pageRatio)
                     .contentShape(Rectangle())
@@ -223,6 +270,28 @@ struct ImageViewerScreen: View {
                 roundIconLabel(systemName: "arrow.down.to.line")
             }
             .accessibilityLabel("保存")
+
+            if isManga {
+                Menu {
+                    Button(showTranslated ? "查看原图" : "查看嵌字") {
+                        showTranslated.toggle()
+                        if showTranslated, translatedPages[currentPage] == nil {
+                            translatePage(currentPage)
+                        }
+                    }
+                    Button(translatedPages[currentPage] == nil ? "翻译当前页" : "重译当前页") {
+                        translatePage(currentPage, force: translatedPages[currentPage] != nil)
+                    }
+                    if pages.count > 1 {
+                        Button("翻译全部页") {
+                            translateAllPages()
+                        }
+                    }
+                } label: {
+                    roundIconLabel(systemName: "character.book.closed")
+                }
+                .accessibilityLabel("漫画翻译")
+            }
 
             if pages.count > 1 {
                 RoundIconButton(
@@ -282,6 +351,61 @@ struct ImageViewerScreen: View {
             .contentShape(Circle())
     }
 
+    // MARK: - 漫画翻译
+
+    private func translatePage(_ index: Int, force: Bool = false) {
+        guard isManga else { return }
+        guard ai.isReady else {
+            mangaAlertText = "先启用翻译并配置当前引擎喵"
+            showMangaAlert = true
+            return
+        }
+        Task {
+            await performTranslation(index, force: force)
+        }
+    }
+
+    private func translateAllPages() {
+        guard isManga else { return }
+        guard ai.isReady else {
+            mangaAlertText = "先启用翻译并配置当前引擎喵"
+            showMangaAlert = true
+            return
+        }
+        translateAllTask?.cancel()
+        translateAllTask = Task {
+            for index in pages.indices {
+                if Task.isCancelled { break }
+                await performTranslation(index, force: translatedPages[index] != nil)
+            }
+        }
+    }
+
+    private func performTranslation(_ index: Int, force: Bool) async {
+        guard urls.indices.contains(index), !translatingPages.contains(index) else { return }
+        translatingPages.insert(index)
+        mangaErrors.removeValue(forKey: index)
+        let result = await MangaTranslator.shared.translatePage(
+            url: urls[index],
+            illustId: illustId,
+            pageIndex: index,
+            force: force
+        )
+        switch result {
+        case .failure(let failure):
+            mangaErrors[index] = failure.message
+        case .success(let page):
+            if let image = UIImage(data: page.imageData),
+               let rendered = MangaRenderer.render(image: image, bubbles: page.bubbles) {
+                translatedPages[index] = rendered
+                showTranslated = true
+            } else {
+                mangaErrors[index] = "嵌字失败，已保留原图"
+            }
+        }
+        translatingPages.remove(index)
+    }
+
     // MARK: - 保存
 
     private func savePages(_ indices: [Int]) {
@@ -311,6 +435,7 @@ struct ImageViewerScreen: View {
 @MainActor
 private struct ZoomablePage: View {
     let url: String
+    let translatedImage: UIImage?
     let width: CGFloat
     let height: CGFloat
     @Binding var scale: CGFloat
@@ -322,8 +447,16 @@ private struct ZoomablePage: View {
     @State private var dragBase: CGSize = .zero
 
     var body: some View {
-        RemoteImage(url: url, contentMode: .fit) {
-            Color.black
+        Group {
+            if let translatedImage {
+                Image(uiImage: translatedImage)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+            } else {
+                RemoteImage(url: url, contentMode: .fit) {
+                    Color.black
+                }
+            }
         }
         .frame(width: width, height: height)
         .scaleEffect(scale)

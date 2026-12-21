@@ -10,6 +10,8 @@ struct ViewerSpec: Hashable {
     let illustId: Int64
     /// 详情主图 → 看图的原生 zoom 转场来源 ID（nil 时走默认 push）。
     var zoomSourceID: String? = nil
+    /// 漫画阅读页可开启 AI 气泡翻译 / 嵌字。
+    var isManga: Bool = false
 }
 
 /// 详情页路由：附带卡片 zoom 转场的来源 ID（按来源上下文 + 作品 id 生成，避免跨列表重名）。

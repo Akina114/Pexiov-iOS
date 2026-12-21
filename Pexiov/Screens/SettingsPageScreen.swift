@@ -252,12 +252,16 @@ struct SettingsPageScreen: View {
 
     private func refreshCacheStats() async {
         let translation = AiTranslationCache.stats()
+        let manga = MangaTranslationCache.stats()
         let images = await ImageLoader.shared.diskCacheSize()
-        cacheSummary = "译文 \(translation.count) 篇 \(formatBytes(translation.bytes)) · 图片缓存 \(formatBytes(images))"
+        cacheSummary = "译文 \(translation.count) 篇 \(formatBytes(translation.bytes))" +
+            " · 漫画 \(manga.count) 页 \(formatBytes(manga.bytes))" +
+            " · 图片缓存 \(formatBytes(images))"
     }
 
     private func clearCache() {
         AiTranslationCache.clearAll()
+        MangaTranslationCache.clearAll()
         Task {
             await ImageLoader.shared.clearDisk()
             await refreshCacheStats()
