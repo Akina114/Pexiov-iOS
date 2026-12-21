@@ -12,6 +12,8 @@ struct AccountScreen: View {
     @State private var busy = false
     @State private var status = ""
     @State private var scrollOffset: CGFloat = 0
+    @State private var works: [Illust] = []
+    @State private var worksLoading = true
 
     private var infoRows: [(String, String)] {
         let info = auth.accountInfo
@@ -77,6 +79,10 @@ struct AccountScreen: View {
                         }
                     }
 
+                    if auth.isLoggedIn {
+                        worksGroup
+                    }
+
                     SettingsGroup(title: "Refresh Token") {
                         ArrowRow(
                             title: I18n.t("导出 Token"),
@@ -127,6 +133,56 @@ struct AccountScreen: View {
                 onBack: { router.pop() }
             )
             .frame(maxWidth: .infinity, alignment: .top)
+        }
+        .task(id: "\(auth.isLoggedIn)|\(auth.userId)") {
+            works = []
+            guard auth.isLoggedIn, auth.userId > 0 else {
+                worksLoading = false
+                return
+            }
+            worksLoading = true
+            let loaded = await PixivRepository.shared.userIllusts(userId: auth.userId)
+            guard !Task.isCancelled else { return }
+            works = Array(ContentFilter.visible(loaded).prefix(8))
+            worksLoading = false
+        }
+    }
+
+    /// 我的作品：从「我的」资料卡移入账号页，点进去才加载展示；点缩略图进详情。
+    @ViewBuilder
+    private var worksGroup: some View {
+        SettingsGroup(title: I18n.t("我的作品")) {
+            if worksLoading {
+                HStack {
+                    Spacer(minLength: 0)
+                    ProgressView()
+                    Spacer(minLength: 0)
+                }
+                .padding(.vertical, 24)
+            } else if works.isEmpty {
+                BasicRow(title: I18n.t("还没有公开的插画作品"))
+                    .preferenceClip(.single)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(works) { work in
+                            Button {
+                                Haptics.shared.impact(.light)
+                                router.pushDetail(work)
+                            } label: {
+                                RemoteImage(url: work.coverUrl, contentMode: .fill) {
+                                    colors.surfaceVariant
+                                }
+                                .frame(width: 96, height: 132)
+                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                                .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(12)
+                }
+            }
         }
     }
 

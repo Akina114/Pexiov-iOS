@@ -1,7 +1,7 @@
 import SwiftUI
 import PexiovCore
 
-/// 我的（对应原版 `SettingsScreen.kt`）：资料卡 + 最近作品、账号与浏览入口；设备偏好都在二级设置页。
+/// 我的（对应原版 `SettingsScreen.kt`）：资料卡、账号与浏览入口；设备偏好都在二级设置页。
 @MainActor
 struct SettingsScreen: View {
     let onOpenAbout: () -> Void
@@ -15,7 +15,6 @@ struct SettingsScreen: View {
     var onOpenTokenLogin: () -> Void = {}
     var onOpenDownloads: () -> Void = {}
     var onOpenSettings: () -> Void = {}
-    var onOpenDetail: (Illust) -> Void = { _ in }
     var onScrollOffset: (CGFloat) -> Void = { _ in }
 
     @ObservedObject private var auth = AuthManager.shared
@@ -29,7 +28,6 @@ struct SettingsScreen: View {
     @State private var confirmLogout = false
     @State private var syncing = false
     @State private var myProfile: MyProfile?
-    @State private var myWorks: [Illust] = []
     @StateObject private var toast = ToastPresenter()
 
     private var followedCount: Int {
@@ -76,12 +74,8 @@ struct SettingsScreen: View {
         .modifier(ToastOverlay(presenter: toast))
         .task(id: "\(auth.isLoggedIn)|\(auth.userId)") {
             myProfile = nil
-            myWorks = []
             guard auth.isLoggedIn else { return }
-            let repo = PixivRepository.shared
-            myProfile = await repo.myProfile()
-            let loaded = await repo.userIllusts(userId: auth.userId)
-            myWorks = Array(ContentFilter.visible(loaded).prefix(8))
+            myProfile = await PixivRepository.shared.myProfile()
         }
     }
 
@@ -145,26 +139,6 @@ struct SettingsScreen: View {
                     BioText(text: comment, maxLines: 4)
                 }
 
-                if !myWorks.isEmpty {
-                    ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: 8) {
-                            ForEach(myWorks) { work in
-                                Button {
-                                    Haptics.shared.impact(.light)
-                                    onOpenDetail(work)
-                                } label: {
-                                    RemoteImage(url: work.coverUrl, contentMode: .fill) {
-                                        colors.surfaceVariant
-                                    }
-                                    .frame(width: 96, height: 132)
-                                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                }
             }
         }
     }

@@ -160,6 +160,8 @@ struct RootView: View {
             router.push(.aiSettings)
         case "settings":
             router.push(.settings)
+        case "account":
+            router.push(.account)
         case "login":
             router.push(.login)
         case "user":
