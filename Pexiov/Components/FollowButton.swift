@@ -74,7 +74,8 @@ struct AuthorRow: View {
     private let repository = PixivRepository.shared
 
     private var metaText: String {
-        "UID \(userId)" + (meta.isEmpty ? "" : " · \(meta)")
+        let uid = userId > 0 ? "UID \(userId)" : I18n.t("UID 未知")
+        return uid + (meta.isEmpty ? "" : " · \(meta)")
     }
 
     var body: some View {

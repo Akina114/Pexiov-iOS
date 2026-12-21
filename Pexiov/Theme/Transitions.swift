@@ -35,6 +35,7 @@ enum ZoomContext {
 
     static func user(_ userId: Int64) -> String { "user-\(userId)" }
     static func related(_ illustId: Int64) -> String { "related-\(illustId)" }
+    static func authorWorks(_ illustId: Int64) -> String { "authorWorks-\(illustId)" }
 
     static func sourceID(context: String, illustId: Int64) -> String {
         "\(context)-\(illustId)"

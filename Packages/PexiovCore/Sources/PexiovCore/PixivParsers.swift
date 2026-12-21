@@ -267,6 +267,68 @@ public enum PixivParsers {
         return stringOrEmpty(b, "image")
     }
 
+    /// 画师全部作品 id：`ajax/user/{id}/profile/all` 的 `body.illusts` 键；
+    /// 排除当前作品，按 id 倒序取前 limit 个。
+    public static func parseUserWorkIds(_ body: String, excludeId: Int64 = 0, limit: Int = 12) -> [Int64] {
+        guard let root = parseObject(body),
+              let b = root["body"] as? [String: Any],
+              let illusts = b["illusts"] as? [String: Any] else { return [] }
+        return illusts.keys
+            .compactMap { Int64($0) }
+            .filter { $0 > 0 && $0 != excludeId }
+            .sorted(by: >)
+            .prefix(max(limit, 0))
+            .map { $0 }
+    }
+
+    /// 画师作品列表：`ajax/user/{id}/profile/illusts` 的 `body.works`（按 id 倒序取前 limit 个）。
+    public static func parseUserWorks(_ body: String, limit: Int = 12) -> [Illust] {
+        guard let root = parseObject(body),
+              let b = root["body"] as? [String: Any],
+              let works = b["works"] as? [String: Any] else { return [] }
+        let items: [Illust] = works.compactMap { key, value in
+            guard let w = value as? [String: Any] else { return nil }
+            let url = stringOrEmpty(w, "url")
+            guard !url.isEmpty else { return nil }
+            let id = Int64(stringOrEmpty(w, "id")) ?? Int64(key) ?? 0
+            guard id > 0 else { return nil }
+            return Illust(
+                rank: 1,
+                id: id,
+                title: stringOrEmpty(w, "title"),
+                userName: stringOrEmpty(w, "userName"),
+                userId: longOrZero(w, "userId"),
+                tags: workTagNames(w),
+                width: 0,
+                height: 0,
+                viewCount: 0,
+                thumbUrl: url.replacingOccurrences(of: "/c/250x250_80_a2/", with: "/c/540x540_70/"),
+                type: intOrZero(w, "illustType"),
+                pageCount: max(flexIntOr(w, "pageCount", 1), 1),
+                xRestrict: intOrZero(w, "xRestrict"),
+                aiType: intOrZero(w, "aiType")
+            )
+        }
+        return Array(items.sorted { $0.id > $1.id }.prefix(max(limit, 0)))
+    }
+
+    /// 标签数组兼容字符串与 `{name}` / `{tag}` 对象两种写法。
+    private static func workTagNames(_ obj: [String: Any]) -> [String] {
+        guard let arr = obj["tags"] as? [Any] else { return [] }
+        return arr.compactMap { item in
+            let name: String
+            if let tagObj = item as? [String: Any] {
+                let byName = stringOrEmpty(tagObj, "name")
+                name = byName.isEmpty ? stringOrEmpty(tagObj, "tag") : byName
+            } else if let s = item as? String {
+                name = s
+            } else {
+                return nil
+            }
+            return name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : name
+        }
+    }
+
     // ── JSON 兼容工具（口径对齐 Gson） ───────────────────────────────────
 
     static func parseObject(_ body: String) -> [String: Any]? {

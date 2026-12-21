@@ -460,9 +460,10 @@ struct FavoriteBadge: View {
     }
 }
 
-/// 标签芯片流式布局（对应 Compose `FlowRow`）。
+/// 标签芯片流式布局（对应 Compose `FlowRow`；`maxRows` 有值时超出部分不显示）。
 struct ChipFlowLayout: Layout {
     var spacing: CGFloat = 6
+    var maxRows: Int? = nil
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let maxWidth = proposal.width ?? .greatestFiniteMagnitude
@@ -470,9 +471,12 @@ struct ChipFlowLayout: Layout {
         var y: CGFloat = 0
         var rowHeight: CGFloat = 0
         var maxRowWidth: CGFloat = 0
+        var row = 0
         for subview in subviews {
             let size = subview.sizeThatFits(.unspecified)
             if x > 0, x + size.width > maxWidth {
+                row += 1
+                if let maxRows, row >= maxRows { break }
                 x = 0
                 y += rowHeight + spacing
                 rowHeight = 0
@@ -488,12 +492,23 @@ struct ChipFlowLayout: Layout {
         var x = bounds.minX
         var y = bounds.minY
         var rowHeight: CGFloat = 0
+        var row = 0
+        var overflow = false
         for subview in subviews {
             let size = subview.sizeThatFits(.unspecified)
             if x > bounds.minX, x + size.width > bounds.maxX {
+                row += 1
+                if let maxRows, row >= maxRows { overflow = true }
                 x = bounds.minX
                 y += rowHeight + spacing
                 rowHeight = 0
+            }
+            if overflow {
+                subview.place(
+                    at: CGPoint(x: bounds.maxX + 10_000, y: bounds.maxY + 10_000),
+                    proposal: ProposedViewSize(width: 0, height: 0)
+                )
+                continue
             }
             subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
             x += size.width + spacing

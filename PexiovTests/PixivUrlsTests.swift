@@ -118,4 +118,16 @@ final class PixivUrlsTests: XCTestCase {
         )
         XCTAssertEqual(PixivUrls.novelDetail(9), "https://www.pixiv.net/ajax/novel/9")
     }
+
+    func testUserWorksEndpoints() {
+        XCTAssertEqual(PixivUrls.userWorkIds(42), "https://www.pixiv.net/ajax/user/42/profile/all")
+        XCTAssertEqual(
+            PixivUrls.userWorks(42, ids: [101, 99]),
+            "https://www.pixiv.net/ajax/user/42/profile/illusts?ids%5B%5D=101&ids%5B%5D=99&work_category=illustManga&is_first_page=1"
+        )
+        XCTAssertEqual(
+            PixivUrls.userWorks(42, ids: []),
+            "https://www.pixiv.net/ajax/user/42/profile/illusts?work_category=illustManga&is_first_page=1"
+        )
+    }
 }

@@ -234,4 +234,40 @@ final class PixivParsersTests: XCTestCase {
         XCTAssertEqual(items[0].pageCount, 12)
         XCTAssertEqual(items[0].pageLabel, "12P")
     }
+
+    func testParseUserWorkIdsExcludesCurrentAndSortsDescending() {
+        let body = """
+            {"body":{"illusts":{"100":{},"300":{},"200":{},"bad":{}}}}
+        """
+        XCTAssertEqual(PixivParsers.parseUserWorkIds(body, excludeId: 200, limit: 2), [300, 100])
+        XCTAssertEqual(PixivParsers.parseUserWorkIds(body), [300, 200, 100])
+        XCTAssertEqual(PixivParsers.parseUserWorkIds("{}"), [])
+        XCTAssertEqual(PixivParsers.parseUserWorkIds("not json"), [])
+    }
+
+    func testParseUserWorksParsesWorksAndUpgradesThumb() {
+        let body = """
+            {"body":{"works":{
+              "101":{"id":"101","title":"A","userName":"u","userId":"7","illustType":1,"pageCount":"4","xRestrict":1,"aiType":2,
+                     "url":"https://i.pximg.net/c/250x250_80_a2/img-master/101_p0_square1200.jpg",
+                     "tags":["猫",{"name":"女の子"},{"tag":"old"}]},
+              "102":{"id":"102","title":"B","userName":"u","url":"https://i.pximg.net/c/250x250_80_a2/img-master/102_p0_square1200.jpg","tags":[]},
+              "103":{"id":"103","title":"no url"}
+            }}}
+        """
+        let works = PixivParsers.parseUserWorks(body)
+        XCTAssertEqual(works.count, 2)
+        XCTAssertEqual(works.map(\.id), [102, 101])
+        XCTAssertEqual(works[1].title, "A")
+        XCTAssertEqual(works[1].userId, 7)
+        XCTAssertEqual(works[1].type, 1)
+        XCTAssertEqual(works[1].pageCount, 4)
+        XCTAssertEqual(works[1].xRestrict, 1)
+        XCTAssertEqual(works[1].aiType, 2)
+        XCTAssertEqual(works[1].tags, ["猫", "女の子", "old"])
+        XCTAssertEqual(works[1].thumbUrl, "https://i.pximg.net/c/540x540_70/img-master/101_p0_square1200.jpg")
+        XCTAssertEqual(works[0].pageCount, 1)
+        XCTAssertEqual(PixivParsers.parseUserWorks(body, limit: 1).map(\.id), [102])
+        XCTAssertEqual(PixivParsers.parseUserWorks("{}"), [])
+    }
 }

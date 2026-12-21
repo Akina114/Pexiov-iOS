@@ -116,6 +116,18 @@ public enum PixivUrls {
         "\(webBase)/ajax/user/\(userId)?full=1&lang=zh"
     }
 
+    /// 画师全部作品 id（网页 `ajax/user/{id}/profile/all`）。
+    public static func userWorkIds(_ userId: Int64) -> String {
+        "\(webBase)/ajax/user/\(userId)/profile/all"
+    }
+
+    /// 按 id 批量拉作品详情（网页 `ajax/user/{id}/profile/illusts`）。
+    public static func userWorks(_ userId: Int64, ids: [Int64]) -> String {
+        let query = ids.map { "ids%5B%5D=\($0)" }.joined(separator: "&")
+        let prefix = query.isEmpty ? "" : "\(query)&"
+        return "\(webBase)/ajax/user/\(userId)/profile/illusts?\(prefix)work_category=illustManga&is_first_page=1"
+    }
+
     /// 登录态搜索接口。sort：0 = 热门、1 = 日期递减、2 = 日期递增。
     /// 第 1 页热度走 popular-preview（该接口不带日期区间，与原版一致）；
     /// 后续页只有会员才走 popular_desc 全量热度，非会员返回 nil 表示「非会员热度已到底」。

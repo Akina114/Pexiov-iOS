@@ -581,6 +581,33 @@ actor PixivRepository {
         }
     }
 
+    /// 画师的其他作品（网页，未登录可用）：先拿该作者全部作品 id，再按 id 批量水合。
+    func userWorks(userId: Int64, excludeId: Int64 = 0, limit: Int = 12) async -> [Illust] {
+        guard userId > 0 else { return [] }
+        let ids: [Int64]
+        do {
+            ids = PixivParsers.parseUserWorkIds(
+                try await webGet(PixivUrls.userWorkIds(userId)),
+                excludeId: excludeId,
+                limit: limit
+            )
+        } catch {
+            return []
+        }
+        guard !ids.isEmpty else { return [] }
+        do {
+            let body = try await webGet(PixivUrls.userWorks(userId, ids: ids))
+            return PixivParsers.parseUserWorks(body, limit: limit).map { work in
+                guard work.userId == 0 else { return work }
+                var copy = work
+                copy.userId = userId
+                return copy
+            }
+        } catch {
+            return []
+        }
+    }
+
     /// 单独取画师头像（网页 ajax/user，未登录也能用）。
     func userAvatar(userId: Int64) async -> String {
         if userId <= 0 { return "" }

@@ -123,4 +123,10 @@ import Testing
         #expect(PixivUrls.novelSearch(query: "#猫") == "https://www.pixiv.net/ajax/search/novels/%E7%8C%AB?word=%E7%8C%AB&order=date_d&mode=all&p=1&s_mode=s_tag_full")
         #expect(PixivUrls.novelDetail(9) == "https://www.pixiv.net/ajax/novel/9")
     }
+
+    @Test func userWorksEndpoints() {
+        #expect(PixivUrls.userWorkIds(42) == "https://www.pixiv.net/ajax/user/42/profile/all")
+        #expect(PixivUrls.userWorks(42, ids: [101, 99]) == "https://www.pixiv.net/ajax/user/42/profile/illusts?ids%5B%5D=101&ids%5B%5D=99&work_category=illustManga&is_first_page=1")
+        #expect(PixivUrls.userWorks(42, ids: []) == "https://www.pixiv.net/ajax/user/42/profile/illusts?work_category=illustManga&is_first_page=1")
+    }
 }
