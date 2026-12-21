@@ -131,6 +131,16 @@ struct SettingsPageScreen: View {
     @ViewBuilder
     private var appearanceGroup: some View {
         SettingsGroup(title: I18n.t("外观")) {
+            SwitchRow(
+                title: I18n.t("深色主题"),
+                summary: I18n.t("手动切换深色 / 浅色外观"),
+                isOn: Binding(
+                    get: { settings.darkTheme },
+                    set: { settings.updateDarkTheme($0) }
+                )
+            )
+            .preferenceClip(.first)
+
             MenuRow(title: I18n.t("语言"), summary: languageSummary) {
                 ForEach(AppLanguage.allCases, id: \.self) { language in
                     Button {
@@ -144,7 +154,7 @@ struct SettingsPageScreen: View {
                     }
                 }
             }
-            .preferenceClip(.first)
+            .preferenceClip(.middle)
 
             MenuRow(title: I18n.t("默认启动页"), summary: I18n.t("下次启动时生效喵"), valueText: settings.startTab.label) {
                 ForEach(HomeTab.allCases, id: \.self) { tab in
