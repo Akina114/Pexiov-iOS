@@ -325,4 +325,19 @@ enum AiTranslationCache {
             for f in files { try? FileManager.default.removeItem(at: f) }
         }
     }
+
+    static func stats() -> (count: Int, bytes: Int64) {
+        let dir = directory()
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: dir,
+            includingPropertiesForKeys: [.fileSizeKey]
+        ) else { return (0, 0) }
+        var count = 0
+        var bytes: Int64 = 0
+        for file in files {
+            if file.pathExtension == "txt" { count += 1 }
+            bytes += Int64((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+        return (count, bytes)
+    }
 }

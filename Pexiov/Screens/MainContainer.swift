@@ -13,10 +13,10 @@ struct MainContainer: View {
     @ObservedObject private var settings = SettingsStore.shared
     @ObservedObject private var navState = TabletNavState.shared
 
-    // 默认落在推荐 tab；UI 自动化可通过启动参数 `-pexiovInitialTab 1` 直达指定 tab。
-    @State private var tab = min(max(UserDefaults.standard.integer(forKey: "pexiovInitialTab"), 0), 4)
-    @State private var pagerSelection: Int? = min(max(UserDefaults.standard.integer(forKey: "pexiovInitialTab"), 0), 4)
-    @State private var pagerProgress: CGFloat = CGFloat(min(max(UserDefaults.standard.integer(forKey: "pexiovInitialTab"), 0), 4))
+    // 默认落在启动页偏好（未设置则推荐）；UI 自动化可通过启动参数 `-pexiovInitialTab 1` 直达指定 tab。
+    @State private var tab: Int
+    @State private var pagerSelection: Int?
+    @State private var pagerProgress: CGFloat
     @State private var programmaticPaging = false
     @State private var dateSheetOpen = false
     @State private var scrollOffsets: [Int: CGFloat] = [:]
@@ -25,6 +25,19 @@ struct MainContainer: View {
     @StateObject private var feedVM = FeedViewModel()
 
     private let titles = ["推荐", "排行", "动态", "星标", "我的"]
+
+    init() {
+        let defaults = UserDefaults.standard
+        let start: Int
+        if defaults.object(forKey: "pexiovInitialTab") != nil {
+            start = min(max(defaults.integer(forKey: "pexiovInitialTab"), 0), 4)
+        } else {
+            start = SettingsStore.shared.startTab.index
+        }
+        _tab = State(initialValue: start)
+        _pagerSelection = State(initialValue: start)
+        _pagerProgress = State(initialValue: CGFloat(start))
+    }
 
     private var isWide: Bool { metrics.isWide }
     private var railWidth: CGFloat {
@@ -101,7 +114,6 @@ struct MainContainer: View {
                                 SettingsScreen(
                                     onOpenAbout: { router.push(.about) },
                                     onLogin: { router.push(.login) },
-                                    onOpenAiTranslate: { router.push(.aiSettings) },
                                     onOpenMutes: { router.push(.mutes) },
                                     onOpenHistory: { router.push(.history) },
                                     onOpenSeriesShelf: { router.push(.seriesShelf) },
@@ -110,7 +122,8 @@ struct MainContainer: View {
                                     onOpenAccount: { router.push(.account) },
                                     onOpenTokenLogin: { router.push(.tokenLogin) },
                                     onOpenDownloads: { router.push(.downloads) },
-                                    onOpenNotify: { router.push(.notify) },
+                                    onOpenSettings: { router.push(.settings) },
+                                    onOpenDetail: { router.pushDetail($0) },
                                     onScrollOffset: { scrollOffsets[4] = $0 }
                                 )
                                 .frame(width: pagerGeo.size.width, height: pagerGeo.size.height)
@@ -234,7 +247,6 @@ struct MainContainer: View {
             SettingsScreen(
                 onOpenAbout: { router.push(.about) },
                 onLogin: { router.push(.login) },
-                onOpenAiTranslate: { router.push(.aiSettings) },
                 onOpenMutes: { router.push(.mutes) },
                 onOpenHistory: { router.push(.history) },
                 onOpenSeriesShelf: { router.push(.seriesShelf) },
@@ -243,7 +255,8 @@ struct MainContainer: View {
                 onOpenAccount: { router.push(.account) },
                 onOpenTokenLogin: { router.push(.tokenLogin) },
                 onOpenDownloads: { router.push(.downloads) },
-                onOpenNotify: { router.push(.notify) },
+                onOpenSettings: { router.push(.settings) },
+                onOpenDetail: { router.pushDetail($0) },
                 onScrollOffset: { scrollOffsets[4] = $0 }
             )
         }

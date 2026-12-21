@@ -90,6 +90,7 @@
 		DAED60AB3D873BAAD9E446C7 /* NovelCard.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CE102EB495C52A787389F91 /* NovelCard.swift */; };
 		DEE6F907A9E938FFD614D592 /* PixivisionService.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8DD0D54713229852768FDF6A /* PixivisionService.swift */; };
 		E3FC9AF03543F24157CF8D98 /* PexiovApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = BE5146B03C2EF510B2E2762B /* PexiovApp.swift */; };
+		E464932AF05CDE68FBDD871D /* SettingsPageScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7432DC71551DCBCB28D47F6 /* SettingsPageScreen.swift */; };
 		E875DAD455A3FE4B828A0D9A /* PexiovBottomBar.swift in Sources */ = {isa = PBXBuildFile; fileRef = C8BA38E8B4FEE4A3803EA5E1 /* PexiovBottomBar.swift */; };
 		E8EE062A61A210685398F87D /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = C544B2EC7799A277D798F215 /* Keychain.swift */; };
 		EE59E995FC5F4F04E6D16DA9 /* PexiovCore in Frameworks */ = {isa = PBXBuildFile; productRef = F65D37C427BD434BC92B65BB /* PexiovCore */; };
@@ -190,6 +191,7 @@
 		ED5DEC3869CFF2EDB8AFCD90 /* AuthCoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthCoreTests.swift; sourceTree = "<group>"; };
 		EFF90704AE1A9E4242DD7D09 /* MuteScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuteScreen.swift; sourceTree = "<group>"; };
 		F1F2EA9B823154FF4F4068B8 /* FollowService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FollowService.swift; sourceTree = "<group>"; };
+		F7432DC71551DCBCB28D47F6 /* SettingsPageScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPageScreen.swift; sourceTree = "<group>"; };
 		F909AD444887EFADCE9B558C /* MainContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainContainer.swift; sourceTree = "<group>"; };
 		FB99EDDBDADFA7A8705BF804 /* NovelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NovelTests.swift; sourceTree = "<group>"; };
 		FC0DBD418F058903D40FACEE /* IllustTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = IllustTests.swift; sourceTree = "<group>"; };
@@ -371,6 +373,7 @@
 				B0EAF3570DB5CC6D7BE31617 /* SearchScreen.swift */,
 				485A850D8FD66E29E2EF6AE7 /* SearchWidgets.swift */,
 				44890894D0270883AF42BFD7 /* SeriesScreen.swift */,
+				F7432DC71551DCBCB28D47F6 /* SettingsPageScreen.swift */,
 				4B5E2CF885A2FC5AE19BF17D /* SettingsScreen.swift */,
 				B3C8BE5B3495B01AC498783C /* UserScreen.swift */,
 			);
@@ -582,6 +585,7 @@
 				06CB8122AD69C9DED91A0BC8 /* SeriesScreen.swift in Sources */,
 				3EC7CC65DF37C3F5B8C95E4F /* SeriesService.swift in Sources */,
 				25AF064A0FDB2005C746C50F /* SeriesStore.swift in Sources */,
+				E464932AF05CDE68FBDD871D /* SettingsPageScreen.swift in Sources */,
 				1D7B03D3763071245548E600 /* SettingsScreen.swift in Sources */,
 				D31EF2DCEFAFB255C061326D /* SettingsStore.swift in Sources */,
 				22000A2F9B937A04B8220412 /* Shaders.metal in Sources */,

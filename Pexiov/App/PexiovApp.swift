@@ -25,7 +25,11 @@ struct RootView: View {
     @Namespace private var zoomNamespace
     @ObservedObject private var settings = SettingsStore.shared
     @ObservedObject private var auth = AuthManager.shared
+    @Environment(\.openURL) private var openURL
     @State private var didApplyLaunchRoute = false
+    @State private var didCheckAutoUpdate = false
+    @State private var updateRelease: UpdateChecker.Release?
+    @State private var showUpdateAlert = false
 
     var body: some View {
         GeometryReader { geo in
@@ -62,8 +66,32 @@ struct RootView: View {
                 #if DEBUG
                 await applyLaunchRouteIfNeeded()
                 #endif
+                await checkAutoUpdateIfNeeded()
+            }
+            .alert(
+                updateRelease.map { "发现新版本 v\($0.version)" } ?? "发现新版本",
+                isPresented: $showUpdateAlert
+            ) {
+                Button("去下载") {
+                    if let urlString = updateRelease?.url, let url = URL(string: urlString) {
+                        openURL(url)
+                    }
+                }
+                Button("稍后", role: .cancel) {}
+            } message: {
+                Text(updateRelease?.notes.isEmpty == false
+                     ? String((updateRelease?.notes ?? "").prefix(200))
+                     : "有新版本可用")
             }
         }
+    }
+
+    private func checkAutoUpdateIfNeeded() async {
+        guard SettingsStore.shared.autoUpdateCheck, !didCheckAutoUpdate else { return }
+        didCheckAutoUpdate = true
+        guard let release = try? await UpdateChecker.latest() else { return }
+        updateRelease = release
+        showUpdateAlert = true
     }
 
     /// 仅 DEBUG：UI 验收可通过启动参数直达页面（`-pexiovInitialRoute search|about|ai|login|user:<id>|detail:<id>|novel:<id>`）。
@@ -169,6 +197,8 @@ struct RootView: View {
                 DownloadsScreen()
             case .notify:
                 NotifyScreen()
+            case .settings:
+                SettingsPageScreen()
             case .user(let userId):
                 UserScreen(userId: userId)
             case .novel(let novel):

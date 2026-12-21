@@ -7,6 +7,8 @@ enum PrefsKeys {
     // ── app_settings ──────────────────────────────────────────
     static let masterImage = "master_image"
     static let haptic = "haptic"
+    static let autoUpdateCheck = "auto_update_check"
+    static let startTab = "start_tab"
     static let r18Enabled = "r18_enabled"
     static let r18gEnabled = "r18g_enabled"
     static let showAi = "show_ai"

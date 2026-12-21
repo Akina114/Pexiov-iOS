@@ -1,6 +1,40 @@
 import SwiftUI
 import PexiovCore
 
+/// 主页 Tab（持久化 id，不依赖索引）。
+enum HomeTab: String, CaseIterable, Hashable {
+    case recommend
+    case ranking
+    case feed
+    case favorites
+    case profile
+
+    var label: String {
+        switch self {
+        case .recommend: return "推荐"
+        case .ranking: return "排行"
+        case .feed: return "动态"
+        case .favorites: return "星标"
+        case .profile: return "我的"
+        }
+    }
+
+    var index: Int {
+        switch self {
+        case .recommend: return 0
+        case .ranking: return 1
+        case .feed: return 2
+        case .favorites: return 3
+        case .profile: return 4
+        }
+    }
+
+    static func fromId(_ value: String?) -> HomeTab {
+        guard let value, let tab = HomeTab(rawValue: value) else { return .recommend }
+        return tab
+    }
+}
+
 /// 全局开关（持久化），对应 Android 原版 `data/AppSettings.kt`（PrefsKeys → SettingsStore）。
 @MainActor
 final class SettingsStore: ObservableObject {
@@ -11,6 +45,10 @@ final class SettingsStore: ObservableObject {
     /// 列表加载 1200px 长边图（关掉用 540px 缩略图）。
     @Published private(set) var masterImage: Bool = false
     @Published private(set) var haptic: Bool = true
+    /// 打开应用时自动检查更新（GitHub Releases）。
+    @Published private(set) var autoUpdateCheck: Bool = true
+    /// 默认启动页（下次启动生效）。
+    @Published private(set) var startTab: HomeTab = .recommend
     @Published private(set) var r18Enabled: Bool = false
     @Published private(set) var r18gEnabled: Bool = false
     /// 是否显示 AI 生成作品（默认显示）。
@@ -45,6 +83,12 @@ final class SettingsStore: ObservableObject {
         } else {
             haptic = true
         }
+        if defaults.object(forKey: PrefsKeys.autoUpdateCheck) != nil {
+            autoUpdateCheck = defaults.bool(forKey: PrefsKeys.autoUpdateCheck)
+        } else {
+            autoUpdateCheck = true
+        }
+        startTab = HomeTab.fromId(defaults.string(forKey: PrefsKeys.startTab))
         r18Enabled = defaults.bool(forKey: PrefsKeys.r18Enabled)
         r18gEnabled = defaults.bool(forKey: PrefsKeys.r18gEnabled)
         if r18gEnabled { r18Enabled = true }
@@ -87,6 +131,16 @@ final class SettingsStore: ObservableObject {
     func updateHaptic(_ value: Bool) {
         haptic = value
         defaults.set(value, forKey: PrefsKeys.haptic)
+    }
+
+    func updateAutoUpdateCheck(_ value: Bool) {
+        autoUpdateCheck = value
+        defaults.set(value, forKey: PrefsKeys.autoUpdateCheck)
+    }
+
+    func updateStartTab(_ value: HomeTab) {
+        startTab = value
+        defaults.set(value.rawValue, forKey: PrefsKeys.startTab)
     }
 
     func updateGridColumns(_ value: Int) {

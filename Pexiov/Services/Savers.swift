@@ -76,9 +76,12 @@ enum ImageSaver {
 enum NovelSaver {
 
     @MainActor
-    static func saveText(fileName: String, text: String) async -> Result<Void, Error> {
-        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+    static func saveText(fileName: String, subDir: String = "", text: String) async -> Result<Void, Error> {
+        var docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("NexioPixiv", isDirectory: true)
+        if !subDir.isEmpty {
+            docs = docs.appendingPathComponent(subDir, isDirectory: true)
+        }
         do {
             try FileManager.default.createDirectory(at: docs, withIntermediateDirectories: true)
             let file = docs.appendingPathComponent(fileName)

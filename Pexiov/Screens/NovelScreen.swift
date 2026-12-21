@@ -507,7 +507,11 @@ struct NovelScreen: View {
             }
             text += "PID \(snapshot.id)\n\n"
             text += content
-            let result = await NovelSaver.saveText(fileName: "pixiv_novel_\(snapshot.id).txt", text: text)
+            let result = await NovelSaver.saveText(
+                fileName: "pixiv_novel_\(snapshot.id).txt",
+                subDir: SettingsStore.shared.saveByType ? "小说" : "",
+                text: text
+            )
             switch result {
             case .success:
                 hint = "已保存到 文件 App › Pexiov › NexioPixiv"
