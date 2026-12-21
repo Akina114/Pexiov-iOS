@@ -24,6 +24,7 @@ struct SearchScreen: View {
     @State private var filterButtonFrame: CGRect = .zero
     @State private var filterDismissTask: Task<Void, Never>?
     @State private var tags: [RecommendedTag] = []
+    @State private var tagFillTask: Task<Void, Never>?
     @State private var didConsumePending = false
     @State private var searchTask: Task<Void, Never>?
     @State private var searchFieldFrame: CGRect = .zero
@@ -542,6 +543,22 @@ struct SearchScreen: View {
             } else {
                 tags = fallback
             }
+        }
+        scheduleTagCoverFill()
+    }
+
+    /// 首屏封面偶发被限流拉空：停几秒后只对空的那几格低并发补一轮（对应原版 LaunchedEffect(tags)）。
+    private func scheduleTagCoverFill() {
+        tagFillTask?.cancel()
+        guard tags.contains(where: { $0.thumbUrl.isEmpty }) else { return }
+        tagFillTask = Task {
+            try? await Task.sleep(nanoseconds: 3_500_000_000)
+            guard !Task.isCancelled else { return }
+            let current = tags
+            guard current.contains(where: { $0.thumbUrl.isEmpty }) else { return }
+            let filled = await repository.fillTagCovers(current)
+            guard !Task.isCancelled, filled.contains(where: { !$0.thumbUrl.isEmpty }) else { return }
+            tags = filled
         }
     }
 

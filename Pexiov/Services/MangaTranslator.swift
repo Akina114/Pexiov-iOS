@@ -226,7 +226,7 @@ enum MangaTranslator {
                 let (index, line, issue) = result
                 if progress.lines.indices.contains(index) {
                     progress.lines[index] = line
-                    if let line {
+                    if line != nil {
                         progress.issues.removeValue(forKey: index)
                     } else {
                         let resolved = issue ?? .format

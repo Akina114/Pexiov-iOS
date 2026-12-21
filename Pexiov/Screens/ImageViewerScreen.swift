@@ -27,6 +27,8 @@ struct ImageViewerScreen: View {
     @State private var showThumbs = false
     @State private var saving = false
     @State private var saveState: String?
+    @State private var showPagePicker = false
+    @State private var pickerSelection: Set<Int> = []
     @State private var scrollID: Int?
     @State private var scale: CGFloat = 1
     @State private var offset: CGSize = .zero
@@ -176,9 +178,15 @@ struct ImageViewerScreen: View {
                         .frame(maxHeight: .infinity, alignment: .bottom)
                         .allowsHitTesting(false)
                 }
+
+                if showPagePicker {
+                    pagePickerOverlay
+                        .transition(.opacity)
+                }
             }
             .animation(reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.25), value: chromeVisible)
             .animation(reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.25), value: showThumbs)
+            .animation(reduceMotion ? .easeOut(duration: 0.15) : .easeInOut(duration: 0.2), value: showPagePicker)
         }
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
@@ -316,6 +324,11 @@ struct ImageViewerScreen: View {
                     savePages([currentPage])
                 }
                 if pages.count > 1 {
+                    Button(I18n.t("选择页码下载")) {
+                        pickerSelection = [currentPage]
+                        showThumbs = false
+                        showPagePicker = true
+                    }
                     Button(I18n.f("保存全部（{0} 页）", String(describing: pages.count))) {
                         savePages(Array(pages.indices))
                     }
@@ -622,6 +635,106 @@ struct ImageViewerScreen: View {
     }
 
     // MARK: - 保存
+
+    /// 选择页码下载：缩略图网格多选，确认后保存所选页到相册（对应原版 `DownloadPagePicker`）。
+    private var pagePickerOverlay: some View {
+        let thumbs = thumbsResolved
+        let allSelected = pickerSelection.count == pages.count
+        let columns = [GridItem(.adaptive(minimum: 72), spacing: 8)]
+        return ZStack {
+            Color.black.opacity(0.55)
+                .ignoresSafeArea()
+                .onTapGesture { showPagePicker = false }
+            VStack(spacing: 12) {
+                HStack(alignment: .center, spacing: 8) {
+                    Text(I18n.t("选择页码下载"))
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(Color.white)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Button {
+                        Haptics.shared.impact(.light)
+                        pickerSelection = allSelected ? [] : Set(pages.indices)
+                    } label: {
+                        Text(allSelected ? I18n.t("取消全选") : I18n.t("全选"))
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(Color(hex: 0x8AB4FF))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                }
+                ScrollView {
+                    LazyVGrid(columns: columns, spacing: 8) {
+                        ForEach(0..<pages.count, id: \.self) { index in
+                            let checked = pickerSelection.contains(index)
+                            Button {
+                                Haptics.shared.impact(.light)
+                                if checked {
+                                    pickerSelection.remove(index)
+                                } else {
+                                    pickerSelection.insert(index)
+                                }
+                            } label: {
+                                ZStack(alignment: .bottomLeading) {
+                                    RemoteImage(
+                                        url: thumbs.indices.contains(index) ? thumbs[index] : "",
+                                        contentMode: .fill
+                                    ) {
+                                        Color.white.opacity(0.12)
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                    .aspectRatio(0.8, contentMode: .fit)
+                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                    .overlay(
+                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                            .stroke(Color(hex: 0x8AB4FF), lineWidth: checked ? 3 : 0)
+                                    )
+                                    Text(checked ? "✓ \(index + 1)" : "\(index + 1)")
+                                        .font(.system(size: 12, weight: .medium))
+                                        .foregroundStyle(Color.white)
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 2)
+                                        .background(
+                                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                .fill(Color.black.opacity(0.72))
+                                        )
+                                        .padding(5)
+                                }
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(I18n.f("第 {0} 页", String(describing: index + 1)))
+                            .accessibilityAddTraits(checked ? .isSelected : [])
+                        }
+                    }
+                }
+                .frame(maxHeight: 380)
+                HStack(spacing: 10) {
+                    FlatTextButton(text: I18n.t("取消"), fullWidth: true) {
+                        showPagePicker = false
+                    }
+                    FlatTextButton(
+                        text: "\(I18n.t("下载")) (\(pickerSelection.count)/\(pages.count))",
+                        primary: true,
+                        enabled: !pickerSelection.isEmpty && !saving,
+                        fullWidth: true
+                    ) {
+                        let picked = pickerSelection.sorted()
+                        showPagePicker = false
+                        savePages(picked)
+                    }
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: 420)
+            .background(
+                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    .fill(Color(hex: 0x1C1C22))
+            )
+            .padding(.horizontal, 20)
+            .padding(.vertical, 24)
+        }
+    }
 
     private func savePages(_ indices: [Int]) {
         if saving || indices.isEmpty { return }

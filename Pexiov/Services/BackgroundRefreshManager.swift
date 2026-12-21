@@ -87,7 +87,7 @@ final class BackgroundRefreshManager {
         let first = fresh[0]
         let title = fresh.count == 1 ? I18n.f("{0} 有新作", String(describing: first.userName)) : I18n.f("关注的新作 {0} 件", String(describing: fresh.count))
         let detail = fresh.prefix(5).map { "\($0.userName)：\($0.title)" }.joined(separator: "\n")
-        await AppNotifier.post(id: "follow-new", title: title, body: detail)
+        await AppNotifier.post(id: "follow-new", title: title, body: detail, route: "artwork", payload: String(first.id))
     }
 
     // MARK: - 追更连载
@@ -124,7 +124,7 @@ final class BackgroundRefreshManager {
             let seriesTitle = pair.0.ref.title.isEmpty ? I18n.t("追更的连载") : pair.0.ref.title
             return I18n.f("《{0}》：{1}", String(describing: seriesTitle), String(describing: pair.1.title))
         }.joined(separator: "\n")
-        await AppNotifier.post(id: "series-update", title: title, body: detail)
+        await AppNotifier.post(id: "series-update", title: title, body: detail, route: "series", payload: first.0.ref.key)
     }
 
     // MARK: - Pixivision
@@ -143,7 +143,7 @@ final class BackgroundRefreshManager {
         let first = fresh[0]
         let title = fresh.count == 1 ? I18n.f("《{0}》", String(describing: first.title)) : I18n.f("Pixivision 有 {0} 篇新特辑", String(describing: fresh.count))
         let detail = fresh.prefix(5).map(\.title).joined(separator: "\n")
-        await AppNotifier.post(id: "pixivision-update", title: title, body: detail)
+        await AppNotifier.post(id: "pixivision-update", title: title, body: detail, route: "link", payload: first.url)
     }
 
     // MARK: - 应用更新
@@ -157,7 +157,9 @@ final class BackgroundRefreshManager {
         await AppNotifier.post(
             id: "app-update",
             title: I18n.f("Pexiov 有新版本 v{0}", String(describing: release.version)),
-            body: I18n.t("点击查看更新内容")
+            body: I18n.t("点击查看更新内容"),
+            route: "link",
+            payload: release.url
         )
     }
 

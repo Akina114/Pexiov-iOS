@@ -12,6 +12,7 @@ struct NovelScreen: View {
     @Environment(\.pexMetrics) private var metrics
     @Environment(\.pexiovColors) private var colors
     @ObservedObject private var ai = AiSettings.shared
+    @ObservedObject private var mutes = MuteStore.shared
 
     @State private var detail: Novel?
     @State private var error: String?
@@ -32,6 +33,31 @@ struct NovelScreen: View {
     private let repository = PixivRepository.shared
 
     private var shown: Novel { detail ?? novel }
+
+    /// 当前小说命中的本机屏蔽（小说 / 画师 / 标签）。
+    private var isMuted: Bool {
+        mutes.hidden(id: shown.id, userId: shown.userId, tags: shown.tags, novel: true)
+    }
+
+    private var isScrolled: Bool {
+        scrollOffset > 240
+    }
+
+    private var mutedEntries: [MuteEntry] {
+        var list: [MuteEntry] = []
+        if let entry = MuteEntry.novel(id: shown.id, title: shown.title), mutes.contains(entry) {
+            list.append(entry)
+        }
+        if let entry = MuteEntry.user(id: shown.userId, name: shown.userName), mutes.contains(entry) {
+            list.append(entry)
+        }
+        for tag in shown.tags {
+            if let entry = MuteEntry.tag(name: tag), mutes.contains(entry) {
+                list.append(entry)
+            }
+        }
+        return list
+    }
 
     private var paragraphs: [String] {
         guard let content = detail?.content else { return [] }
@@ -91,8 +117,15 @@ struct NovelScreen: View {
         ZStack(alignment: .top) {
             colors.pageBackground.ignoresSafeArea()
 
+            if isMuted {
+                mutedPlaceholder
+            } else {
             ScrollViewReader { proxy in
                 ScrollView(showsIndicators: false) {
+                    VStack(spacing: 0) {
+                        Color.clear
+                            .frame(height: 0)
+                            .id("novel-top")
                     LazyVStack(alignment: .leading, spacing: 12) {
                         ScrollOffsetReporter()
 
@@ -192,6 +225,7 @@ struct NovelScreen: View {
                     }
                     .padding(.horizontal, 20)
                     .padding(.top, DetailLayout.contentTopPadding(showLargeTitle: false, hasOverlayBar: true))
+                    }
                 }
                 .coordinateSpace(name: "novelScroll")
                 .trackScrollOffset { scrollOffset = $0 }
@@ -219,6 +253,19 @@ struct NovelScreen: View {
                         HistoryStore.shared.saveNovel(session: historySession, progress: latestProgress)
                     }
                 }
+                .overlay(alignment: .bottomTrailing) {
+                    if detail != nil, isScrolled {
+                        GlassIconButton(systemName: "chevron.up", label: I18n.t("回到开头")) {
+                            withAnimation(.easeInOut(duration: 0.28)) {
+                                proxy.scrollTo("novel-top", anchor: .top)
+                            }
+                        }
+                        .padding(.trailing, 16)
+                        .padding(.bottom, 16)
+                        .transition(.opacity)
+                    }
+                }
+            }
             }
 
             DetailTopBar(
@@ -226,11 +273,7 @@ struct NovelScreen: View {
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() },
-                trailing: AnyView(
-                    GlassIconButton(systemName: "arrow.down.to.line", label: I18n.t("保存为 txt")) {
-                        saveTxt()
-                    }
-                )
+                trailing: isMuted ? nil : AnyView(topTrailing)
             )
             .frame(maxWidth: .infinity, alignment: .top)
         }
@@ -281,6 +324,126 @@ struct NovelScreen: View {
                 showingTranslation = false
             }
         }
+    }
+
+    // MARK: - 顶栏菜单 / 被屏蔽占位
+
+    private var topTrailing: some View {
+        HStack(spacing: 8) {
+            Menu {
+                Button {
+                    if let entry = MuteEntry.novel(id: shown.id, title: shown.title) {
+                        mute(entry)
+                    }
+                } label: {
+                    Label(I18n.t("屏蔽此小说"), systemImage: "eye.slash")
+                }
+                if let entry = MuteEntry.user(id: shown.userId, name: shown.userName) {
+                    Button {
+                        mute(entry)
+                    } label: {
+                        Label(I18n.t("屏蔽画师"), systemImage: "person.crop.circle.badge.xmark")
+                    }
+                }
+                if !shown.tags.isEmpty {
+                    Divider()
+                    ForEach(shown.tags, id: \.self) { tag in
+                        Button {
+                            if let entry = MuteEntry.tag(name: tag) {
+                                mute(entry)
+                            }
+                        } label: {
+                            Text(I18n.f("屏蔽标签 #{0}", String(describing: tag)))
+                        }
+                    }
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(colors.onSurface)
+                    .frame(width: 40, height: 40)
+                    .contentShape(Circle())
+            }
+            .pexiovGlass(Circle())
+            .accessibilityLabel(I18n.t("屏蔽"))
+            GlassIconButton(systemName: "arrow.down.to.line", label: I18n.t("保存为 txt")) {
+                saveTxt()
+            }
+        }
+    }
+
+    private var mutedPlaceholder: some View {
+        VStack(spacing: 14) {
+            Spacer(minLength: 0)
+            Image(systemName: "eye.slash")
+                .font(.system(size: 34, weight: .regular))
+                .foregroundStyle(colors.onSurfaceVariant)
+            Text(I18n.t("此小说已被屏蔽"))
+                .font(.system(size: 15, weight: .medium))
+                .foregroundStyle(colors.onSurface)
+            if !mutedEntries.isEmpty {
+                NexioCard(cornerRadius: 20, padding: 0) {
+                    VStack(spacing: 0) {
+                        ForEach(Array(mutedEntries.enumerated()), id: \.element.key) { index, entry in
+                            HStack(spacing: 10) {
+                                Image(systemName: mutedIcon(entry.kind))
+                                    .font(.system(size: 14, weight: .semibold))
+                                    .foregroundStyle(colors.onSurfaceVariant)
+                                    .frame(width: 22)
+                                Text(mutedLabel(entry))
+                                    .font(.system(size: 13))
+                                    .foregroundStyle(colors.onSurface)
+                                    .lineLimit(1)
+                                Spacer(minLength: 0)
+                                FlatTextButton(text: I18n.t("解除")) {
+                                    Haptics.shared.impact(.light)
+                                    withAnimation(.easeOut(duration: 0.18)) {
+                                        mutes.setMuted(entry, false)
+                                    }
+                                }
+                            }
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            if index < mutedEntries.count - 1 {
+                                Rectangle()
+                                    .fill(colors.dividerLine)
+                                    .frame(height: 0.6)
+                                    .padding(.horizontal, 14)
+                            }
+                        }
+                    }
+                }
+                .padding(.horizontal, 24)
+            }
+            FlatTextButton(text: I18n.t("返回"), primary: true) {
+                router.pop()
+            }
+            .padding(.top, 4)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, DetailLayout.contentTopPadding(showLargeTitle: false, hasOverlayBar: true))
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    private func mutedIcon(_ kind: MuteKind) -> String {
+        switch kind {
+        case .work, .novel: return "eye.slash"
+        case .user: return "person.crop.circle.badge.xmark"
+        case .tag: return "number"
+        }
+    }
+
+    private func mutedLabel(_ entry: MuteEntry) -> String {
+        switch entry.kind {
+        case .tag: return "#\(entry.label)"
+        default: return entry.label
+        }
+    }
+
+    private func mute(_ entry: MuteEntry) {
+        Haptics.shared.impact(.light)
+        mutes.setMuted(entry, true)
     }
 
     // MARK: - 卡片

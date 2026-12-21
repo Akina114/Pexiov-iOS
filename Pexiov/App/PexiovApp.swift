@@ -22,11 +22,12 @@ struct PexiovApp: App {
 /// NavigationStack 承载二级页面栈（路由在 AppRouter）。
 @MainActor
 struct RootView: View {
-    @StateObject private var router = AppRouter()
+    @StateObject private var router = AppRouter.shared
     @Namespace private var zoomNamespace
     @ObservedObject private var settings = SettingsStore.shared
     @ObservedObject private var auth = AuthManager.shared
     @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
     @State private var didApplyLaunchRoute = false
     @State private var didCheckAutoUpdate = false
     @State private var didEvaluateGuide = false
@@ -84,6 +85,12 @@ struct RootView: View {
             }
             .onOpenURL { url in
                 handleExternalLink(url)
+            }
+            .onChange(of: scenePhase) { oldPhase, newPhase in
+                // 从后台回到前台时再检查一次更新（对应原版「打开应用或从后台返回时」）。
+                if newPhase == .active, oldPhase == .background {
+                    Task { await checkAutoUpdateIfNeeded(force: true) }
+                }
             }
             .alert(
                 updateRelease.map { I18n.f("发现新版本 v{0}", String(describing: $0.version)) } ?? I18n.t("发现新版本"),
@@ -179,9 +186,13 @@ struct RootView: View {
         }
     }
 
-    private func checkAutoUpdateIfNeeded() async {
-        guard SettingsStore.shared.autoUpdateCheck, !didCheckAutoUpdate else { return }
-        didCheckAutoUpdate = true
+    private func checkAutoUpdateIfNeeded(force: Bool = false) async {
+        guard SettingsStore.shared.autoUpdateCheck else { return }
+        if !force {
+            guard !didCheckAutoUpdate else { return }
+            didCheckAutoUpdate = true
+        }
+        guard !showUpdateAlert else { return }
         guard let release = try? await UpdateChecker.latest() else { return }
         updateRelease = release
         showUpdateAlert = true

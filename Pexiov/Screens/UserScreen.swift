@@ -8,6 +8,7 @@ struct UserScreen: View {
     let userId: Int64
 
     @EnvironmentObject private var router: AppRouter
+    @Environment(\.openURL) private var openURL
     @Environment(\.pexMetrics) private var metrics
     @Environment(\.pexiovColors) private var colors
     @ObservedObject private var auth = AuthManager.shared
@@ -116,7 +117,14 @@ struct UserScreen: View {
                 title: profile?.name ?? I18n.t("画师"),
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
-                onBack: { router.pop() }
+                onBack: { router.pop() },
+                trailing: AnyView(
+                    GlassIconButton(systemName: "safari", label: I18n.t("在浏览器打开")) {
+                        if let url = URL(string: "https://www.pixiv.net/users/\(userId)") {
+                            openURL(url)
+                        }
+                    }
+                )
             )
             .frame(maxWidth: .infinity, alignment: .top)
         }

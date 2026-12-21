@@ -50,8 +50,11 @@ enum Page: Hashable {
 }
 
 /// 应用路由：NavigationStack 的 path + push / pop；退出搜索页时清空 SearchSession。
+/// 单例 `shared` 供后台/通知点击回调在 SwiftUI 之外跳转。
 @MainActor
 final class AppRouter: ObservableObject {
+    static let shared = AppRouter()
+
     @Published var path: [Page] = [] {
         didSet {
             // 无论是自定义返回按钮、popToRoot 还是系统边缘滑动返回：只要离开搜索页就清空搜索态。

@@ -168,12 +168,21 @@ actor PixivRepository {
         return PixivParsers.parseRecommendBatch(String(data: data, encoding: .utf8) ?? "")
     }
 
-    /// 推荐标签：trending-tags 拿当前热门标签，再为每个标签取热度最高作品当缩略图。
-    func recommendedTags(limit: Int = 12) async -> [RecommendedTag] {
+    /// 热门标签用的固定种子（按 pixiv 长期热度挑的，不含 R-18）；trending 不足时补齐一屏。
+    static let tagSeeds = [
+        "初音ミク", "オリジナル", "ブルーアーカイブ", "原神", "Fate/GrandOrder",
+        "女の子", "風景", "東方Project", "ウマ娘", "ポケモン",
+        "五等分の花嫁", "アイドルマスター", "アークナイツ", "イラスト", "漫画",
+        "創作", "百合", "少女",
+    ]
+
+    /// 推荐标签：trending-tags 拿当前热门标签，不足用固定种子补齐到一屏（至少 18 个），
+    /// 再并发（最多 4 路）为每个标签取热度最高作品当缩略图；封面命中 10 分钟进程内缓存。
+    func recommendedTags(limit: Int = 60) async -> [RecommendedTag] {
         guard let token = await AuthManager.shared.accessToken() else {
             return await fallbackTags(limit: limit)
         }
-        var tags: [String] = []
+        var trending: [String] = []
         do {
             var request = URLRequest(url: try url(PixivUrls.trendingTags()))
             request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
@@ -181,29 +190,81 @@ actor PixivRepository {
             request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
             let (data, response) = try await session.data(for: request)
             if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) {
-                tags = Array(PixivParsers.parseTrendingTags(String(data: data, encoding: .utf8) ?? "").prefix(limit))
+                trending = PixivParsers.parseTrendingTags(String(data: data, encoding: .utf8) ?? "")
             }
         } catch {
-            tags = []
+            trending = []
         }
+        var merged: [String] = []
+        var seen = Set<String>()
+        for tag in trending + Self.tagSeeds where seen.insert(tag).inserted {
+            merged.append(tag)
+        }
+        let finalTags = Array(merged.prefix(max(limit, 18)))
+        guard !finalTags.isEmpty else { return [] }
+        let covers = await fetchTagCovers(finalTags, maxConcurrent: 4)
+        return finalTags.map { RecommendedTag(tag: $0, thumbUrl: covers[$0] ?? "", bookmarkCount: 0) }
+    }
 
-        var result: [RecommendedTag] = []
-        for tag in tags {
-            var preview: Illust?
+    /// 给已有标签列表里缺封面的那几项补图（低并发 2 路；供标签墙首屏后延迟补一轮）。
+    func fillTagCovers(_ tags: [RecommendedTag]) async -> [RecommendedTag] {
+        let missing = tags.filter { $0.thumbUrl.isEmpty }
+        guard !missing.isEmpty else { return tags }
+        let covers = await fetchTagCovers(missing.map(\.tag), maxConcurrent: 2)
+        return tags.map { tag in
+            guard tag.thumbUrl.isEmpty, let cover = covers[tag.tag], !cover.isEmpty else { return tag }
+            var copy = tag
+            copy.thumbUrl = cover
+            return copy
+        }
+    }
+
+    /// 并发拉取标签封面（滑动窗口 maxConcurrent 路）；命中 `TagCoverCache` 直接返回。
+    private func fetchTagCovers(_ tags: [String], maxConcurrent: Int) async -> [String: String] {
+        guard !tags.isEmpty else { return [:] }
+        var out: [String: String] = [:]
+        let workers = max(1, min(maxConcurrent, tags.count))
+        await withTaskGroup(of: (String, String).self) { group in
+            var next = 0
+            func addNext() {
+                guard next < tags.count else { return }
+                let tag = tags[next]
+                next += 1
+                group.addTask { [self] in
+                    let now = Date()
+                    if let cached = TagCoverCache.shared.peek(tag, now: now) {
+                        return (tag, cached)
+                    }
+                    let cover = await self.resolveTagCover(tag: tag)
+                    if !cover.isEmpty { TagCoverCache.shared.put(tag, url: cover, now: Date()) }
+                    return (tag, cover)
+                }
+            }
+            for _ in 0..<workers { addNext() }
+            while let (tag, cover) = await group.next() {
+                out[tag] = cover
+                addNext()
+            }
+        }
+        return out
+    }
+
+    /// 标签封面：用该标签搜索结果的第一张作品缩略图（540px）；失败重试一次（间隔 400ms）。
+    private func resolveTagCover(tag: String) async -> String {
+        for attempt in 0..<2 {
             do {
-                var request = URLRequest(url: try url(PixivUrls.popularPreview(SearchQuery.tagToken(tag))))
-                request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
-                request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-                let (data, response) = try await session.data(for: request)
-                if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) {
-                    preview = PixivParsers.parseAppRanking(String(data: data, encoding: .utf8) ?? "").first
+                let list = try await searchWeb(query: SearchQuery.tagToken(tag), page: 1)
+                if let cover = list.first?.coverUrl, !cover.isEmpty {
+                    return cover
                 }
             } catch {
-                preview = nil
+                // 失败重试或放弃
             }
-            result.append(RecommendedTag(tag: tag, thumbUrl: preview?.thumbUrl ?? "", bookmarkCount: preview?.bookmarkCount ?? 0))
+            if attempt == 0 {
+                try? await Task.sleep(nanoseconds: 400_000_000)
+            }
         }
-        return result
+        return ""
     }
 
     /// 相关推荐：v2/illust/related，无需登录。
@@ -638,16 +699,18 @@ actor PixivRepository {
         }
     }
 
-    /// 未登录也能用的标签墙：固定一批热门标签，各自取搜索结果首图当缩略图。
+    /// 未登录也能用的标签墙：固定一批热门标签，并发（最多 4 路）取搜索结果首图当缩略图。
     func fallbackTags(limit: Int) async -> [RecommendedTag] {
-        let seeds = [
-            "初音ミク", "オリジナル", "ブルーアーカイブ", "原神", "Fate/GrandOrder",
-            "女の子", "風景", "東方Project", "ウマ娘", "ポケモン",
-            "五等分の花嫁", "アイドルマスター",
-        ]
-        let chosen = Array(seeds.prefix(limit))
+        let seeds = Array(Self.tagSeeds.prefix(max(limit, 0)))
+        guard !seeds.isEmpty else { return [] }
         return await withTaskGroup(of: (Int, RecommendedTag).self) { group in
-            for (index, tag) in chosen.enumerated() {
+            var next = 0
+            let workers = min(4, seeds.count)
+            func addNext() {
+                guard next < seeds.count else { return }
+                let index = next
+                let tag = seeds[index]
+                next += 1
                 group.addTask { [self] in
                     let cover: Illust?
                     do {
@@ -658,9 +721,11 @@ actor PixivRepository {
                     return (index, RecommendedTag(tag: tag, thumbUrl: cover?.thumbUrl ?? "", bookmarkCount: cover?.bookmarkCount ?? 0))
                 }
             }
-            var out = [RecommendedTag?](repeating: nil, count: chosen.count)
-            for await (index, item) in group {
+            for _ in 0..<workers { addNext() }
+            var out = [RecommendedTag?](repeating: nil, count: seeds.count)
+            while let (index, item) = await group.next() {
                 out[index] = item
+                addNext()
             }
             return out.compactMap { $0 }
         }

@@ -57,6 +57,7 @@
 		6D6F239EB6919D09EA8B3364 /* RecommendScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6BD1648D20E2AC836DE0D992 /* RecommendScreen.swift */; };
 		6FCCAB6824AAA4F248EE778F /* AppRouter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E9C4E998B13CFF222D36DD2 /* AppRouter.swift */; };
 		71B21C922F5A26CEE62DB6E5 /* AuthCoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED5DEC3869CFF2EDB8AFCD90 /* AuthCoreTests.swift */; };
+		7381A70C5B5331A200923563 /* ReleasePageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 179B3696EDB413F730BC44D7 /* ReleasePageTests.swift */; };
 		739A36E3158987B37D415C08 /* MangaRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9E0F9250680AD2BFD7B4B32 /* MangaRenderer.swift */; };
 		73CB8B56E1AC6B9D24235E46 /* PexiovNavigationRail.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17F7991445CBE5630AFE7D16 /* PexiovNavigationRail.swift */; };
 		749BF08557E779570D4587B8 /* UserScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3C8BE5B3495B01AC498783C /* UserScreen.swift */; };
@@ -115,6 +116,7 @@
 		14CFF1FC79B1F684CD2A4D01 /* UgoiraPlayerView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UgoiraPlayerView.swift; sourceTree = "<group>"; };
 		14E5022A0211C3CC62B6C863 /* UpdateChecker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UpdateChecker.swift; sourceTree = "<group>"; };
 		15A49BE6D25DFBCC0ECDA597 /* HistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryStore.swift; sourceTree = "<group>"; };
+		179B3696EDB413F730BC44D7 /* ReleasePageTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReleasePageTests.swift; sourceTree = "<group>"; };
 		17F7991445CBE5630AFE7D16 /* PexiovNavigationRail.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PexiovNavigationRail.swift; sourceTree = "<group>"; };
 		188BD9D57BC0A676B1BA8357 /* AiSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AiSettings.swift; sourceTree = "<group>"; };
 		1D38680A4359F73A7225579A /* Masonry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Masonry.swift; sourceTree = "<group>"; };
@@ -298,6 +300,7 @@
 				91A004A9E1E0EE80158AD5A3 /* PixivOriginalTests.swift */,
 				C1F6BDBA0D96CFD560DD40BC /* PixivParsersTests.swift */,
 				290BDA6D81941708AE5C62A5 /* PixivUrlsTests.swift */,
+				179B3696EDB413F730BC44D7 /* ReleasePageTests.swift */,
 				7F8DCB9CD5885007095E63B3 /* SearchRulesTests.swift */,
 			);
 			path = PexiovTests;
@@ -630,6 +633,7 @@
 				05D64035EA86A64409BD5E77 /* PixivOriginalTests.swift in Sources */,
 				0AF66FD51D492002E30E5901 /* PixivParsersTests.swift in Sources */,
 				545F93FB6375F15F9C4A525D /* PixivUrlsTests.swift in Sources */,
+				7381A70C5B5331A200923563 /* ReleasePageTests.swift in Sources */,
 				76FD97A52C70348BCC03CF8F /* SearchRulesTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
@@ -720,7 +724,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/Pexiov.entitlements;
 				CODE_SIGN_IDENTITY = "";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 158;
+				CURRENT_PROJECT_VERSION = 277;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -730,7 +734,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.5.8;
+				MARKETING_VERSION = 1.6.107;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nexio.pixiv.ios;
 				PRODUCT_NAME = Pexiov;
 				SDKROOT = iphoneos;
@@ -828,7 +832,7 @@
 				CODE_SIGN_ENTITLEMENTS = Config/Pexiov.entitlements;
 				CODE_SIGN_IDENTITY = "";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 158;
+				CURRENT_PROJECT_VERSION = 277;
 				DEVELOPMENT_TEAM = "";
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = NO;
@@ -838,7 +842,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.5.8;
+				MARKETING_VERSION = 1.6.107;
 				PRODUCT_BUNDLE_IDENTIFIER = com.nexio.pixiv.ios;
 				PRODUCT_NAME = Pexiov;
 				SDKROOT = iphoneos;

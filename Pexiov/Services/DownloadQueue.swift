@@ -172,7 +172,7 @@ final class DownloadQueue: ObservableObject {
             title = I18n.t("下载部分完成")
             body = I18n.f("已保存 {0} 页，{1} 页失败", String(describing: saved), String(describing: failed))
         }
-        Task { await AppNotifier.post(id: "download-queue-summary", title: title, body: body) }
+        Task { await AppNotifier.post(id: "download-queue-summary", title: title, body: body, route: "downloads") }
     }
 
     private func download(_ page: DownloadPage) async -> Result<Void, Error> {

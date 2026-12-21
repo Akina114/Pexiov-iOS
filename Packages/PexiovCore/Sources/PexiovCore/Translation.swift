@@ -451,7 +451,10 @@ public struct TranslationProgress: Equatable, Sendable {
     }
 
     public func encode() -> String {
-        let lineValues: [Any] = lines.map { $0 ?? NSNull() }
+        let lineValues: [Any] = lines.map { line -> Any in
+            if let line { return line }
+            return NSNull()
+        }
         let issueValues: [String: String] = Dictionary(
             uniqueKeysWithValues: issues.map { (String($0.key), $0.value.rawValue) }
         )

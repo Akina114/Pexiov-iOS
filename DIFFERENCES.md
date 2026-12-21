@@ -6,8 +6,8 @@
 - 已在 Xcode 27.3 + iOS 27.3 模拟器（iPhone 17）完成验收：
   - `xcodebuild -scheme Pexiov -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO`：BUILD SUCCEEDED
   - `xcodebuild -scheme Pexiov -destination 'generic/platform=iOS' build CODE_SIGNING_ALLOWED=NO`：BUILD SUCCEEDED
-  - `xcodebuild test`（iPhone 17 模拟器）：XCTest 63 条全部通过
-  - `swift test --package-path Packages/PexiovCore`：63 条通过
+  - `xcodebuild test`（iPhone 17 模拟器）：XCTest 70 条全部通过
+  - `swift test --package-path Packages/PexiovCore`：185 条通过
   - `Shaders.metal` 经 Metal Toolchain 编译进 `default.metallib` 成功
 - 模拟器冒烟截图对照：排行页（含倒影玻璃卡片 / 热门标签）、搜索标签墙与结果页、作品详情、全屏看图、画师页、小说阅读页、AI 翻译设置、关于页、设置页、星标空态、深色排行页。
 - 详情页主图在本机网络下需 ~17s 下载（master1200 约 1.7MB），属于网络耗时；卡片与搜索缩略图正常。
@@ -51,11 +51,12 @@
   同时将 `TagTile` 缩略图约束并裁切在卡片 frame 内，修复图片溢出导致的「热门标签」标题与上下行标签重叠。
 - 搜索页：顶栏（搜索框 / 类型 / 排序筛选）固定在上方，内容在下方滚动（热门标签仍整块 sticky 在列表顶部）；
   Android 是内容从玻璃顶栏下方穿过并由 ProgressiveBlurTopBar 实时模糊。
-- 主页四个 tab 已改为 edge-to-edge：滚动内容会滑到状态栏与顶栏下方，`MainTopBar` 的大标题随滚动折叠、切换为居中紧凑标题，
+- 主页五个 tab 已改为 edge-to-edge：滚动内容会滑到状态栏与顶栏下方，`MainTopBar` 的大标题随滚动折叠、切换为居中紧凑标题，
   模糊层（`ultraThinMaterial` + 渐变遮罩 + 表面色轻染）覆盖状态栏 + 顶栏区域实时模糊。二级页（详情 / 小说 / 画师 / AI）
   仍限制在安全区内滚动，顶栏折叠与模糊只作用于状态栏以下区域。
 - 日历弹层用系统 `.sheet`（50% detent + ultraThinMaterial 背景），选项行高与按钮布局按原版数值迁移。
-- 原版「莫奈取色」已按需求改为「深色主题」手动开关：开启为深色、关闭为浅色，通过 `preferredColorScheme` 联动语板、状态栏与系统材质；不再跟随系统外观，也没有壁纸动态取色。
+- 原版「莫奈取色」已按需改为「深色主题」手动开关（设置 → 外观首行）：开启为深色、关闭为浅色，通过 `preferredColorScheme` 联动语板、状态栏与系统材质；不再跟随系统外观，也没有壁纸动态取色。
+- 多语言：简体中文 / 繁體中文 / English / 日本語 + 跟随系统（默认跟随系统）；繁體缺词条时按常用简繁字表逐字转换，English / 日本語缺词条回落简体中文。
 - 筛选弹层、日期弹层的玻璃质感是系统 sheet 材质，不是原版 `BlurBottomSheet` 的全屏模糊采样。
 - 全屏看图：竖读用 `ScrollView` + `.scrollPosition`，侧翻用分页 `ScrollView`（`.scrollTargetBehavior(.paging)`）；
   手势复刻了双击 1x↔2.5x、捏合 1–6x、放大后拖动、单击切顶栏，未实现 Android 的越界回弹细节。
@@ -64,11 +65,13 @@
 - 宽屏判定：`宽度 >= 600` 视为平板；竖屏宽屏恒为折叠轨，横屏按展开状态避让内容（对齐原版口径）。
 
 ## 功能口径（与 Android 原版保持一致，未改动）
+- 漫画 AI 翻译按上游 1.6.107 口径移植：`MangaInk` 本机字迹检测与清字、`MangaTextLayout` 均衡排版、译文框吸附对齐 / 冲突回退、补译漏字、3 路并发（Ollama 串行）与按页进度缓存。
+- GitHub 更新检查：优先 `/releases/latest` 跳转取 tag 与 `/releases/tag/{tag}` 页面说明，信息不足时回退 API；冷启动与从后台返回时检查。
 - `next_url` 白名单前缀、非会员热度搜索前 30 且后续页返回 nil、搜索筛选翻页预算 1..10 与 20 条末页判定、
   R18 需登录 + 设置开启、AI Key 只进 Keychain、无日志输出 Key/Token、所有请求带 Referer。
 
 ## 底部安全区 / 留白
-- 主页四个 tab 用自绘水平分页（`ScrollView(.paging)` + `scrollPosition(id:)` + 四页 `HStack`）替代系统 `TabView(.page)`：
+- 主页五个 tab 用自绘水平分页（`ScrollView(.paging)` + `scrollPosition(id:)` + 五页 `HStack`）替代系统 `TabView(.page)`：
   系统分页容器会把页内容裁剪在底部安全区之上，导致底栏（Dock）下方露出约 34pt 空白；自绘分页铺满整屏，内容顶/底都 edge-to-edge，
   卡片可以滑到底栏和 home indicator 手势条后方，和原版观感一致。
 - 底栏固定在 `safeBottom + 8pt` 上方；列表底部留白为 `56 + 8 + safeBottom + 12`（自绘分页下 ScrollView 不再带自动底部 inset）。
