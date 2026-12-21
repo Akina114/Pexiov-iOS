@@ -139,7 +139,7 @@ struct RootView: View {
         showUpdateAlert = true
     }
 
-    /// 仅 DEBUG：UI 验收可通过启动参数直达页面（`-pexiovInitialRoute search|about|ai|settings|login|user:<id>|detail:<id>|novel:<id>`）。
+    /// 仅 DEBUG：UI 验收可通过启动参数直达页面（`-pexiovInitialRoute search|about|ai|settings|account|following|login|user:<id>|detail:<id>|novel:<id>`）。
     private func applyLaunchRouteIfNeeded() async {
         #if DEBUG
         if didApplyLaunchRoute { return }
@@ -162,6 +162,8 @@ struct RootView: View {
             router.push(.settings)
         case "account":
             router.push(.account)
+        case "following":
+            router.push(.following)
         case "login":
             router.push(.login)
         case "user":

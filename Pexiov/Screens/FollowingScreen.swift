@@ -117,6 +117,10 @@ struct FollowingScreen: View {
                         Task { await load(offset: failure, reset: false) }
                     }
                 }
+            } else if page == nil {
+                // 首次加载/切换分组时 page 还是 nil，不能当成“列表为空”去提示被屏蔽
+                ProgressView()
+                    .padding(.vertical, 12)
             } else if let next {
                 ProgressView()
                     .padding(.vertical, 12)
@@ -236,26 +240,33 @@ private struct FollowingCard: View {
                 .buttonStyle(.plain)
 
                 if !works.isEmpty {
+                    let items = Array(works)
+                    // 每格尺寸由透明的 1:1 Color.clear 占位撑出，图片只放在 overlay 里：
+                    // RemoteImage 在 .fill 下会按原图比例上报超出提议尺寸的大小，
+                    // 且加载前后上报尺寸不同；若让它直接参与 HStack 分配宽度会把整行撑爆溢出屏幕。
                     HStack(spacing: 6) {
-                        ForEach(Array(works)) { work in
-                            Button {
-                                Haptics.shared.impact(.light)
-                                onOpenWork(work)
-                            } label: {
-                                RemoteImage(url: work.thumbUrl, contentMode: .fill) {
-                                    colors.surfaceVariant
-                                }
-                                .aspectRatio(1, contentMode: .fit)
-                                .frame(maxWidth: .infinity)
-                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                            }
-                            .buttonStyle(.plain)
-                        }
-                        ForEach(0..<(3 - works.count), id: \.self) { _ in
+                        ForEach(0..<3, id: \.self) { index in
                             Color.clear
                                 .aspectRatio(1, contentMode: .fit)
                                 .frame(maxWidth: .infinity)
+                                .overlay {
+                                    if index < items.count {
+                                        let work = items[index]
+                                        Button {
+                                            Haptics.shared.impact(.light)
+                                            onOpenWork(work)
+                                        } label: {
+                                            RemoteImage(url: work.thumbUrl, contentMode: .fill) {
+                                                colors.surfaceVariant
+                                            }
+                                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                            .clipped()
+                                        }
+                                        .buttonStyle(.plain)
+                                    }
+                                }
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
                     }
                 }
