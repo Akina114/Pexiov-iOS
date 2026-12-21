@@ -107,6 +107,8 @@ struct MainContainer: View {
                                     onOpenSeriesShelf: { router.push(.seriesShelf) },
                                     onOpenCollections: { router.push(.collections) },
                                     onOpenFollowing: { router.push(.following) },
+                                    onOpenAccount: { router.push(.account) },
+                                    onOpenTokenLogin: { router.push(.tokenLogin) },
                                     onScrollOffset: { scrollOffsets[4] = $0 }
                                 )
                                 .frame(width: pagerGeo.size.width, height: pagerGeo.size.height)
@@ -236,6 +238,8 @@ struct MainContainer: View {
                 onOpenSeriesShelf: { router.push(.seriesShelf) },
                 onOpenCollections: { router.push(.collections) },
                 onOpenFollowing: { router.push(.following) },
+                onOpenAccount: { router.push(.account) },
+                onOpenTokenLogin: { router.push(.tokenLogin) },
                 onScrollOffset: { scrollOffsets[4] = $0 }
             )
         }

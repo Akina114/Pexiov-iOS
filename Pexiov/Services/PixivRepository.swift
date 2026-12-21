@@ -487,6 +487,63 @@ actor PixivRepository {
         return PixivParsers.parseUserPreviews(String(data: data, encoding: .utf8) ?? "")
     }
 
+    /// 自己的资料：头像、昵称、简介、作品数。未登录或失败返回 nil（对齐原版 myProfile）。
+    func myProfile() async -> MyProfile? {
+        let loggedIn = await AuthManager.shared.isLoggedIn
+        let uid = await AuthManager.shared.userId
+        guard loggedIn, uid > 0, let token = await AuthManager.shared.accessToken() else { return nil }
+        let fallbackName = await AuthManager.shared.userName
+        var info: MyProfile?
+        if let url = URL(string: "https://app-api.pixiv.net/v2/user/detail?user_id=\(uid)&filter=for_android") {
+            var request = URLRequest(url: url)
+            request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
+            request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            if let (data, response) = try? await session.data(for: request),
+               let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) {
+                info = PixivParsers.parseMyProfile(
+                    String(data: data, encoding: .utf8) ?? "",
+                    fallbackUserId: uid,
+                    fallbackName: fallbackName
+                )
+            }
+        }
+        var profile = info ?? MyProfile(userId: uid, name: fallbackName)
+        if profile.avatarUrl.isEmpty {
+            profile.avatarUrl = await fetchAvatarV1(uid: uid, token: token)
+        }
+        if profile.avatarUrl.isEmpty {
+            profile.avatarUrl = await userAvatar(userId: uid)
+        }
+        if profile.avatarUrl.isEmpty {
+            profile.avatarUrl = await AuthManager.shared.userAvatar
+        }
+        if !profile.avatarUrl.isEmpty {
+            await AuthManager.shared.rememberAvatar(uid: uid, url: profile.avatarUrl)
+        }
+        return profile
+    }
+
+    private func fetchAvatarV1(uid: Int64, token: String) async -> String {
+        guard let url = URL(string: "https://app-api.pixiv.net/v1/user/detail?user_id=\(uid)&filter=for_android") else {
+            return ""
+        }
+        var request = URLRequest(url: url)
+        request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        guard let (data, response) = try? await session.data(for: request),
+              let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+              let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return "" }
+        let body = (root["body"] as? [String: Any]) ?? root
+        guard let user = body["user"] as? [String: Any],
+              let images = user["profile_image_urls"] as? [String: Any] else { return "" }
+        if let medium = images["medium"], !(medium is NSNull), let text = medium as? String, !text.isEmpty {
+            return text
+        }
+        if let px = images["px_170x170"], !(px is NSNull), let text = px as? String { return text }
+        return ""
+    }
+
     /// 画师主页资料（网页，未登录可用）。
     func userProfile(userId: Int64) async -> UserProfile? {
         do {

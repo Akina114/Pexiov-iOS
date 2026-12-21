@@ -15,6 +15,8 @@ final class AuthManager: ObservableObject {
     @Published private(set) var userName = ""
     @Published private(set) var userId: Int64 = 0
     @Published private(set) var isPremium = false
+    @Published private(set) var accountInfo = AccountInfo()
+    @Published private(set) var userAvatar = ""
 
     private let defaults = UserDefaults.standard
     private var codeVerifier = ""
@@ -28,6 +30,19 @@ final class AuthManager: ObservableObject {
         userName = defaults.string(forKey: PrefsKeys.userName) ?? ""
         userId = Int64(defaults.string(forKey: PrefsKeys.userId) ?? "") ?? 0
         isPremium = defaults.bool(forKey: PrefsKeys.isPremium)
+        let verifiedRaw = defaults.string(forKey: PrefsKeys.accountVerified)
+        accountInfo = AccountInfo(
+            handle: defaults.string(forKey: PrefsKeys.accountHandle) ?? "",
+            email: KeychainStore.string(forKey: PrefsKeys.kcAccountEmail) ?? "",
+            verified: verifiedRaw == "true" ? true : (verifiedRaw == "false" ? false : nil),
+            rating: defaults.object(forKey: PrefsKeys.accountRating) == nil
+                ? nil
+                : defaults.integer(forKey: PrefsKeys.accountRating),
+            premium: defaults.object(forKey: PrefsKeys.isPremium) == nil ? nil : isPremium,
+            expiresAt: KeychainStore.int64(forKey: PrefsKeys.kcExpiresAt),
+            method: defaults.string(forKey: PrefsKeys.accountLoginMethod) ?? ""
+        )
+        userAvatar = defaults.string(forKey: PrefsKeys.userAvatar) ?? ""
     }
 
     /// 生成 PKCE 并返回登录地址。
@@ -86,7 +101,7 @@ final class AuthManager: ObservableObject {
         do {
             let form = AuthCore.exchangeForm(code: code, verifier: codeVerifier)
             let token = try await postToken(form: form)
-            storeToken(token)
+            storeToken(token, method: "web")
             return .success(())
         } catch {
             return .failure(error)
@@ -123,6 +138,10 @@ final class AuthManager: ObservableObject {
             }
             isPremium = premium
             defaults.set(premium, forKey: PrefsKeys.isPremium)
+            var updated = accountInfo
+            updated.premium = premium
+            updated.expiresAt = KeychainStore.int64(forKey: PrefsKeys.kcExpiresAt)
+            accountInfo = updated
             return premium
         } catch {
             return nil
@@ -159,17 +178,72 @@ final class AuthManager: ObservableObject {
         return result
     }
 
+    /// 当前保存的 Refresh Token（仅登录状态可导出）。
+    func exportRefreshToken() -> String {
+        guard isLoggedIn else { return "" }
+        return KeychainStore.string(forKey: PrefsKeys.kcRefreshToken) ?? ""
+    }
+
+    /// 用 Refresh Token 直接登录（也用于切换账号）。
+    func loginWithRefreshToken(_ raw: String) async -> Result<Void, Error> {
+        let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleaned.isEmpty, !cleaned.contains(where: { $0.isWhitespace }) else {
+            return .failure(PixivError.message("请输入完整的 Refresh Token"))
+        }
+        do {
+            let token = try await postToken(form: AuthCore.refreshForm(refreshToken: cleaned))
+            storeToken(token, method: "token")
+            return .success(())
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    /// 主动换一枚新凭证（会轮换 refresh token）；失败时旧令牌仍可用。
+    func refreshAccount() async -> Result<Void, Error> {
+        guard isLoggedIn else { return .failure(PixivError.message("未登录")) }
+        if let task = refreshTask {
+            _ = await task.value
+        }
+        let refresh = KeychainStore.string(forKey: PrefsKeys.kcRefreshToken) ?? ""
+        guard !refresh.isEmpty else {
+            return .failure(PixivError.message("令牌不可用，请重新登录"))
+        }
+        do {
+            let token = try await postToken(form: AuthCore.refreshForm(refreshToken: refresh))
+            guard isLoggedIn else { return .failure(PixivError.message("账号已退出登录")) }
+            storeToken(token)
+            return .success(())
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    func rememberAvatar(uid: Int64, url: String) {
+        guard isLoggedIn, uid == userId, !url.isEmpty, url != userAvatar else { return }
+        defaults.set(url, forKey: PrefsKeys.userAvatar)
+        userAvatar = url
+    }
+
     func logout() {
         KeychainStore.delete(PrefsKeys.kcAccessToken)
         KeychainStore.delete(PrefsKeys.kcRefreshToken)
         KeychainStore.delete(PrefsKeys.kcExpiresAt)
+        KeychainStore.delete(PrefsKeys.kcAccountEmail)
         defaults.removeObject(forKey: PrefsKeys.userName)
         defaults.removeObject(forKey: PrefsKeys.userId)
         defaults.removeObject(forKey: PrefsKeys.isPremium)
+        defaults.removeObject(forKey: PrefsKeys.accountHandle)
+        defaults.removeObject(forKey: PrefsKeys.accountVerified)
+        defaults.removeObject(forKey: PrefsKeys.accountRating)
+        defaults.removeObject(forKey: PrefsKeys.accountLoginMethod)
+        defaults.removeObject(forKey: PrefsKeys.userAvatar)
         isLoggedIn = false
         userName = ""
         userId = 0
         isPremium = false
+        accountInfo = AccountInfo()
+        userAvatar = ""
     }
 
     private func postToken(form: [String: String]) async throws -> AuthToken {
@@ -197,18 +271,60 @@ final class AuthManager: ObservableObject {
         return try AuthCore.parseTokenResponse(data)
     }
 
-    private func storeToken(_ token: AuthToken) {
+    private func storeToken(_ token: AuthToken, method: String? = nil) {
         let expiresAt = Int64(Date().timeIntervalSince1970 * 1000) + token.expiresIn * 1000
+        let sameAccount = isLoggedIn && token.userId == userId
+        let previous = sameAccount ? accountInfo : nil
+        let handle = token.account.isEmpty ? (previous?.handle ?? "") : token.account
+        let mail = token.email.isEmpty ? (previous?.email ?? "") : token.email
+        let verified = token.verified ?? (previous?.email == mail ? previous?.verified : nil)
+        let rating = token.rating ?? previous?.rating
+        let loginMethod = method ?? previous?.method ?? accountInfo.method
+        let avatar = token.avatarUrl.isEmpty ? (sameAccount ? userAvatar : "") : token.avatarUrl
+        let info = AccountInfo(
+            handle: handle,
+            email: mail,
+            verified: verified,
+            rating: rating,
+            premium: token.isPremium,
+            expiresAt: expiresAt,
+            method: loginMethod
+        )
+
         KeychainStore.set(token.accessToken, forKey: PrefsKeys.kcAccessToken)
         KeychainStore.set(token.refreshToken, forKey: PrefsKeys.kcRefreshToken)
         KeychainStore.set(expiresAt, forKey: PrefsKeys.kcExpiresAt)
+        if mail.isEmpty {
+            KeychainStore.delete(PrefsKeys.kcAccountEmail)
+        } else {
+            KeychainStore.set(mail, forKey: PrefsKeys.kcAccountEmail)
+        }
         defaults.set(token.userName, forKey: PrefsKeys.userName)
         defaults.set(String(token.userId), forKey: PrefsKeys.userId)
         defaults.set(token.isPremium, forKey: PrefsKeys.isPremium)
+        defaults.set(handle, forKey: PrefsKeys.accountHandle)
+        if let verified {
+            defaults.set(verified ? "true" : "false", forKey: PrefsKeys.accountVerified)
+        } else {
+            defaults.removeObject(forKey: PrefsKeys.accountVerified)
+        }
+        if let rating {
+            defaults.set(rating, forKey: PrefsKeys.accountRating)
+        } else {
+            defaults.removeObject(forKey: PrefsKeys.accountRating)
+        }
+        defaults.set(loginMethod, forKey: PrefsKeys.accountLoginMethod)
+        if avatar.isEmpty {
+            defaults.removeObject(forKey: PrefsKeys.userAvatar)
+        } else {
+            defaults.set(avatar, forKey: PrefsKeys.userAvatar)
+        }
         isLoggedIn = true
         userName = token.userName
         userId = token.userId
         isPremium = token.isPremium
+        accountInfo = info
+        userAvatar = avatar
     }
 }
 

@@ -153,6 +153,12 @@ struct RootView: View {
                 CollectionDetailScreen(item: item)
             case .following:
                 FollowingScreen()
+            case .account:
+                AccountScreen()
+            case .tokenExport:
+                TokenScreen(export: true)
+            case .tokenLogin:
+                TokenScreen(export: false)
             case .user(let userId):
                 UserScreen(userId: userId)
             case .novel(let novel):

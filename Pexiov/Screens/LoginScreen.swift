@@ -72,6 +72,11 @@ struct LoginScreen: View {
                         startLogin()
                     }
                     .padding(.top, 4)
+                    if failed != nil {
+                        FlatTextButton(text: "改用 Refresh Token 登录") {
+                            router.push(.tokenLogin)
+                        }
+                    }
                 }
                 .padding(.horizontal, 24)
 

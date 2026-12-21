@@ -85,6 +85,7 @@
 		E8EE062A61A210685398F87D /* Keychain.swift in Sources */ = {isa = PBXBuildFile; fileRef = C544B2EC7799A277D798F215 /* Keychain.swift */; };
 		EE59E995FC5F4F04E6D16DA9 /* PexiovCore in Frameworks */ = {isa = PBXBuildFile; productRef = F65D37C427BD434BC92B65BB /* PexiovCore */; };
 		EF07F1EC249F7D13A355DA5E /* IllustTile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2339C619B43514913C079685 /* IllustTile.swift */; };
+		F3582B8900AB0E5A248044BA /* AccountScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56316D06F1DFA670D7187984 /* AccountScreen.swift */; };
 		F7A6AD9DEFA8D94E4F226A59 /* Stores.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE216C5D2C180F5BA8FEF31E /* Stores.swift */; };
 		F7EDFA8C24F2187FAF594BE1 /* IllustReflection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 442CE36C6FCDAE46E50BDEB0 /* IllustReflection.swift */; };
 		F99636D8D1E755EC78350ACC /* TopBarDateRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0799058A84377AE41467763 /* TopBarDateRow.swift */; };
@@ -124,6 +125,7 @@
 		4D6DEADA3975A927C46CD196 /* RankingScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RankingScreen.swift; sourceTree = "<group>"; };
 		50AB106C46C6CE1FA7FB9285 /* CollectionService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CollectionService.swift; sourceTree = "<group>"; };
 		54F094401378EF4141A517FA /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		56316D06F1DFA670D7187984 /* AccountScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountScreen.swift; sourceTree = "<group>"; };
 		65B3694C326922C4952F0D73 /* TagFavorites.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TagFavorites.swift; sourceTree = "<group>"; };
 		66FA6D0A6B1E81CBEF66F4BD /* PixivRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PixivRepository.swift; sourceTree = "<group>"; };
 		6BD1648D20E2AC836DE0D992 /* RecommendScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecommendScreen.swift; sourceTree = "<group>"; };
@@ -323,6 +325,7 @@
 			isa = PBXGroup;
 			children = (
 				04E93DAA8EE46104E14192A6 /* AboutScreen.swift */,
+				56316D06F1DFA670D7187984 /* AccountScreen.swift */,
 				B62B2F11555ABBFA1734236C /* AiScreen.swift */,
 				83732A4F4453477BE100B5E2 /* CollectionsScreen.swift */,
 				E865D0AEB68A17E4772076A7 /* DetailScreen.swift */,
@@ -487,6 +490,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				2C66147E9BC036F9F1F5E9B8 /* AboutScreen.swift in Sources */,
+				F3582B8900AB0E5A248044BA /* AccountScreen.swift in Sources */,
 				4DD33D5CC380F256FDF9904E /* AiScreen.swift in Sources */,
 				2B715DC7EA59E74B827F496F /* AiSettings.swift in Sources */,
 				39C2176AECE7E7B1FF5A9341 /* AiTranslator.swift in Sources */,

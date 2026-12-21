@@ -1,0 +1,333 @@
+import SwiftUI
+import UIKit
+import PexiovCore
+
+/// 账号页（对应原版 `AccountScreen.kt`）：账号资料 + Refresh Token 导出 / 主动轮换。
+@MainActor
+struct AccountScreen: View {
+    @EnvironmentObject private var router: AppRouter
+    @Environment(\.pexiovColors) private var colors
+    @Environment(\.openURL) private var openURL
+    @ObservedObject private var auth = AuthManager.shared
+    @State private var busy = false
+    @State private var status = ""
+    @State private var scrollOffset: CGFloat = 0
+
+    private var infoRows: [(String, String)] {
+        let info = auth.accountInfo
+        let email = info.maskedEmail.isEmpty ? "未提供" : info.maskedEmail
+        let verified: String
+        switch info.verified {
+        case true: verified = "已验证"
+        case false: verified = "未验证"
+        case nil: verified = "未知"
+        }
+        let rating: String
+        switch info.rating {
+        case 0: rating = "全年龄"
+        case 1: rating = "R-18"
+        case 2: rating = "R-18G"
+        default: rating = "未知"
+        }
+        let method: String
+        switch info.method {
+        case "web": method = "网页授权"
+        case "token": method = "Refresh Token"
+        case "": method = "未知"
+        default: method = info.method
+        }
+        let premium: String
+        if info.premium == true || auth.isPremium {
+            premium = "pixiv 会员"
+        } else if info.premium == false {
+            premium = "普通用户"
+        } else {
+            premium = "未知"
+        }
+        let expires: String
+        if info.expiresAt > 0 {
+            let date = Date(timeIntervalSince1970: Double(info.expiresAt) / 1000)
+            expires = date.formatted(date: .abbreviated, time: .shortened)
+        } else {
+            expires = "未知"
+        }
+        return [
+            ("昵称", auth.userName.isEmpty ? "-" : auth.userName),
+            ("用户名", info.handle.isEmpty ? "-" : "@\(info.handle)"),
+            ("UID", String(auth.userId)),
+            ("邮箱", email),
+            ("邮箱验证", verified),
+            ("内容分级", rating),
+            ("会员状态", premium),
+            ("登录方式", method),
+            ("凭证到期", expires),
+        ]
+    }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            colors.pageBackground.ignoresSafeArea()
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 10) {
+                    ScrollOffsetReporter()
+                    SettingsGroup(title: "账号资料") {
+                        ForEach(Array(infoRows.enumerated()), id: \.offset) { index, row in
+                            BasicRow(title: row.0, summary: row.1)
+                                .preferenceClip(position(index: index, count: infoRows.count))
+                        }
+                    }
+
+                    SettingsGroup(title: "Refresh Token") {
+                        ArrowRow(
+                            title: "导出 Token",
+                            summary: "看一眼或者复制走，只给自己的设备用喵"
+                        ) {
+                            router.push(.tokenExport)
+                        }
+                        .preferenceClip(.first)
+
+                        ArrowRow(
+                            title: "换一枚新凭证",
+                            summary: "觉得令牌旧了、不太好使，就点这里重拿一枚喵"
+                        ) {
+                            renew()
+                        }
+                        .preferenceClip(.last)
+                    }
+
+                    if busy {
+                        Text("正在更新凭证，稍等一下喵…")
+                            .font(.system(size: 12))
+                            .foregroundStyle(colors.onSurfaceVariant)
+                    } else if !status.isEmpty {
+                        Text(status)
+                            .font(.system(size: 12))
+                            .foregroundStyle(colors.onSurfaceVariant)
+                    }
+
+                    SettingsGroup(title: "pixiv") {
+                        ArrowRow(title: "在浏览器打开账号主页", summary: "pixiv.net/users/\(auth.userId)") {
+                            if let url = URL(string: "https://www.pixiv.net/users/\(auth.userId)") {
+                                openURL(url)
+                            }
+                        }
+                        .preferenceClip(.single)
+                    }
+                    Spacer().frame(height: 24)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, DetailLayout.contentTopPadding(showLargeTitle: false, hasOverlayBar: true))
+            }
+            .trackScrollOffset { scrollOffset = $0 }
+
+            DetailTopBar(
+                title: "账号",
+                showLargeTitle: false,
+                scrollOffset: scrollOffset,
+                onBack: { router.pop() }
+            )
+            .frame(maxWidth: .infinity, alignment: .top)
+        }
+    }
+
+    private func position(index: Int, count: Int) -> RowPosition {
+        if count <= 1 { return .single }
+        if index == 0 { return .first }
+        if index == count - 1 { return .last }
+        return .middle
+    }
+
+    private func renew() {
+        if busy || !auth.isLoggedIn { return }
+        busy = true
+        status = ""
+        Task {
+            let result = await auth.refreshAccount()
+            busy = false
+            switch result {
+            case .success:
+                status = "换好了，新凭证收着"
+            case .failure:
+                status = "没换成，旧的还能用"
+            }
+        }
+    }
+}
+
+/// Refresh Token 导出 / 登录页（对应原版 `TokenScreen`）。
+@MainActor
+struct TokenScreen: View {
+    let export: Bool
+
+    @EnvironmentObject private var router: AppRouter
+    @Environment(\.pexiovColors) private var colors
+    @ObservedObject private var auth = AuthManager.shared
+    @State private var text = ""
+    @State private var visible = false
+    @State private var busy = false
+    @State private var message = ""
+    @State private var scrollOffset: CGFloat = 0
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            colors.pageBackground.ignoresSafeArea()
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 12) {
+                    ScrollOffsetReporter()
+                    SettingsGroup(title: "Refresh Token") {
+                        VStack(alignment: .leading, spacing: 12) {
+                            Text(export
+                                 ? "拿着这枚令牌就能进，别给陌生人，也别粘到可疑的地方喵"
+                                 : "把令牌贴进来就行，不用开网页喵")
+                                .font(.system(size: 12))
+                                .foregroundStyle(colors.onSurfaceVariant)
+                                .fixedSize(horizontal: false, vertical: true)
+
+                            if export {
+                                exportContent
+                            } else {
+                                loginContent
+                            }
+
+                            if !message.isEmpty {
+                                Text(message)
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(colors.onSurfaceVariant)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                        }
+                        .padding(16)
+                    }
+                    Spacer().frame(height: 24)
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, DetailLayout.contentTopPadding(showLargeTitle: false, hasOverlayBar: true))
+            }
+            .trackScrollOffset { scrollOffset = $0 }
+
+            DetailTopBar(
+                title: export ? "导出 Token" : "使用 Refresh Token 登录",
+                showLargeTitle: false,
+                scrollOffset: scrollOffset,
+                onBack: { router.pop() }
+            )
+            .frame(maxWidth: .infinity, alignment: .top)
+        }
+        .onDisappear {
+            if export {
+                text = ""
+                visible = false
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var exportContent: some View {
+        Text(visible ? text : "••••••••••••••••••••••••")
+            .font(.system(size: 14, design: .monospaced))
+            .foregroundStyle(colors.onSurface)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, 8)
+            .textSelection(.enabled)
+
+        HStack(spacing: 10) {
+            FlatTextButton(text: visible ? "隐藏" : "查看", fullWidth: true) {
+                if visible {
+                    visible = false
+                    text = ""
+                } else {
+                    let secret = auth.exportRefreshToken()
+                    if secret.isEmpty {
+                        message = "令牌不可用，请重新登录"
+                    } else {
+                        text = secret
+                        visible = true
+                        message = ""
+                    }
+                }
+            }
+            FlatTextButton(text: "复制", primary: true, fullWidth: true) {
+                let secret = auth.exportRefreshToken()
+                if secret.isEmpty {
+                    message = "令牌不可用，请重新登录"
+                } else {
+                    UIPasteboard.general.string = secret
+                    message = "复制好了，收好别弄丢喵"
+                    text = ""
+                    visible = false
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var loginContent: some View {
+        ZStack(alignment: .trailing) {
+            Group {
+                if visible {
+                    TextField("Refresh Token", text: $text)
+                } else {
+                    SecureField("Refresh Token", text: $text)
+                }
+            }
+            .font(.system(size: 15))
+            .foregroundStyle(colors.onSurface)
+            .textInputAutocapitalization(.never)
+            .autocorrectionDisabled()
+            .disabled(busy)
+            .padding(.trailing, 40)
+
+            Button {
+                visible.toggle()
+            } label: {
+                Image(systemName: visible ? "eye.slash" : "eye")
+                    .font(.system(size: 15))
+                    .foregroundStyle(colors.onSurfaceVariant)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(busy)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 16, style: .continuous)
+                .fill(colors.surfaceContainer)
+        )
+
+        FlatTextButton(
+            text: busy ? "登录中…" : "登录",
+            primary: true,
+            enabled: !busy,
+            fullWidth: true
+        ) {
+            login()
+        }
+    }
+
+    private func login() {
+        guard !busy else { return }
+        let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !input.isEmpty, !input.contains(where: { $0.isWhitespace }) else {
+            message = "请输入完整的 Refresh Token"
+            return
+        }
+        busy = true
+        visible = false
+        message = ""
+        Task {
+            let result = await auth.loginWithRefreshToken(input)
+            busy = false
+            switch result {
+            case .success:
+                text = ""
+                message = ""
+                Haptics.shared.success()
+                router.popToRoot()
+            case .failure:
+                message = "登录失败，请检查令牌和网络"
+            }
+        }
+    }
+}

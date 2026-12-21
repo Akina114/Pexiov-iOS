@@ -31,6 +31,11 @@ enum PrefsKeys {
     static let userName = "user_name"
     static let userId = "user_id"
     static let isPremium = "is_premium"
+    static let accountHandle = "account_handle"
+    static let accountVerified = "account_verified"
+    static let accountRating = "account_rating"
+    static let accountLoginMethod = "account_login_method"
+    static let userAvatar = "user_avatar"
 
     // ── pixiv_favorites / search_history ──────────────────────
     static let favoritesItems = "pixiv_favorites_items"
@@ -50,5 +55,6 @@ enum PrefsKeys {
     static let kcAccessToken = "pixiv_access_token"
     static let kcRefreshToken = "pixiv_refresh_token"
     static let kcExpiresAt = "pixiv_expires_at"
+    static let kcAccountEmail = "pixiv_account_email"
     static let kcAiApiKey = "ai_translate_key"
 }

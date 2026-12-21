@@ -13,6 +13,8 @@ struct SettingsScreen: View {
     var onOpenSeriesShelf: () -> Void = {}
     var onOpenCollections: () -> Void = {}
     var onOpenFollowing: () -> Void = {}
+    var onOpenAccount: () -> Void = {}
+    var onOpenTokenLogin: () -> Void = {}
     var onScrollOffset: (CGFloat) -> Void = { _ in }
 
     @ObservedObject private var settings = SettingsStore.shared
@@ -24,8 +26,8 @@ struct SettingsScreen: View {
     @ObservedObject private var series = SeriesStore.shared
     @Environment(\.pexMetrics) private var metrics
     @Environment(\.pexiovColors) private var colors
-    @Environment(\.openURL) private var openURL
     @State private var confirmLogout = false
+    @State private var myProfile: MyProfile?
     @StateObject private var toast = ToastPresenter()
 
     private let columnOptions: [(Int, String)] = [(1, "单列大卡"), (2, "两列"), (3, "三列"), (4, "四列"), (5, "五列")]
@@ -56,6 +58,9 @@ struct SettingsScreen: View {
                 VStack(spacing: 0) {
                     ScrollOffsetReporter()
                     VStack(alignment: .leading, spacing: 8) {
+                        if auth.isLoggedIn {
+                            profileCard
+                        }
                         accountGroup
                         appearanceGroup
                         dataGroup
@@ -86,6 +91,87 @@ struct SettingsScreen: View {
         }
         .animation(.easeInOut(duration: 0.2), value: confirmLogout)
         .modifier(ToastOverlay(presenter: toast))
+        .task(id: "\(auth.isLoggedIn)|\(auth.userId)") {
+            if auth.isLoggedIn {
+                myProfile = await PixivRepository.shared.myProfile()
+            } else {
+                myProfile = nil
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var profileCard: some View {
+        let name = myProfile?.name.isEmpty == false ? (myProfile?.name ?? "") : auth.userName
+        let avatar = myProfile?.avatarUrl.isEmpty == false ? (myProfile?.avatarUrl ?? "") : auth.userAvatar
+        let handle = auth.accountInfo.handle
+        Button {
+            Haptics.shared.impact(.light)
+            onOpenAccount()
+        } label: {
+            NexioCard(cornerRadius: 20, padding: 14) {
+                HStack(spacing: 12) {
+                    ZStack {
+                        Circle().fill(colors.primaryContainer)
+                        Text(String(name.isEmpty ? "?" : String(name.prefix(1))))
+                            .font(.system(size: 20, weight: .semibold))
+                            .foregroundStyle(colors.onPrimaryContainer)
+                        if !avatar.isEmpty {
+                            RemoteImage(url: avatar, contentMode: .fill) {
+                                Color.clear
+                            }
+                            .frame(width: 56, height: 56)
+                            .clipShape(Circle())
+                        }
+                    }
+                    .frame(width: 56, height: 56)
+                    .clipShape(Circle())
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        HStack(spacing: 6) {
+                            Text(name.isEmpty ? "已登录" : name)
+                                .font(.system(size: 17, weight: .semibold))
+                                .foregroundStyle(colors.onSurface)
+                                .lineLimit(1)
+                            if auth.isPremium {
+                                Text("会员")
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .foregroundStyle(colors.onPrimaryContainer)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(
+                                        Capsule(style: .continuous).fill(colors.primaryContainer)
+                                    )
+                            }
+                        }
+                        Text(handle.isEmpty ? "UID \(auth.userId)" : "@\(handle)")
+                            .font(.system(size: 12))
+                            .foregroundStyle(colors.onSurfaceVariant)
+                            .lineLimit(1)
+                        if let comment = myProfile?.comment, !comment.isEmpty {
+                            Text(comment)
+                                .font(.system(size: 11))
+                                .foregroundStyle(colors.onSurfaceVariant)
+                                .lineLimit(2)
+                                .multilineTextAlignment(.leading)
+                        }
+                        HStack(spacing: 10) {
+                            Text("作品 \(myProfile?.totalIllusts ?? 0)")
+                            if let following = myProfile?.followingCount {
+                                Text("关注 \(following)")
+                            }
+                        }
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(colors.onSurfaceVariant)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(colors.onSurfaceVariant.opacity(0.6))
+                }
+            }
+        }
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder
@@ -93,12 +179,10 @@ struct SettingsScreen: View {
         SettingsGroup(title: "账号") {
             if auth.isLoggedIn {
                 ArrowRow(
-                    title: auth.userName.isEmpty ? "已登录" : auth.userName,
-                    summary: "打开 pixiv 账号主页 · R18 已解锁"
+                    title: "账号资料与登录凭证",
+                    summary: auth.userName.isEmpty ? "查看账号资料" : auth.userName
                 ) {
-                    if let url = URL(string: "https://www.pixiv.net/users/\(auth.userId)") {
-                        openURL(url)
-                    }
+                    onOpenAccount()
                 }
                 .preferenceClip(.first)
 
@@ -128,7 +212,12 @@ struct SettingsScreen: View {
                 ArrowRow(title: "登录 pixiv", summary: "同步收藏 · 解锁 R18 排行") {
                     onLogin()
                 }
-                .preferenceClip(.single)
+                .preferenceClip(.first)
+
+                ArrowRow(title: "使用 Refresh Token 登录", summary: "不开网页，用已有令牌直接登录") {
+                    onOpenTokenLogin()
+                }
+                .preferenceClip(.last)
             }
         }
     }

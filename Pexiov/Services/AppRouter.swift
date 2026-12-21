@@ -33,6 +33,9 @@ enum Page: Hashable {
     case collections
     case collection(CollectionItem)
     case following
+    case account
+    case tokenExport
+    case tokenLogin
     case user(Int64)
     case novel(Novel)
     case login
