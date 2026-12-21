@@ -15,6 +15,7 @@ struct SettingsScreen: View {
     var onOpenFollowing: () -> Void = {}
     var onOpenAccount: () -> Void = {}
     var onOpenTokenLogin: () -> Void = {}
+    var onOpenDownloads: () -> Void = {}
     var onScrollOffset: (CGFloat) -> Void = { _ in }
 
     @ObservedObject private var settings = SettingsStore.shared
@@ -24,6 +25,7 @@ struct SettingsScreen: View {
     @ObservedObject private var mutes = MuteStore.shared
     @ObservedObject private var history = HistoryStore.shared
     @ObservedObject private var series = SeriesStore.shared
+    @ObservedObject private var downloads = DownloadQueue.shared
     @Environment(\.pexMetrics) private var metrics
     @Environment(\.pexiovColors) private var colors
     @State private var confirmLogout = false
@@ -320,6 +322,36 @@ struct SettingsScreen: View {
                     set: { settings.updateShowAi($0) }
                 )
             )
+            .preferenceClip(.middle)
+
+            SwitchRow(
+                title: "保存时重命名",
+                summary: "用「画师 - 标题 - id_p页」命名；关掉沿用 pixiv_id_p页",
+                isOn: Binding(
+                    get: { settings.renameOnSave },
+                    set: { settings.updateRenameOnSave($0) }
+                )
+            )
+            .preferenceClip(.middle)
+
+            SwitchRow(
+                title: "按类型分目录",
+                summary: "下载到应用时按 插画 / 漫画 / 动图 分目录保存",
+                isOn: Binding(
+                    get: { settings.saveByType },
+                    set: { settings.updateSaveByType($0) }
+                )
+            )
+            .preferenceClip(.middle)
+
+            ArrowRow(
+                title: "下载队列",
+                summary: downloads.state.pages.isEmpty
+                    ? "还没有下载任务"
+                    : "等待 \(downloads.waitingCount) · 已保存 \(downloads.savedCount) · 失败 \(downloads.failedCount)"
+            ) {
+                onOpenDownloads()
+            }
             .preferenceClip(.middle)
 
             ArrowRow(

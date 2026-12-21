@@ -33,6 +33,10 @@ final class SettingsStore: ObservableObject {
     @Published private(set) var readMode: Int = 0
     /// 深色主题：手动控制浅色 / 深色外观（替代原版的莫奈取色开关）。默认关（浅色）。
     @Published private(set) var darkTheme: Bool = false
+    /// 保存原图时用「画师 - 标题 - id_p页」命名；关掉退回 pixiv_{id}_p{页}。
+    @Published private(set) var renameOnSave: Bool = true
+    /// 保存时按类型分目录：插画 / 漫画 / 动图。
+    @Published private(set) var saveByType: Bool = true
 
     private init() {
         masterImage = defaults.bool(forKey: PrefsKeys.masterImage)
@@ -63,6 +67,16 @@ final class SettingsStore: ObservableObject {
         readMode = min(max(defaults.integer(forKey: PrefsKeys.readMode), 0), 1)
         defaults.removeObject(forKey: "monet_color")
         darkTheme = defaults.bool(forKey: PrefsKeys.darkTheme)
+        if defaults.object(forKey: PrefsKeys.renameOnSave) != nil {
+            renameOnSave = defaults.bool(forKey: PrefsKeys.renameOnSave)
+        } else {
+            renameOnSave = true
+        }
+        if defaults.object(forKey: PrefsKeys.saveByType) != nil {
+            saveByType = defaults.bool(forKey: PrefsKeys.saveByType)
+        } else {
+            saveByType = true
+        }
     }
 
     func updateMasterImage(_ value: Bool) {
@@ -137,5 +151,15 @@ final class SettingsStore: ObservableObject {
     func updateShowAi(_ value: Bool) {
         showAi = value
         defaults.set(value, forKey: PrefsKeys.showAi)
+    }
+
+    func updateRenameOnSave(_ value: Bool) {
+        renameOnSave = value
+        defaults.set(value, forKey: PrefsKeys.renameOnSave)
+    }
+
+    func updateSaveByType(_ value: Bool) {
+        saveByType = value
+        defaults.set(value, forKey: PrefsKeys.saveByType)
     }
 }

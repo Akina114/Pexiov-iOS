@@ -18,6 +18,7 @@ struct DetailScreen: View {
     @ObservedObject private var favorites = FavoritesStore.shared
     @ObservedObject private var settings = SettingsStore.shared
     @ObservedObject private var mutes = MuteStore.shared
+    @ObservedObject private var downloadQueue = DownloadQueue.shared
 
     @State private var detail: Illust
     @State private var pageIndex = 0
@@ -27,6 +28,7 @@ struct DetailScreen: View {
     @State private var saveResult: String?
     @State private var seriesOpeningId: Int64 = 0
     @State private var seriesProblem: String?
+    @State private var showDownloadDialog = false
 
     private let repository = PixivRepository.shared
 
@@ -110,6 +112,13 @@ struct DetailScreen: View {
                         fullWidth: true
                     ) {
                         saveAllPages()
+                    }
+
+                    FlatTextButton(
+                        text: "下载原图到应用",
+                        fullWidth: true
+                    ) {
+                        showDownloadDialog = true
                     }
 
                     if detail.pageCount > 1 {
@@ -264,6 +273,60 @@ struct DetailScreen: View {
         }
         .environment(\.pexiovZoomContext, ZoomContext.related(illust.id))
         .zoomNavigationTransition(sourceID: zoomSourceID, namespace: zoomNamespace)
+        .overlay {
+            if showDownloadDialog {
+                downloadDialog
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: showDownloadDialog)
+    }
+
+    private var downloadDialog: some View {
+        let total = max(detail.pageCount, 1)
+        let current = min(max(pageIndex, 0), total - 1)
+        return OverlayDialog(
+            title: "下载到应用",
+            summary: detail.title.isEmpty ? "PID \(detail.id)" : detail.title
+        ) {
+            VStack(spacing: 8) {
+                FlatTextButton(
+                    text: total > 1 ? "下载当前页 · \(current + 1) / \(total)" : "下载原图",
+                    primary: true,
+                    fullWidth: true
+                ) {
+                    enqueueDownload(indices: [current])
+                }
+                if total > 1 {
+                    FlatTextButton(text: "下载全部 · \(total) 页", fullWidth: true) {
+                        enqueueDownload(indices: Array(0..<total))
+                    }
+                }
+                HStack(spacing: 10) {
+                    FlatTextButton(text: "取消", fullWidth: true) {
+                        showDownloadDialog = false
+                    }
+                    FlatTextButton(text: "下载队列", fullWidth: true) {
+                        showDownloadDialog = false
+                        router.push(.downloads)
+                    }
+                }
+            }
+        }
+    }
+
+    private func enqueueDownload(indices: [Int]) {
+        let added = downloadQueue.enqueue(illust: detail, indices: indices)
+        showDownloadDialog = false
+        if downloadQueue.errorMessage != nil {
+            saveResult = "下载记录异常，请在下载队列中重试"
+        } else if added == 0 {
+            saveResult = "所选页已在下载记录中"
+        } else if downloadQueue.state.paused {
+            saveResult = "已加入下载队列 · \(added) 页 · 已暂停"
+        } else {
+            saveResult = "已加入下载队列 · \(added) 页"
+        }
     }
 
     @ViewBuilder
@@ -434,13 +497,21 @@ struct DetailScreen: View {
         let multi = detail.pageCount > 1
         let total = multi ? detail.pageCount : 1
         let snapshot = detail
+        let renamed = settings.renameOnSave
         Task {
             var ok = 0
             for index in 0..<total {
                 saveResult = "保存中 \(index + 1) / \(total)"
+                let base = SaveFileName.base(
+                    title: snapshot.title,
+                    userName: snapshot.userName,
+                    id: snapshot.id,
+                    page: index,
+                    renamed: renamed
+                )
                 let result = await ImageSaver.saveOriginal(
                     candidates: PixivOriginal.candidates(snapshot.pageUrl(index), index: index),
-                    fileNameBase: "pixiv_\(snapshot.id)_p\(index)"
+                    fileNameBase: base
                 )
                 if case .success = result { ok += 1 }
             }
@@ -458,10 +529,18 @@ struct DetailScreen: View {
         saving = true
         saveResult = nil
         let snapshot = detail
+        let renamed = settings.renameOnSave
         Task {
+            let base = SaveFileName.base(
+                title: snapshot.title,
+                userName: snapshot.userName,
+                id: snapshot.id,
+                page: 0,
+                renamed: renamed
+            )
             let result = await ImageSaver.saveOriginal(
                 candidates: PixivOriginal.candidates(snapshot.pageUrl(0), index: 0),
-                fileNameBase: "pixiv_\(snapshot.id)_p0"
+                fileNameBase: base
             )
             switch result {
             case .success:

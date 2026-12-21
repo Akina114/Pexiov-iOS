@@ -10,6 +10,8 @@ enum PrefsKeys {
     static let r18Enabled = "r18_enabled"
     static let r18gEnabled = "r18g_enabled"
     static let showAi = "show_ai"
+    static let renameOnSave = "rename_on_save"
+    static let saveByType = "save_by_type"
     static let muteRules = "mute_rules_items"
     static let tagFavorites = "tag_favorites_items"
     static let historyEntries = "history_entries"

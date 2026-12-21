@@ -159,6 +159,8 @@ struct RootView: View {
                 TokenScreen(export: true)
             case .tokenLogin:
                 TokenScreen(export: false)
+            case .downloads:
+                DownloadsScreen()
             case .user(let userId):
                 UserScreen(userId: userId)
             case .novel(let novel):

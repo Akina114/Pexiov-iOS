@@ -36,6 +36,7 @@ enum Page: Hashable {
     case account
     case tokenExport
     case tokenLogin
+    case downloads
     case user(Int64)
     case novel(Novel)
     case login

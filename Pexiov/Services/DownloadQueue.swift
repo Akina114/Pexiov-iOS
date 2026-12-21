@@ -1,0 +1,229 @@
+import Foundation
+import PexiovCore
+
+/// 应用内原图下载队列（对应原版 `data/DownloadQueue.kt`）：
+/// 单消费者串行下载，完成后写入 Documents/NexioPixiv（按类型分目录），记录落盘可重启续跑。
+@MainActor
+final class DownloadQueue: ObservableObject {
+    static let shared = DownloadQueue()
+
+    @Published private(set) var state = DownloadState()
+    @Published private(set) var progress: DownloadProgress?
+    @Published private(set) var activeKey: String?
+    @Published private(set) var errorMessage: String?
+
+    private let session = AppHTTP.imageSession
+    private var activeTask: Task<Void, Never>?
+    private let storeURL: URL = {
+        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        return base.appendingPathComponent("original-downloads.json")
+    }()
+
+    private init() {
+        if FileManager.default.fileExists(atPath: storeURL.path) {
+            if let text = try? String(contentsOf: storeURL, encoding: .utf8),
+               let loaded = try? DownloadStoreCodec.decode(text) {
+                state = loaded
+            } else {
+                errorMessage = "无法读取下载记录"
+            }
+        }
+        startNextIfNeeded()
+    }
+
+    var waitingCount: Int { state.pages.filter(\.waiting).count }
+    var savedCount: Int { state.pages.filter(\.saved).count }
+    var failedCount: Int { state.pages.filter { $0.failure != nil }.count }
+
+    /// 返回实际新增的页数，已在队列内的页（含已完成、失败）不重复加入。
+    @discardableResult
+    func enqueue(illust: Illust, indices: [Int]) -> Int {
+        let settings = SettingsStore.shared
+        let urls = illust.pageUrls
+        let dir = SaveFileName.imageSubDir(type: illust.type, byType: settings.saveByType)
+        let renamed = settings.renameOnSave
+        let requests: [DownloadPage] = indices.compactMap { index in
+            guard urls.indices.contains(index) else { return nil }
+            let base = SaveFileName.base(
+                title: illust.title,
+                userName: illust.userName,
+                id: illust.id,
+                page: index,
+                renamed: renamed
+            )
+            return DownloadPage(
+                id: illust.id,
+                index: index,
+                title: illust.title,
+                url: urls[index],
+                base: base,
+                dir: dir
+            )
+        }
+        let before = state
+        let updated = state.enqueue(requests)
+        let added = updated.pages.count - before.pages.count
+        guard added > 0 else { return 0 }
+        state = updated
+        persist()
+        startNextIfNeeded()
+        return added
+    }
+
+    func setPaused(_ paused: Bool) {
+        guard state.paused != paused else { return }
+        var copy = state
+        copy.paused = paused
+        state = copy
+        persist()
+        if paused {
+            activeTask?.cancel()
+        } else {
+            startNextIfNeeded()
+        }
+    }
+
+    func retry(key: String? = nil) {
+        let updated = state.retry(key)
+        guard updated != state else { return }
+        state = updated
+        persist()
+        startNextIfNeeded()
+    }
+
+    func clearCompleted() {
+        let updated = state.clearCompleted()
+        guard updated != state else { return }
+        state = updated
+        persist()
+    }
+
+    private func startNextIfNeeded() {
+        guard activeTask == nil, !state.paused else { return }
+        guard let page = state.pages.first(where: \.waiting) else {
+            activeKey = nil
+            progress = nil
+            return
+        }
+        activeKey = page.key
+        progress = DownloadProgress(key: page.key)
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            await self.run(page)
+        }
+        activeTask = task
+    }
+
+    private func run(_ page: DownloadPage) async {
+        if Task.isCancelled {
+            activeTask = nil
+            activeKey = nil
+            progress = nil
+            startNextIfNeeded()
+            return
+        }
+        let result = await download(page)
+        let cancelled = Task.isCancelled
+        activeTask = nil
+        activeKey = nil
+        progress = nil
+        if cancelled || state.paused {
+            // 暂停/中断：保留等待状态，恢复后重新下载这一页。
+            startNextIfNeeded()
+            return
+        }
+        switch result {
+        case .success:
+            var saved = page
+            saved.saved = true
+            saved.failure = nil
+            saved.pendingUri = nil
+            state = state.replace(saved)
+        case .failure(let error):
+            if error is CancellationError {
+                startNextIfNeeded()
+                return
+            }
+            var failed = page
+            failed.failure = Self.failureLabel(error)
+            state = state.replace(failed)
+        }
+        persist()
+        startNextIfNeeded()
+    }
+
+    private func download(_ page: DownloadPage) async -> Result<Void, Error> {
+        let candidates = PixivOriginal.candidates(page.url, index: page.index)
+        guard !candidates.isEmpty else {
+            return .failure(PixivError.message("没有可用的原图地址"))
+        }
+        var lastError: Error = PixivError.message("图片保存失败")
+        for candidate in candidates {
+            if Task.isCancelled { return .failure(CancellationError()) }
+            guard let url = URL(string: candidate) else { continue }
+            do {
+                var request = URLRequest(url: url)
+                request.setValue(AuthCore.userAgentsDesktop, forHTTPHeaderField: "User-Agent")
+                request.setValue("https://www.pixiv.net/", forHTTPHeaderField: "Referer")
+                let (data, response) = try await session.data(for: request)
+                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                guard (200..<300).contains(code) else { throw PixivError.http(code) }
+                guard !data.isEmpty else { throw PixivError.message("空响应") }
+                try Task.checkCancellation()
+                let ext = PixivOriginal.guessedExtension(candidate)
+                let fileURL = try destinationURL(for: page, ext: ext)
+                try data.write(to: fileURL, options: .atomic)
+                return .success(())
+            } catch is CancellationError {
+                return .failure(CancellationError())
+            } catch {
+                lastError = error
+                continue
+            }
+        }
+        return .failure(lastError)
+    }
+
+    private func destinationURL(for page: DownloadPage, ext: String) throws -> URL {
+        let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        var dir = docs.appendingPathComponent("NexioPixiv", isDirectory: true)
+        if !page.dir.isEmpty {
+            dir = dir.appendingPathComponent(page.dir, isDirectory: true)
+        }
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        let cleanExt = ext.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "jpg" : ext
+        return dir.appendingPathComponent("\(page.base).\(cleanExt)")
+    }
+
+    private func persist() {
+        let text = DownloadStoreCodec.encode(state)
+        do {
+            let dir = storeURL.deletingLastPathComponent()
+            try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try text.write(to: storeURL, atomically: true, encoding: .utf8)
+            errorMessage = nil
+        } catch {
+            errorMessage = "无法写入下载记录，请检查剩余空间"
+        }
+    }
+
+    static func failureLabel(_ error: Error) -> String {
+        if let urlError = error as? URLError {
+            switch urlError.code {
+            case .cannotFindHost, .dnsLookupFailed, .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed:
+                return "无法连接图片服务器"
+            case .timedOut:
+                return "连接超时"
+            default:
+                return "传输中断，请检查网络和剩余空间"
+            }
+        }
+        if let pixiv = error as? PixivError {
+            switch pixiv {
+            case .http(let code): return "图片保存失败 · HTTP \(code)"
+            case .message(let text): return String(text.prefix(100))
+            }
+        }
+        return "图片保存失败"
+    }
+}
