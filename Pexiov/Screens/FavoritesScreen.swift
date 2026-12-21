@@ -9,8 +9,14 @@ struct FavoritesScreen: View {
 
     @ObservedObject private var auth = AuthManager.shared
     @ObservedObject private var favorites = FavoritesStore.shared
+    @ObservedObject private var settings = SettingsStore.shared
+    @ObservedObject private var mutes = MuteStore.shared
     @Environment(\.pexMetrics) private var metrics
     @Environment(\.pexiovColors) private var colors
+
+    private var shownItems: [Illust] {
+        ContentFilter.visible(favorites.items)
+    }
 
     var body: some View {
         ZStack {
@@ -28,14 +34,16 @@ struct FavoritesScreen: View {
                         .padding(.horizontal, 4)
                         .padding(.vertical, 6)
 
-                        if favorites.items.isEmpty {
+                        if shownItems.isEmpty {
                             NexioCard(cornerRadius: 20, padding: 16) {
-                                Text("还没有收藏，进作品详情页点右上角的星")
+                                Text(favorites.items.isEmpty
+                                     ? "还没有收藏，进作品详情页点右上角的星"
+                                     : "当前过滤设置下没有可显示的收藏")
                                     .font(.system(size: 12))
                                     .foregroundStyle(colors.onSurfaceVariant)
                             }
                         } else {
-                            ForEach(favorites.items) { illust in
+                            ForEach(shownItems) { illust in
                                 IllustCard(illust: illust) { onOpenDetail(illust) }
                             }
                         }

@@ -13,9 +13,15 @@ struct RecommendScreen: View {
 
     @ObservedObject private var auth = AuthManager.shared
     @ObservedObject private var settings = SettingsStore.shared
+    @ObservedObject private var mutes = MuteStore.shared
     @Environment(\.pexMetrics) private var metrics
     @Environment(\.pexiovColors) private var colors
     @State private var scrollOffset: CGFloat = 0
+
+    /// 统一过 R-18 / R-18G / AI / 本地屏蔽过滤后的展示列表。
+    private var shownItems: [Illust] {
+        ContentFilter.visible(viewModel.items)
+    }
 
     var body: some View {
         ZStack {
@@ -52,9 +58,9 @@ struct RecommendScreen: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(24)
-        } else if viewModel.items.isEmpty && viewModel.loaded {
+        } else if shownItems.isEmpty && viewModel.loaded {
             ScrollView(showsIndicators: false) {
-                StateCard(text: "暂时没有推荐，待会儿再来看看")
+                StateCard(text: viewModel.items.isEmpty ? "暂时没有推荐，待会儿再来看看" : "当前过滤设置下没有可显示的推荐")
                     .padding(.horizontal, 20)
                     .padding(.top, mainTopPadding(metrics) + 8)
                     .padding(.bottom, mainBottomPadding(metrics))
@@ -69,6 +75,7 @@ struct RecommendScreen: View {
 
     @ViewBuilder
     private var feed: some View {
+        let items = shownItems
         let columns = settings.gridColumns
         let topPadding = mainTopPadding(metrics)
         let bottomPadding = mainBottomPadding(metrics)
@@ -84,10 +91,10 @@ struct RecommendScreen: View {
                             if viewModel.items.isEmpty {
                                 ForEach(0..<4, id: \.self) { _ in TileSkeleton() }
                             } else {
-                                ForEach(Array(viewModel.items.enumerated()), id: \.offset) { index, illust in
+                                ForEach(Array(items.enumerated()), id: \.offset) { index, illust in
                                     IllustCard(illust: illust) { onOpenDetail(illust) }
                                         .onAppear {
-                                            if index >= viewModel.items.count - 3 {
+                                            if index >= items.count - 3 {
                                                 viewModel.loadMore()
                                             }
                                         }
@@ -103,7 +110,7 @@ struct RecommendScreen: View {
                             SkeletonGrid(columns: columns)
                         } else {
                             MasonryGrid(
-                                items: viewModel.items,
+                                items: items,
                                 columns: columns,
                                 availableWidth: availWidth,
                                 spacing: 10,
@@ -118,8 +125,8 @@ struct RecommendScreen: View {
                             ) { illust in
                                 IllustTile(illust: illust) { onOpenDetail(illust) }
                                     .onAppear {
-                                        if let index = viewModel.items.firstIndex(where: { $0.id == illust.id }),
-                                           index >= viewModel.items.count - columns * 2 {
+                                        if let index = items.firstIndex(where: { $0.id == illust.id }),
+                                           index >= items.count - columns * 2 {
                                             viewModel.loadMore()
                                         }
                                     }

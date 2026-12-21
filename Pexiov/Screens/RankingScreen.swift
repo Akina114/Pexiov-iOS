@@ -13,9 +13,15 @@ struct RankingScreen: View {
 
     @ObservedObject private var settings = SettingsStore.shared
     @ObservedObject private var auth = AuthManager.shared
+    @ObservedObject private var mutes = MuteStore.shared
     @Environment(\.pexMetrics) private var metrics
     @Environment(\.pexiovColors) private var colors
     @State private var lastNormalIndex = 0
+
+    /// 统一过 R-18 / R-18G / AI / 本地屏蔽过滤后的展示列表。
+    private var shownItems: [Illust] {
+        ContentFilter.visible(viewModel.items)
+    }
 
     private let normalModes: [RankingMode] = [.daily, .weekly, .monthly, .original]
     private let r18Modes: [RankingMode] = RankingMode.allCases.filter(\.r18)
@@ -45,6 +51,7 @@ struct RankingScreen: View {
 
     @ViewBuilder
     private func listContent(selectedIndex: Int) -> some View {
+        let items = shownItems
         let columns = settings.gridColumns
         // TopBarDateRow 自带的上内边距比列表/卡片首项小：整体上提 16pt，让日期行紧贴折叠大标题（对齐原版 14–16pt 的视觉间距）。
         let topPadding = metrics.isWide ? mainTopPadding(metrics) : mainTopPadding(metrics) - 16
@@ -71,8 +78,11 @@ struct RankingScreen: View {
                             LazyVStack(spacing: 10) {
                                 if viewModel.items.isEmpty {
                                     ForEach(0..<4, id: \.self) { _ in TileSkeleton() }
+                                } else if items.isEmpty {
+                                    StateCard(text: "当前过滤设置下没有可显示的作品")
+                                        .padding(.top, 10)
                                 } else {
-                                    ForEach(viewModel.items) { illust in
+                                    ForEach(items) { illust in
                                         IllustCard(illust: illust) { onOpenDetail(illust) }
                                     }
                                 }
@@ -82,9 +92,12 @@ struct RankingScreen: View {
                             if viewModel.items.isEmpty {
                                 SkeletonGrid(columns: columns)
                                     .padding(.top, 10)
+                            } else if items.isEmpty {
+                                StateCard(text: "当前过滤设置下没有可显示的作品")
+                                    .padding(.top, 10)
                             } else {
                                 MasonryGrid(
-                                    items: viewModel.items,
+                                    items: items,
                                     columns: columns,
                                     availableWidth: availWidth,
                                     spacing: 10,

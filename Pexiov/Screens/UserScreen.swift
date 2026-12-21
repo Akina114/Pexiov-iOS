@@ -12,6 +12,7 @@ struct UserScreen: View {
     @Environment(\.pexiovColors) private var colors
     @ObservedObject private var auth = AuthManager.shared
     @ObservedObject private var settings = SettingsStore.shared
+    @ObservedObject private var mutes = MuteStore.shared
 
     @State private var profile: UserProfile?
     @State private var works: [Illust] = []
@@ -21,13 +22,17 @@ struct UserScreen: View {
 
     private let repository = PixivRepository.shared
 
+    private var shownWorks: [Illust] {
+        ContentFilter.visible(works)
+    }
+
     private var metaText: String {
         var text = "UID \(userId)"
         if let profile {
             text += " · 关注 \(profile.following)"
         }
-        if !works.isEmpty {
-            text += " · 作品 \(works.count)"
+        if !shownWorks.isEmpty {
+            text += " · 作品 \(shownWorks.count)"
         }
         return text
     }
@@ -36,6 +41,7 @@ struct UserScreen: View {
         let horizontal: CGFloat = 16
         let workColumns = 2
         let availWidth = max(1, metrics.contentWidth - horizontal * 2)
+        let items = shownWorks
         ZStack(alignment: .top) {
             colors.pageBackground.ignoresSafeArea()
 
@@ -58,11 +64,13 @@ struct UserScreen: View {
                                 .foregroundStyle(colors.onSurfaceVariant)
                         }
 
-                        if !loading && works.isEmpty && error == nil {
+                        if !loading && items.isEmpty && error == nil {
                             VStack(alignment: .leading, spacing: 8) {
-                                Text(auth.isLoggedIn
-                                     ? "这位画师没有公开的插画作品（可能只发小说）"
-                                     : "登录后才能拉取画师的作品列表")
+                                Text(!works.isEmpty
+                                     ? "当前过滤设置下没有可显示的作品"
+                                     : (auth.isLoggedIn
+                                        ? "这位画师没有公开的插画作品（可能只发小说）"
+                                        : "登录后才能拉取画师的作品列表"))
                                     .font(.system(size: 12))
                                     .foregroundStyle(colors.onSurfaceVariant)
                                 if !auth.isLoggedIn {
@@ -74,9 +82,9 @@ struct UserScreen: View {
                         }
 
                         // 两列作品瀑布流：按最短列优先排布，短卡不会在行尾留下大块空白
-                        if !works.isEmpty {
+                        if !items.isEmpty {
                             MasonryGrid(
-                                items: works,
+                                items: items,
                                 columns: workColumns,
                                 availableWidth: availWidth,
                                 spacing: 10,

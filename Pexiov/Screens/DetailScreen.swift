@@ -15,6 +15,8 @@ struct DetailScreen: View {
     @Environment(\.pexiovTransitionNamespace) private var zoomNamespace
     @ObservedObject private var favorites = FavoritesStore.shared
     @ObservedObject private var auth = AuthManager.shared
+    @ObservedObject private var settings = SettingsStore.shared
+    @ObservedObject private var mutes = MuteStore.shared
 
     @State private var detail: Illust
     @State private var pageIndex = 0
@@ -24,6 +26,10 @@ struct DetailScreen: View {
     @State private var saveResult: String?
 
     private let repository = PixivRepository.shared
+
+    private var shownRelated: [Illust] {
+        ContentFilter.visible(related)
+    }
 
     init(illust: Illust, zoomSourceID: String? = nil) {
         self.illust = illust
@@ -115,11 +121,11 @@ struct DetailScreen: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
-                    if !related.isEmpty {
+                    if !shownRelated.isEmpty {
                         VStack(alignment: .leading, spacing: 12) {
                             SmallTitle(text: "相关推荐")
                                 .padding(.top, 4)
-                            ForEach(related) { item in
+                            ForEach(shownRelated) { item in
                                 IllustCard(illust: item) {
                                     router.pushDetail(item, sourceContext: ZoomContext.related(illust.id))
                                 }

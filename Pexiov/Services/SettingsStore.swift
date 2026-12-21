@@ -12,6 +12,9 @@ final class SettingsStore: ObservableObject {
     @Published private(set) var masterImage: Bool = false
     @Published private(set) var haptic: Bool = true
     @Published private(set) var r18Enabled: Bool = false
+    @Published private(set) var r18gEnabled: Bool = false
+    /// 是否显示 AI 生成作品（默认显示）。
+    @Published private(set) var showAi: Bool = true
     /// 1 = 单列大卡；2 ~ 5 = 非对称瀑布流列数。
     @Published private(set) var gridColumns: Int = 2
     /// 瀑布流格子的行高系数：0 紧凑 / 1 标准 / 2 宽松。
@@ -39,6 +42,13 @@ final class SettingsStore: ObservableObject {
             haptic = true
         }
         r18Enabled = defaults.bool(forKey: PrefsKeys.r18Enabled)
+        r18gEnabled = defaults.bool(forKey: PrefsKeys.r18gEnabled)
+        if r18gEnabled { r18Enabled = true }
+        if defaults.object(forKey: PrefsKeys.showAi) != nil {
+            showAi = defaults.bool(forKey: PrefsKeys.showAi)
+        } else {
+            showAi = true
+        }
         gridColumns = min(max(defaults.object(forKey: PrefsKeys.gridColumns) == nil ? 2 : defaults.integer(forKey: PrefsKeys.gridColumns), 1), 5)
         gridRowScale = min(max(defaults.object(forKey: PrefsKeys.gridRowScale) == nil ? 1 : defaults.integer(forKey: PrefsKeys.gridRowScale), 0), 2)
         minBookmarks = max(defaults.integer(forKey: PrefsKeys.minBookmarks), 0)
@@ -112,6 +122,20 @@ final class SettingsStore: ObservableObject {
 
     func updateR18Enabled(_ value: Bool) {
         r18Enabled = value
-        defaults.set(value, forKey: PrefsKeys.r18Enabled)
+        if !value { r18gEnabled = false }
+        defaults.set(r18Enabled, forKey: PrefsKeys.r18Enabled)
+        defaults.set(r18gEnabled, forKey: PrefsKeys.r18gEnabled)
+    }
+
+    func updateR18GEnabled(_ value: Bool) {
+        r18gEnabled = value
+        if value { r18Enabled = true }
+        defaults.set(r18Enabled, forKey: PrefsKeys.r18Enabled)
+        defaults.set(r18gEnabled, forKey: PrefsKeys.r18gEnabled)
+    }
+
+    func updateShowAi(_ value: Bool) {
+        showAi = value
+        defaults.set(value, forKey: PrefsKeys.showAi)
     }
 }

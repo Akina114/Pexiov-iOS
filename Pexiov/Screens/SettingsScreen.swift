@@ -195,6 +195,27 @@ struct SettingsScreen: View {
             )
             .preferenceClip(.middle)
 
+            SwitchRow(
+                title: "R-18G",
+                summary: auth.isLoggedIn ? "开启后显示 R-18G 内容（会自动开启 R-18）" : "登录后可用",
+                isOn: Binding(
+                    get: { settings.r18gEnabled },
+                    set: { settings.updateR18GEnabled($0) }
+                ),
+                enabled: auth.isLoggedIn
+            )
+            .preferenceClip(.middle)
+
+            SwitchRow(
+                title: "AI 作品",
+                summary: "显示 AI 生成作品，关掉后在列表里过滤",
+                isOn: Binding(
+                    get: { settings.showAi },
+                    set: { settings.updateShowAi($0) }
+                )
+            )
+            .preferenceClip(.middle)
+
             BasicRow(title: "排行来源", summary: "pixiv.net / ranking.php")
                 .preferenceClip(.last)
         }
