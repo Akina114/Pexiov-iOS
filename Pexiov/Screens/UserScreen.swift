@@ -126,6 +126,12 @@ struct UserScreen: View {
             error = nil
             let loadedProfile = await repository.userProfile(userId: userId)
             let loadedWorks = await repository.userIllusts(userId: userId)
+            HistoryStore.shared.record(
+                kind: .user,
+                id: String(userId),
+                title: loadedProfile?.name ?? "画师 \(userId)",
+                cover: loadedProfile?.avatarUrl ?? ""
+            )
             withAnimation(.easeOut(duration: 0.2)) {
                 profile = loadedProfile
                 works = loadedWorks

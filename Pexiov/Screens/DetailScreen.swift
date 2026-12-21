@@ -195,6 +195,14 @@ struct DetailScreen: View {
             .frame(maxWidth: .infinity, alignment: .top)
         }
         .task(id: illust.id) {
+            HistoryStore.shared.record(
+                kind: .artwork,
+                id: String(illust.id),
+                title: illust.title,
+                cover: illust.thumbUrl,
+                authorId: illust.userId,
+                tags: illust.tags
+            )
             if let loaded = await repository.illustDetail(id: illust.id) {
                 var updated = illust
                 updated.pageCount = max(loaded.pageCount, 1)

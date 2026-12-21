@@ -22,6 +22,10 @@ struct NovelScreen: View {
     @State private var translated: [String]?
     @State private var showingTranslation = false
     @State private var scrollOffset: CGFloat = 0
+    @State private var historySession: HistoryEntry?
+    @State private var latestProgress: NovelProgress?
+    @State private var progressSaveTask: Task<Void, Never>?
+    @State private var restoredProgress = false
     @StateObject private var toast = ToastPresenter()
 
     private let repository = PixivRepository.shared
@@ -70,75 +74,110 @@ struct NovelScreen: View {
         ZStack(alignment: .top) {
             colors.pageBackground.ignoresSafeArea()
 
-            ScrollView(showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: 12) {
-                    ScrollOffsetReporter()
+            ScrollViewReader { proxy in
+                ScrollView(showsIndicators: false) {
+                    LazyVStack(alignment: .leading, spacing: 12) {
+                        ScrollOffsetReporter()
 
-                    infoCard
+                        infoCard
 
-                    if detail != nil {
-                        aiCard
-                            .transition(.opacity)
-                    }
-
-                    if translating {
-                        GeometryReader { geo in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(colors.primary.opacity(0.15))
-                                Capsule()
-                                    .fill(colors.primary)
-                                    .frame(width: max(4, geo.size.width * min(max(translateRatio, 0), 1)))
-                            }
-                        }
-                        .frame(height: 4)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                    }
-
-                    if detail == nil && error == nil {
-                        ProgressView()
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 48)
-                            .transition(.opacity)
-                    }
-
-                    if let error {
-                        Text(error)
-                            .font(.system(size: 14))
-                            .foregroundStyle(colors.onSurfaceVariant)
-                            .transition(.opacity)
-                    }
-
-                    ForEach(Array(shownParagraphs.enumerated()), id: \.offset) { index, paragraph in
-                        Text(paragraph)
-                            .font(.system(size: 16))
-                            .foregroundStyle(colors.onSurface)
-                            .lineSpacing(8)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .transition(.opacity)
-                        if index == shownParagraphs.count - 1 {
-                            Text("— 完 —")
-                                .font(.system(size: 12))
-                                .foregroundStyle(colors.onSurfaceVariant)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.vertical, 8)
+                        if detail != nil {
+                            aiCard
                                 .transition(.opacity)
                         }
-                    }
 
-                    if let hint {
-                        Text(hint)
-                            .font(.system(size: 12))
-                            .foregroundStyle(colors.onSurfaceVariant)
-                    }
+                        if translating {
+                            GeometryReader { geo in
+                                ZStack(alignment: .leading) {
+                                    Capsule().fill(colors.primary.opacity(0.15))
+                                    Capsule()
+                                        .fill(colors.primary)
+                                        .frame(width: max(4, geo.size.width * min(max(translateRatio, 0), 1)))
+                                }
+                            }
+                            .frame(height: 4)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 6)
+                        }
 
-                    Spacer().frame(height: 24)
+                        if detail == nil && error == nil {
+                            ProgressView()
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 48)
+                                .transition(.opacity)
+                        }
+
+                        if let error {
+                            Text(error)
+                                .font(.system(size: 14))
+                                .foregroundStyle(colors.onSurfaceVariant)
+                                .transition(.opacity)
+                        }
+
+                        ForEach(Array(shownParagraphs.enumerated()), id: \.offset) { index, paragraph in
+                            Text(paragraph)
+                                .font(.system(size: 16))
+                                .foregroundStyle(colors.onSurface)
+                                .lineSpacing(8)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .transition(.opacity)
+                                .id(index)
+                                .background(
+                                    GeometryReader { geo in
+                                        Color.clear.preference(
+                                            key: NovelParagraphFrameKey.self,
+                                            value: [index: geo.frame(in: .named("novelScroll"))]
+                                        )
+                                    }
+                                )
+                            if index == shownParagraphs.count - 1 {
+                                Text("— 完 —")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(colors.onSurfaceVariant)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.vertical, 8)
+                                    .transition(.opacity)
+                            }
+                        }
+
+                        if let hint {
+                            Text(hint)
+                                .font(.system(size: 12))
+                                .foregroundStyle(colors.onSurfaceVariant)
+                        }
+
+                        Spacer().frame(height: 24)
+                    }
+                    .padding(.horizontal, 20)
+                    .padding(.top, DetailLayout.contentTopPadding(showLargeTitle: false, hasOverlayBar: true))
                 }
-                .padding(.horizontal, 20)
-                .padding(.top, DetailLayout.contentTopPadding(showLargeTitle: false, hasOverlayBar: true))
+                .coordinateSpace(name: "novelScroll")
+                .trackScrollOffset { scrollOffset = $0 }
+                .onPreferenceChange(NovelParagraphFrameKey.self) { frames in
+                    updateNovelProgress(frames: frames)
+                }
+                .task(id: detail?.id) {
+                    guard !restoredProgress else { return }
+                    guard detail != nil else { return }
+                    guard let saved = historySession?.progress,
+                          let index = saved.resolve(lines: paragraphs) else {
+                        restoredProgress = true
+                        return
+                    }
+                    try? await Task.sleep(for: .milliseconds(120))
+                    withAnimation(.easeOut(duration: 0.2)) {
+                        proxy.scrollTo(index, anchor: .top)
+                    }
+                    restoredProgress = true
+                }
+                .onDisappear {
+                    progressSaveTask?.cancel()
+                    if let latestProgress {
+                        HistoryStore.shared.saveNovel(session: historySession, progress: latestProgress)
+                    }
+                }
             }
-            .trackScrollOffset { scrollOffset = $0 }
 
             DetailTopBar(
                 title: shown.title,
@@ -155,6 +194,8 @@ struct NovelScreen: View {
         }
         .modifier(ToastOverlay(presenter: toast))
         .task(id: novel.id) {
+            let entry = HistoryStore.shared.openNovel(novel)
+            historySession = entry
             let loaded = await repository.novelDetail(id: novel.id)
             withAnimation(.easeOut(duration: 0.2)) {
                 if let loaded {
@@ -256,6 +297,28 @@ struct NovelScreen: View {
         }
     }
 
+    // MARK: - 阅读进度
+
+    /// 根据可见段落帧计算当前阅读进度并延迟落盘（只在原文状态记录）。
+    private func updateNovelProgress(frames: [Int: CGRect]) {
+        guard !showingTranslation, let session = historySession, !paragraphs.isEmpty, !frames.isEmpty else { return }
+        let visible = frames.filter { $0.value.maxY > 1 }
+        guard let best = visible.min(by: { abs($0.value.minY) < abs($1.value.minY) }) else { return }
+        let index = best.key
+        guard paragraphs.indices.contains(index) else { return }
+        let height = Int(best.value.height.rounded())
+        let offset = Int(min(max(-best.value.minY, 0), max(0, best.value.height - 1)).rounded())
+        guard let progress = NovelProgress.capture(lines: paragraphs, index: index, offset: offset, height: height),
+              progress != latestProgress else { return }
+        latestProgress = progress
+        progressSaveTask?.cancel()
+        progressSaveTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            HistoryStore.shared.saveNovel(session: session, progress: progress)
+        }
+    }
+
     // MARK: - 动作
 
     private func startTranslation() {
@@ -329,5 +392,12 @@ struct NovelScreen: View {
             }
         }
         return String(value[..<end])
+    }
+}
+
+private struct NovelParagraphFrameKey: PreferenceKey {
+    static let defaultValue: [Int: CGRect] = [:]
+    static func reduce(value: inout [Int: CGRect], nextValue: () -> [Int: CGRect]) {
+        value.merge(nextValue(), uniquingKeysWith: { _, new in new })
     }
 }
