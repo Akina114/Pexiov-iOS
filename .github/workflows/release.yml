@@ -1,0 +1,115 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.6.116)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Select latest stable Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Resolve version
+        id: version
+        env:
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+            TAG="${INPUT_TAG}"
+          else
+            TAG="${GITHUB_REF_NAME}"
+          fi
+          VERSION="${TAG#v}"
+          if ! [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){1,3}$ ]]; then
+            echo "::error::Tag must be a stable version like v1.6.116 (got '${TAG}')"
+            exit 1
+          fi
+          echo "tag=v${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Build unsigned IPA
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          xcodebuild \
+            -project Pexiov.xcodeproj \
+            -scheme Pexiov \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            build
+          APP="build/DerivedData/Build/Products/Release-iphoneos/Pexiov.app"
+          BUILD_VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Info.plist")
+          if [ "$BUILD_VERSION" != "$VERSION" ]; then
+            echo "::error::Tag version $VERSION does not match app version $BUILD_VERSION"
+            exit 1
+          fi
+          mkdir -p build/Payload
+          cp -R "$APP" build/Payload/Pexiov.app
+          (cd build && zip -qry "Pexiov-${VERSION}-unsigned.ipa" Payload)
+          DSYM="build/DerivedData/Build/Products/Release-iphoneos/Pexiov.app.dSYM"
+          if [ -d "$DSYM" ]; then
+            cp -R "$DSYM" build/Pexiov.app.dSYM
+            (cd build && zip -qry "Pexiov-${VERSION}-dSYM.zip" Pexiov.app.dSYM)
+          fi
+          ls -lh "build/Pexiov-${VERSION}-unsigned.ipa"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          NOTES="build/release-notes.md"
+          {
+            echo "## Pexiov for iOS ${VERSION}"
+            echo
+            echo "未签名 IPA，需自行签名或使用 AltStore / Sideloadly / TrollStore 等工具侧载安装。"
+            echo
+            echo "### 最近提交"
+            echo
+            git log -10 --no-merges --pretty=format:'- %s'
+            echo
+          } > "$NOTES"
+          ASSETS=("build/Pexiov-${VERSION}-unsigned.ipa")
+          if [ -f "build/Pexiov-${VERSION}-dSYM.zip" ]; then
+            ASSETS+=("build/Pexiov-${VERSION}-dSYM.zip")
+          fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "${ASSETS[@]}" --clobber
+          else
+            gh release create "$TAG" "${ASSETS[@]}" \
+              --target "$GITHUB_SHA" \
+              --title "Pexiov ${VERSION}" \
+              --notes-file "$NOTES"
+          fi
