@@ -49,32 +49,45 @@ public enum PixivParsers {
               let illusts = root["illusts"] as? [Any] else { return [] }
         return illusts.enumerated().compactMap { index, element in
             guard let obj = element as? [String: Any] else { return nil }
-            let images = obj["image_urls"] as? [String: Any]
-            let user = obj["user"] as? [String: Any]
-            let tagNames: [String] = (obj["tags"] as? [Any])?.compactMap { el in
-                guard let tagObj = el as? [String: Any], let name = tagObj["name"], !(name is NSNull) else {
-                    return nil
-                }
-                return stringValue(name)
-            } ?? []
-            return Illust(
-                rank: index + 1,
-                id: longOrZero(obj, "id"),
-                title: stringOrEmpty(obj, "title"),
-                userName: user.map { stringOrEmpty($0, "name") } ?? "",
-                userId: user.map { longOrZero($0, "id") } ?? 0,
-                tags: tagNames,
-                width: intOrZero(obj, "width"),
-                height: intOrZero(obj, "height"),
-                viewCount: intOrZero(obj, "total_view"),
-                thumbUrl: images.map { stringOrEmpty($0, "medium") } ?? "",
-                bookmarkCount: intOrZero(obj, "total_bookmarks"),
-                type: intOrZero(obj, "illustType"),
-                pageCount: max(flexIntOr(obj, "pageCount", 1), 1),
-                xRestrict: intOrZero(obj, "x_restrict"),
-                aiType: flexIntOr(obj, "illust_ai_type", intOrZero(obj, "ai_type"))
-            )
+            return parseAppIllust(obj, rank: index + 1)
         }
+    }
+
+    /// app-api 单条作品对象（排行 / 推荐 / 相关 / 收藏 / 序列 / 搜索共用）。
+    public static func parseAppIllust(_ obj: [String: Any], rank: Int = 1) -> Illust {
+        let images = obj["image_urls"] as? [String: Any]
+        let user = obj["user"] as? [String: Any]
+        let tagNames: [String] = (obj["tags"] as? [Any])?.compactMap { el in
+            guard let tagObj = el as? [String: Any], let name = tagObj["name"], !(name is NSNull) else {
+                return nil
+            }
+            return stringValue(name)
+        } ?? []
+        let typeValue: Int
+        switch stringOrEmpty(obj, "type") {
+        case "manga": typeValue = 1
+        case "ugoira": typeValue = 2
+        default: typeValue = intOrZero(obj, "illustType")
+        }
+        let medium = images.map { stringOrEmpty($0, "medium") } ?? ""
+        let square = images.map { stringOrEmpty($0, "square_medium") } ?? ""
+        return Illust(
+            rank: rank,
+            id: longOrZero(obj, "id"),
+            title: stringOrEmpty(obj, "title"),
+            userName: user.map { stringOrEmpty($0, "name") } ?? "",
+            userId: user.map { longOrZero($0, "id") } ?? 0,
+            tags: tagNames,
+            width: intOrZero(obj, "width"),
+            height: intOrZero(obj, "height"),
+            viewCount: intOrZero(obj, "total_view"),
+            thumbUrl: medium.isEmpty ? square : medium,
+            bookmarkCount: intOrZero(obj, "total_bookmarks"),
+            type: typeValue,
+            pageCount: max(flexIntOr(obj, "page_count", flexIntOr(obj, "pageCount", 1)), 1),
+            xRestrict: intOrZero(obj, "x_restrict"),
+            aiType: flexIntOr(obj, "illust_ai_type", intOrZero(obj, "ai_type"))
+        )
     }
 
     /// 网页搜索 `ajax/search/artworks/{q}` 的 `body.illustManga.data`（无浏览量，收藏数可能缺失）。
