@@ -29,6 +29,7 @@ extension EnvironmentValues {
 enum ZoomContext {
     static let recommend = "recommend"
     static let ranking = "ranking"
+    static let feed = "feed"
     static let favorites = "favorites"
     static let search = "search"
 

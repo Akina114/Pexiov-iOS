@@ -1,7 +1,7 @@
 import SwiftUI
 import PexiovCore
 
-/// 主界面：四个 tab（推荐 / 排行 / 星标 / 设置）、顶栏、底栏 / 侧栏。
+/// 主界面：五个 tab（推荐 / 排行 / 动态 / 星标 / 我的）、顶栏、底栏 / 侧栏。
 /// 手机上用水平翻页 TabView（左右滑动切页 + 底栏拖动/点击共用 tab）；
 /// 宽屏（iPad）走左侧导航栏 + 顶栏避让。
 @MainActor
@@ -14,16 +14,17 @@ struct MainContainer: View {
     @ObservedObject private var navState = TabletNavState.shared
 
     // 默认落在推荐 tab；UI 自动化可通过启动参数 `-pexiovInitialTab 1` 直达指定 tab。
-    @State private var tab = min(max(UserDefaults.standard.integer(forKey: "pexiovInitialTab"), 0), 3)
-    @State private var pagerSelection: Int? = min(max(UserDefaults.standard.integer(forKey: "pexiovInitialTab"), 0), 3)
-    @State private var pagerProgress: CGFloat = CGFloat(min(max(UserDefaults.standard.integer(forKey: "pexiovInitialTab"), 0), 3))
+    @State private var tab = min(max(UserDefaults.standard.integer(forKey: "pexiovInitialTab"), 0), 4)
+    @State private var pagerSelection: Int? = min(max(UserDefaults.standard.integer(forKey: "pexiovInitialTab"), 0), 4)
+    @State private var pagerProgress: CGFloat = CGFloat(min(max(UserDefaults.standard.integer(forKey: "pexiovInitialTab"), 0), 4))
     @State private var programmaticPaging = false
     @State private var dateSheetOpen = false
     @State private var scrollOffsets: [Int: CGFloat] = [:]
     @StateObject private var recommendVM = RecommendViewModel()
     @StateObject private var rankingVM = RankingViewModel()
+    @StateObject private var feedVM = FeedViewModel()
 
-    private let titles = ["推荐", "排行", "星标", "设置"]
+    private let titles = ["推荐", "排行", "动态", "星标", "我的"]
 
     private var isWide: Bool { metrics.isWide }
     private var railWidth: CGFloat {
@@ -74,17 +75,28 @@ struct MainContainer: View {
                                 .environment(\.pexiovZoomContext, ZoomContext.ranking)
                                 .id(1)
 
+                                FeedScreen(
+                                    viewModel: feedVM,
+                                    onOpenDetail: { router.pushDetail($0, sourceContext: ZoomContext.feed) },
+                                    onOpenUser: { router.push(.user($0)) },
+                                    onOpenLogin: { router.push(.login) },
+                                    onScrollOffset: { scrollOffsets[2] = $0 }
+                                )
+                                .frame(width: pagerGeo.size.width, height: pagerGeo.size.height)
+                                .environment(\.pexiovZoomContext, ZoomContext.feed)
+                                .id(2)
+
                                 FavoritesScreen(
                                     onOpenDetail: { router.pushDetail($0, sourceContext: ZoomContext.favorites) },
                                     onOpenPrivateDetail: {
                                         router.pushDetail($0, sourceContext: ZoomContext.favorites, recordHistory: false)
                                     },
                                     onOpenLogin: { router.push(.login) },
-                                    onScrollOffset: { scrollOffsets[2] = $0 }
+                                    onScrollOffset: { scrollOffsets[3] = $0 }
                                 )
                                 .frame(width: pagerGeo.size.width, height: pagerGeo.size.height)
                                 .environment(\.pexiovZoomContext, ZoomContext.favorites)
-                                .id(2)
+                                .id(3)
 
                                 SettingsScreen(
                                     onOpenAbout: { router.push(.about) },
@@ -93,10 +105,12 @@ struct MainContainer: View {
                                     onOpenMutes: { router.push(.mutes) },
                                     onOpenHistory: { router.push(.history) },
                                     onOpenSeriesShelf: { router.push(.seriesShelf) },
-                                    onScrollOffset: { scrollOffsets[3] = $0 }
+                                    onOpenCollections: { router.push(.collections) },
+                                    onOpenFollowing: { router.push(.following) },
+                                    onScrollOffset: { scrollOffsets[4] = $0 }
                                 )
                                 .frame(width: pagerGeo.size.width, height: pagerGeo.size.height)
-                                .id(3)
+                                .id(4)
                             }
                             .scrollTargetLayout()
                         }
@@ -194,13 +208,22 @@ struct MainContainer: View {
             )
             .environment(\.pexiovZoomContext, ZoomContext.ranking)
         case 2:
+            FeedScreen(
+                viewModel: feedVM,
+                onOpenDetail: { router.pushDetail($0, sourceContext: ZoomContext.feed) },
+                onOpenUser: { router.push(.user($0)) },
+                onOpenLogin: { router.push(.login) },
+                onScrollOffset: { scrollOffsets[2] = $0 }
+            )
+            .environment(\.pexiovZoomContext, ZoomContext.feed)
+        case 3:
             FavoritesScreen(
                 onOpenDetail: { router.pushDetail($0, sourceContext: ZoomContext.favorites) },
                 onOpenPrivateDetail: {
                     router.pushDetail($0, sourceContext: ZoomContext.favorites, recordHistory: false)
                 },
                 onOpenLogin: { router.push(.login) },
-                onScrollOffset: { scrollOffsets[2] = $0 }
+                onScrollOffset: { scrollOffsets[3] = $0 }
             )
             .environment(\.pexiovZoomContext, ZoomContext.favorites)
         default:
@@ -211,7 +234,9 @@ struct MainContainer: View {
                 onOpenMutes: { router.push(.mutes) },
                 onOpenHistory: { router.push(.history) },
                 onOpenSeriesShelf: { router.push(.seriesShelf) },
-                onScrollOffset: { scrollOffsets[3] = $0 }
+                onOpenCollections: { router.push(.collections) },
+                onOpenFollowing: { router.push(.following) },
+                onScrollOffset: { scrollOffsets[4] = $0 }
             )
         }
     }

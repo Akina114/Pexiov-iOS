@@ -58,8 +58,9 @@ struct PexiovNavigationRail: View {
     private let items: [(icon: String, label: String)] = [
         ("megaphone.fill", "推荐"),
         ("arrow.up.arrow.down", "排行"),
+        ("person.2.fill", "动态"),
         ("heart.fill", "星标"),
-        ("gearshape.fill", "设置"),
+        ("person.crop.circle.fill", "我的"),
     ]
 
     var body: some View {

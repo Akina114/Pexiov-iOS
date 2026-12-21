@@ -11,6 +11,8 @@ struct SettingsScreen: View {
     var onOpenMutes: () -> Void = {}
     var onOpenHistory: () -> Void = {}
     var onOpenSeriesShelf: () -> Void = {}
+    var onOpenCollections: () -> Void = {}
+    var onOpenFollowing: () -> Void = {}
     var onScrollOffset: (CGFloat) -> Void = { _ in }
 
     @ObservedObject private var settings = SettingsStore.shared
@@ -110,6 +112,11 @@ struct SettingsScreen: View {
                             toast.show("同步失败，已保留原有收藏")
                         }
                     }
+                }
+                .preferenceClip(.middle)
+
+                ArrowRow(title: "关注的作者", summary: "公开 / 匿名关注列表 · 最近作品") {
+                    onOpenFollowing()
                 }
                 .preferenceClip(.middle)
 
@@ -242,6 +249,11 @@ struct SettingsScreen: View {
                 }()
             ) {
                 onOpenSeriesShelf()
+            }
+            .preferenceClip(.middle)
+
+            ArrowRow(title: "珍藏册", summary: "浏览 pixiv 网页端珍藏册") {
+                onOpenCollections()
             }
             .preferenceClip(.middle)
 

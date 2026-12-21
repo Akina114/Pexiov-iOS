@@ -30,6 +30,9 @@ enum Page: Hashable {
     case series(SeriesRef)
     case seriesShelf
     case pixivision(PixivisionItem)
+    case collections
+    case collection(CollectionItem)
+    case following
     case user(Int64)
     case novel(Novel)
     case login

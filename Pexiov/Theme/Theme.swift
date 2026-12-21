@@ -255,6 +255,8 @@ enum PexiovLayout {
     static let bottomBarBottomGap: CGFloat = 8
     /// 液态底栏每格占屏宽的比例（Nexio 同款：0.21 × 格数，整条居中悬浮）。
     static let bottomBarTabWidthFraction: CGFloat = 0.21
+    /// 液态底栏胶囊整条占屏宽的比例（对齐原版 PillWidthFraction：5 格时每格自动收窄）。
+    static let bottomBarPillWidthFraction: CGFloat = 0.84
     /// 主页折叠顶栏大标题区总高（不含状态栏）。
     static let mainTopBarHeight: CGFloat = 120
     /// 二级页标准顶栏高度（不含状态栏）。

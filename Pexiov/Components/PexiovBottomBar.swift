@@ -19,8 +19,9 @@ struct PexiovBottomBar: View {
     private let items: [(icon: String, label: String)] = [
         ("megaphone.fill", "推荐"),
         ("arrow.up.arrow.down", "排行"),
+        ("person.2.fill", "动态"),
         ("heart.fill", "星标"),
-        ("gearshape.fill", "设置"),
+        ("person.crop.circle.fill", "我的"),
     ]
 
     @State private var dragValue: CGFloat = 0
@@ -31,7 +32,7 @@ struct PexiovBottomBar: View {
 
     var body: some View {
         let count = items.count
-        let barWidth = metrics.width * PexiovLayout.bottomBarTabWidthFraction * CGFloat(count)
+        let barWidth = metrics.width * PexiovLayout.bottomBarPillWidthFraction
         let tabWidth = (barWidth - 8) / CGFloat(max(count, 1))
         // 滑块位置：拖底栏时跟手；用户左右滑页时跟分页实时进度；底栏松手回弹期间用本地 spring。
         let sliderValue: CGFloat = {

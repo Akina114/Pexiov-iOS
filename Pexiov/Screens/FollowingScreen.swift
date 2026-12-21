@@ -1,0 +1,265 @@
+import SwiftUI
+import PexiovCore
+
+/// 关注的作者（对应原版 `FollowingScreen.kt`）：公开 / 匿名关注列表，按作者展示最近作品缩略图。
+@MainActor
+struct FollowingScreen: View {
+    @EnvironmentObject private var router: AppRouter
+    @ObservedObject private var auth = AuthManager.shared
+    @ObservedObject private var mutes = MuteStore.shared
+    @Environment(\.pexiovColors) private var colors
+
+    @State private var selected = 0
+    @State private var page: FollowingPage?
+    @State private var loading = false
+    @State private var failedOffset: Int?
+    @State private var scrollOffset: CGFloat = 0
+    @State private var generation = 0
+
+    private var owner: Int64 {
+        auth.isLoggedIn && auth.userId > 0 ? auth.userId : 0
+    }
+
+    private var visibility: FollowVisibility {
+        selected == 0 ? .public : .private
+    }
+
+    private var authors: [FollowedAuthor] {
+        (page?.authors ?? []).filter { !mutes.hiddenUser($0.user.userId) }
+    }
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            colors.pageBackground.ignoresSafeArea()
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 0) {
+                    ScrollOffsetReporter()
+                    VStack(alignment: .leading, spacing: 12) {
+                        NexioSegmentedControl(options: ["公开", "匿名"], selectedIndex: selected) { index in
+                            selected = index
+                        }
+                        content
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.top, DetailLayout.contentTopPadding(showLargeTitle: false, hasOverlayBar: true))
+                    .padding(.bottom, 24)
+                }
+            }
+            .trackScrollOffset { scrollOffset = $0 }
+
+            DetailTopBar(
+                title: "关注的作者",
+                showLargeTitle: false,
+                scrollOffset: scrollOffset,
+                onBack: { router.pop() },
+                trailing: AnyView(
+                    GlassIconButton(systemName: "arrow.clockwise", label: "刷新关注列表", size: 40, iconSize: 17) {
+                        Task { await load(offset: 0, reset: true) }
+                    }
+                    .disabled(loading)
+                )
+            )
+            .frame(maxWidth: .infinity, alignment: .top)
+        }
+        .task(id: "\(owner)|\(selected)") {
+            await load(offset: 0, reset: true)
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if owner <= 0 {
+            VStack(alignment: .leading, spacing: 8) {
+                Text("先登录 pixiv 再来查看关注列表喵")
+                    .font(.system(size: 13))
+                    .foregroundStyle(colors.onSurfaceVariant)
+                FlatTextButton(text: "去登录") {
+                    router.push(.login)
+                }
+            }
+            .padding(.top, 24)
+        } else if failedOffset == 0 {
+            retryView
+        } else {
+            ForEach(authors, id: \.user.userId) { author in
+                FollowingCard(author: author) {
+                    router.push(.user(author.user.userId))
+                } onOpenWork: { work in
+                    router.pushDetail(work)
+                }
+            }
+            tail
+        }
+    }
+
+    private var retryView: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("关注列表没加载好，再试一次喵")
+                .font(.system(size: 13))
+                .foregroundStyle(colors.onSurfaceVariant)
+            FlatTextButton(text: "重试") {
+                Task { await load(offset: 0, reset: true) }
+            }
+        }
+        .padding(.vertical, 12)
+    }
+
+    @ViewBuilder
+    private var tail: some View {
+        let next = page?.nextOffset
+        VStack(spacing: 8) {
+            if let failure = failedOffset {
+                if failure > 0 {
+                    Text("关注列表没加载好，再试一次喵")
+                        .font(.system(size: 13))
+                        .foregroundStyle(colors.onSurfaceVariant)
+                    FlatTextButton(text: "重试") {
+                        Task { await load(offset: failure, reset: false) }
+                    }
+                }
+            } else if let next {
+                ProgressView()
+                    .padding(.vertical, 12)
+                    .task(id: next) {
+                        await load(offset: next, reset: false)
+                    }
+            } else if page?.authors.isEmpty == true {
+                hint("这里还没有关注的作者喵")
+            } else if authors.isEmpty {
+                hint("已屏蔽所有关注的作者")
+            } else {
+                hint("关注的作者都在这里了喵")
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 8)
+    }
+
+    private func hint(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 11))
+            .foregroundStyle(colors.onSurfaceVariant)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+    }
+
+    private func load(offset: Int, reset: Bool) async {
+        let account = owner
+        guard account > 0, account == (auth.isLoggedIn ? auth.userId : 0) else { return }
+        let activeVisibility = visibility
+        if reset {
+            generation += 1
+            page = nil
+            failedOffset = nil
+            loading = false
+        } else {
+            guard !loading, offset == page?.nextOffset else { return }
+            failedOffset = nil
+        }
+        let token = generation
+        loading = true
+        do {
+            let result = try await FollowService.shared.following(
+                account: account,
+                visibility: activeVisibility,
+                offset: offset
+            )
+            guard token == generation, account == owner, activeVisibility == visibility else { return }
+            if offset == 0 {
+                page = result
+            } else if let current = page {
+                page = current.append(result)
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            guard token == generation, account == owner else { return }
+            failedOffset = offset
+        }
+        if token == generation {
+            loading = false
+        }
+    }
+}
+
+@MainActor
+private struct FollowingCard: View {
+    let author: FollowedAuthor
+    let onOpenUser: () -> Void
+    let onOpenWork: (Illust) -> Void
+
+    @Environment(\.pexiovColors) private var colors
+
+    var body: some View {
+        let user = author.user
+        let works = ContentFilter.visible(author.works).prefix(3)
+        NexioCard(cornerRadius: 20, padding: 12) {
+            VStack(alignment: .leading, spacing: 12) {
+                Button {
+                    Haptics.shared.impact(.light)
+                    onOpenUser()
+                } label: {
+                    HStack(spacing: 12) {
+                        ZStack {
+                            Circle().fill(colors.primaryContainer)
+                            Text(String(user.name.prefix(1)))
+                                .font(.system(size: 16, weight: .medium))
+                                .foregroundStyle(colors.onPrimaryContainer)
+                            if !user.avatarUrl.isEmpty {
+                                RemoteImage(url: user.avatarUrl, contentMode: .fill) {
+                                    Color.clear
+                                }
+                                .frame(width: 44, height: 44)
+                                .clipShape(Circle())
+                            }
+                        }
+                        .frame(width: 44, height: 44)
+                        .clipShape(Circle())
+
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(user.name)
+                                .font(.system(size: 14, weight: .medium))
+                                .foregroundStyle(colors.onSurface)
+                                .lineLimit(1)
+                            Text(author.account.isEmpty ? "UID \(user.userId)" : "@\(author.account)")
+                                .font(.system(size: 11))
+                                .foregroundStyle(colors.onSurfaceVariant)
+                                .lineLimit(1)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(colors.onSurfaceVariant)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+
+                if !works.isEmpty {
+                    HStack(spacing: 6) {
+                        ForEach(Array(works)) { work in
+                            Button {
+                                Haptics.shared.impact(.light)
+                                onOpenWork(work)
+                            } label: {
+                                RemoteImage(url: work.thumbUrl, contentMode: .fill) {
+                                    colors.surfaceVariant
+                                }
+                                .aspectRatio(1, contentMode: .fit)
+                                .frame(maxWidth: .infinity)
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        ForEach(0..<(3 - works.count), id: \.self) { _ in
+                            Color.clear
+                                .aspectRatio(1, contentMode: .fit)
+                                .frame(maxWidth: .infinity)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

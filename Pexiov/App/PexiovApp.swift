@@ -147,6 +147,12 @@ struct RootView: View {
                 )
             case .pixivision(let item):
                 PixivisionDetailScreen(item: item)
+            case .collections:
+                CollectionsScreen()
+            case .collection(let item):
+                CollectionDetailScreen(item: item)
+            case .following:
+                FollowingScreen()
             case .user(let userId):
                 UserScreen(userId: userId)
             case .novel(let novel):
