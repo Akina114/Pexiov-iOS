@@ -5,7 +5,7 @@ import PexiovCore
 /// 全屏看图 / 漫画阅读（对应原版 `ImageViewerScreen.kt`）：
 /// - 侧翻：左右翻页（单指横滑且未放大时交给 ScrollView paging）；双击 1x ↔ 2.5x，捏合 1x–6x，放大后拖动平移。
 /// - 竖读：纵向连续滚动，一屏接一屏往下看（单页强制横向居中）。
-/// 顶栏：关闭 / 保存（当前页、全部）/ 方向切换 / 缩略图条；底部页码角标。
+/// 顶栏：关闭 / 保存（当前页、全部）/ 漫画翻译 / 方向切换 / 缩略图条；底部页码角标与漫画工具栏。
 @MainActor
 struct ImageViewerScreen: View {
     let urls: [String]
@@ -30,13 +30,20 @@ struct ImageViewerScreen: View {
     @State private var scrollID: Int?
     @State private var scale: CGFloat = 1
     @State private var offset: CGSize = .zero
-    @State private var translatedPages: [Int: UIImage] = [:]
-    @State private var translatingPages: Set<Int> = []
-    @State private var mangaErrors: [Int: String] = [:]
+
+    // 漫画逐页 AI 翻译（视觉模型 + 本机 MangaInk 排字）
     @State private var showTranslated = false
-    @State private var translateAllTask: Task<Void, Never>?
+    @State private var mangaProgress: TranslationProgress
+    @State private var missedPlans: [Int: MangaPlanBox] = [:]
+    @State private var mangaCacheReady = false
+    @State private var mangaStoreAvailable = false
+    @State private var mangaSaved = true
+    @State private var mangaPaused = false
+    @State private var translateTask: Task<Void, Never>?
+    @State private var translateToken = UUID()
     @State private var showMangaAlert = false
     @State private var mangaAlertText = ""
+    @StateObject private var toast = ToastPresenter()
 
     private var pages: [String] {
         urls.isEmpty ? [""] : urls
@@ -64,6 +71,39 @@ struct ImageViewerScreen: View {
         return min(max(raw, 0), max(pages.count - 1, 0))
     }
 
+    private var isTranslating: Bool { translateTask != nil }
+
+    private var currentLine: String? {
+        mangaProgress.lines.indices.contains(currentPage) ? mangaProgress.lines[currentPage] : nil
+    }
+
+    private var cacheKey: MangaCacheKey {
+        MangaCacheKey(
+            illustId: illustId,
+            pages: pages,
+            language: ai.targetLang,
+            rules: ai.activeRules,
+            isManga: isManga
+        )
+    }
+
+    private var autoTranslateKey: MangaAutoKey {
+        let line = currentLine
+        return MangaAutoKey(
+            show: showTranslated,
+            current: currentPage,
+            cacheReady: mangaCacheReady,
+            available: mangaStoreAvailable,
+            translating: isTranslating,
+            paused: mangaPaused,
+            ready: ai.isReady,
+            profile: "\(ai.profile.slot.rawValue)|\(ai.profile.endpoint)|\(ai.profile.model)|\(ai.noThinking)|\(ai.targetLang)|\(ai.activeRules)",
+            linePresent: line != nil,
+            issue: mangaProgress.issues[currentPage]?.rawValue,
+            pageCount: pages.count
+        )
+    }
+
     init(
         urls: [String],
         startIndex: Int = 0,
@@ -83,6 +123,7 @@ struct ImageViewerScreen: View {
         let resolved = urls.isEmpty ? [""] : urls
         let start = min(max(startIndex, 0), max(resolved.count - 1, 0))
         _scrollID = State(initialValue: start)
+        _mangaProgress = State(initialValue: TranslationProgress(count: resolved.count))
     }
 
     var body: some View {
@@ -114,8 +155,17 @@ struct ImageViewerScreen: View {
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
+                // 漫画翻译工具栏：跟随图片，轻点画面可单独隐藏
+                if isManga && showTranslated && chromeVisible && !showThumbs && saveState == nil {
+                    mangaToolbar
+                        .frame(maxHeight: .infinity, alignment: .bottom)
+                        .padding(.bottom, metrics.safeBottom + 12)
+                        .transition(.opacity)
+                }
+
                 // 底部状态：保存进度优先，其次页码 + 方向
-                if let bottomText, chromeVisible || saveState != nil {
+                if let bottomText,
+                   (chromeVisible && !(isManga && showTranslated) && !showThumbs) || saveState != nil {
                     Text(bottomText)
                         .font(.system(size: 13))
                         .foregroundStyle(Color.white.opacity(0.92))
@@ -147,10 +197,17 @@ struct ImageViewerScreen: View {
             scale = 1
             offset = .zero
         }
+        .task(id: cacheKey) {
+            await loadMangaCache()
+        }
+        .task(id: autoTranslateKey) {
+            await autoTranslateIfNeeded()
+        }
         .onDisappear {
-            translateAllTask?.cancel()
+            translateTask?.cancel()
         }
         .zoomNavigationTransition(sourceID: zoomSourceID, namespace: zoomNamespace)
+        .modifier(ToastOverlay(presenter: toast))
         .alert(mangaAlertText, isPresented: $showMangaAlert) {
             Button(I18n.t("去配置")) {
                 showMangaAlert = false
@@ -162,40 +219,35 @@ struct ImageViewerScreen: View {
 
     private var bottomText: String? {
         if let saveState { return saveState }
-        var parts: [String] = []
-        if pages.count > 1 {
-            parts.append("\(currentPage + 1) / \(pages.count)" + (vertical ? I18n.t(" · 竖读") : I18n.t(" · 左右翻页")))
-        }
-        if let mangaStatus {
-            parts.append(mangaStatus)
-        }
-        return parts.isEmpty ? nil : parts.joined(separator: " · ")
-    }
-
-    private var mangaStatus: String? {
-        guard isManga else { return nil }
-        if translatingPages.contains(currentPage) { return I18n.t("翻译中…") }
-        if let error = mangaErrors[currentPage] { return I18n.f("翻译失败：{0}", String(describing: error)) }
-        if showTranslated {
-            return translatedPages[currentPage] != nil ? I18n.t("嵌字") : I18n.t("尚未翻译")
-        }
-        return nil
+        guard pages.count > 1 else { return nil }
+        return "\(currentPage + 1) / \(pages.count)"
+            + (vertical ? I18n.t(" · 竖读") : I18n.t(" · 左右翻页"))
     }
 
     // MARK: - 阅读器
 
+    private func lettering(for index: Int) -> String? {
+        guard showTranslated, isManga, mangaProgress.lines.indices.contains(index) else { return nil }
+        return mangaProgress.lines[index]
+    }
+
+    private func recordMissed(_ index: Int, _ plan: MangaPlan?) {
+        missedPlans[index] = MangaPlanBox(plan: plan)
+    }
+
     @ViewBuilder
     private func horizontalReader(pageW: CGFloat, pageH: CGFloat) -> some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 0) {
+            LazyHStack(spacing: 0) {
                 ForEach(pages.indices, id: \.self) { index in
                     ZoomablePage(
                         url: pages[index],
-                        translatedImage: showTranslated ? translatedPages[index] : nil,
+                        lettering: lettering(for: index),
                         width: pageW,
                         height: pageH,
                         scale: $scale,
                         offset: $offset,
+                        onMissed: { plan in recordMissed(index, plan) },
                         onToggleChrome: toggleChrome
                     )
                     .frame(width: pageW, height: pageH)
@@ -215,10 +267,12 @@ struct ImageViewerScreen: View {
             LazyVStack(spacing: 0) {
                 ForEach(pages.indices, id: \.self) { index in
                     Group {
-                        if showTranslated, let translated = translatedPages[index] {
-                            Image(uiImage: translated)
-                                .resizable()
-                                .aspectRatio(contentMode: .fit)
+                        if let text = lettering(for: index) {
+                            MangaPageImageView(
+                                url: pages[index],
+                                lettering: text,
+                                onMissed: { plan in recordMissed(index, plan) }
+                            )
                         } else {
                             RemoteImage(url: pages[index], contentMode: .fit) {
                                 Color.black
@@ -272,25 +326,15 @@ struct ImageViewerScreen: View {
             .accessibilityLabel(I18n.t("保存"))
 
             if isManga {
-                Menu {
-                    Button(showTranslated ? I18n.t("查看原图") : I18n.t("查看嵌字")) {
-                        showTranslated.toggle()
-                        if showTranslated, translatedPages[currentPage] == nil {
-                            translatePage(currentPage)
-                        }
-                    }
-                    Button(translatedPages[currentPage] == nil ? I18n.t("翻译当前页") : I18n.t("重译当前页")) {
-                        translatePage(currentPage, force: translatedPages[currentPage] != nil)
-                    }
-                    if pages.count > 1 {
-                        Button(I18n.t("翻译全部页")) {
-                            translateAllPages()
-                        }
-                    }
-                } label: {
-                    roundIconLabel(systemName: "character.book.closed")
+                RoundIconButton(
+                    systemName: "character.book.closed",
+                    label: I18n.t("漫画翻译"),
+                    tint: showTranslated ? Color(hex: 0x8AB4FF) : .white
+                ) {
+                    showThumbs = false
+                    showTranslated.toggle()
+                    if showTranslated { mangaPaused = false }
                 }
-                .accessibilityLabel(I18n.t("漫画翻译"))
             }
 
             if pages.count > 1 {
@@ -353,57 +397,228 @@ struct ImageViewerScreen: View {
 
     // MARK: - 漫画翻译
 
-    private func translatePage(_ index: Int, force: Bool = false) {
-        guard isManga else { return }
-        guard ai.isReady else {
-            mangaAlertText = I18n.t("先启用翻译并配置当前引擎喵")
-            showMangaAlert = true
-            return
+    private var mangaStatusText: String {
+        let line = currentLine
+        let issue = mangaProgress.issues[currentPage]
+        let box = missedPlans[currentPage]
+        let plan = box?.plan
+        let rendering = box == nil
+        if !mangaCacheReady { return I18n.t("读取译文中…") }
+        if !mangaStoreAvailable { return I18n.t("译文缓存没读出来，还能接着看原文喵") }
+        if isTranslating {
+            return "\(I18n.t("翻译中")) \(mangaProgress.done)/\(mangaProgress.lines.count)"
         }
-        Task {
-            await performTranslation(index, force: force)
-        }
+        if let issue { return issue.label }
+        if line != nil && rendering { return I18n.t("读取译文中…") }
+        if line != nil && plan == nil { return I18n.t("嵌字失败，已保留原图") }
+        if line != nil && plan?.incomplete == true { return I18n.t("部分文字保留原图") }
+        if line == "[]" { return I18n.t("未检测到对白") }
+        if line != nil { return I18n.t("已嵌字") }
+        if !ai.isReady { return I18n.t("未配置") }
+        return I18n.t("待译")
     }
 
-    private func translateAllPages() {
-        guard isManga else { return }
-        guard ai.isReady else {
-            mangaAlertText = I18n.t("先启用翻译并配置当前引擎喵")
-            showMangaAlert = true
-            return
+    private var mangaToolbar: some View {
+        let line = currentLine
+        let issue = mangaProgress.issues[currentPage]
+        let plan = missedPlans[currentPage]?.plan
+        let translateTitle: String
+        if issue != nil {
+            translateTitle = I18n.t("重试此页")
+        } else if line != nil {
+            translateTitle = I18n.t("重译此页")
+        } else {
+            translateTitle = I18n.t("翻译此页")
         }
-        translateAllTask?.cancel()
-        translateAllTask = Task {
-            for index in pages.indices {
-                if Task.isCancelled { break }
-                await performTranslation(index, force: translatedPages[index] != nil)
+        return VStack(alignment: .leading, spacing: 6) {
+            Text("\(currentPage + 1)/\(pages.count)   ·   \(mangaStatusText)")
+                .font(.system(size: 13))
+                .foregroundStyle(Color.white)
+            if !mangaSaved {
+                Text(I18n.t("本次进度写入失败，离开后可能需要重译"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(Color.white.opacity(0.7))
+            }
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 4) {
+                    mangaAction(I18n.t("看原图")) {
+                        showTranslated = false
+                    }
+                    if isTranslating {
+                        mangaAction(I18n.t("取消翻译")) {
+                            mangaPaused = true
+                            translateTask?.cancel()
+                        }
+                    } else {
+                        if mangaStoreAvailable && ai.isReady {
+                            if line != nil, let plan, plan.incomplete {
+                                mangaAction(I18n.t("补译漏字")) {
+                                    startMangaTranslation(only: currentPage, repair: plan)
+                                }
+                            }
+                            mangaAction(translateTitle) {
+                                startMangaTranslation(only: currentPage)
+                            }
+                            if !mangaProgress.complete, pages.count > 1 {
+                                mangaAction(I18n.t("翻译全部页")) {
+                                    startMangaTranslation(only: nil)
+                                }
+                            }
+                        }
+                        mangaAction(I18n.t("切换引擎")) {
+                            router.push(.aiSettings)
+                        }
+                    }
+                }
             }
         }
-    }
-
-    private func performTranslation(_ index: Int, force: Bool) async {
-        guard urls.indices.contains(index), !translatingPages.contains(index) else { return }
-        translatingPages.insert(index)
-        mangaErrors.removeValue(forKey: index)
-        let result = await MangaTranslator.shared.translatePage(
-            url: urls[index],
-            illustId: illustId,
-            pageIndex: index,
-            force: force
+        .padding(.horizontal, 12)
+        .padding(.top, 10)
+        .padding(.bottom, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 18, style: .continuous)
+                .fill(Color.black.opacity(0.8))
         )
-        switch result {
-        case .failure(let failure):
-            mangaErrors[index] = failure.message
-        case .success(let page):
-            if let image = UIImage(data: page.imageData),
-               let rendered = MangaRenderer.render(image: image, bubbles: page.bubbles) {
-                translatedPages[index] = rendered
-                showTranslated = true
-            } else {
-                mangaErrors[index] = I18n.t("嵌字失败，已保留原图")
+        .padding(.horizontal, 12)
+    }
+
+    private func mangaAction(_ label: String, action: @escaping () -> Void) -> some View {
+        Button {
+            Haptics.shared.impact(.light)
+            action()
+        } label: {
+            Text(label)
+                .font(.system(size: 13))
+                .foregroundStyle(Color(hex: 0x8AB4FF))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 10)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private func loadMangaCache() async {
+        guard isManga, !pages.isEmpty else {
+            mangaCacheReady = false
+            return
+        }
+        translateToken = UUID()
+        translateTask?.cancel()
+        translateTask = nil
+        missedPlans.removeAll()
+        mangaCacheReady = false
+        let key = cacheKey
+        let available = MangaTranslationCache.prepare()
+        let snapshot = available
+            ? MangaTranslationCache.load(
+                illustId: key.illustId,
+                pages: key.pages,
+                lang: key.language,
+                rules: key.rules
+            )
+            : nil
+        guard !Task.isCancelled else { return }
+        mangaStoreAvailable = available
+        mangaProgress = snapshot ?? TranslationProgress(count: key.pages.count)
+        mangaPaused = false
+        mangaSaved = true
+        mangaCacheReady = true
+    }
+
+    private func canAutoTranslateCurrentPage() -> Bool {
+        guard showTranslated, isManga, mangaCacheReady, mangaStoreAvailable,
+              !mangaPaused, translateTask == nil, ai.isReady else { return false }
+        guard pages.indices.contains(currentPage) else { return false }
+        return currentLine == nil && mangaProgress.issues[currentPage] == nil
+    }
+
+    private func autoTranslateIfNeeded() async {
+        guard canAutoTranslateCurrentPage() else { return }
+        try? await Task.sleep(for: .milliseconds(180))
+        guard !Task.isCancelled, canAutoTranslateCurrentPage() else { return }
+        startMangaTranslation(only: currentPage)
+    }
+
+    private func startMangaTranslation(only: Int?, repair: MangaPlan? = nil) {
+        guard isManga, mangaStoreAvailable else { return }
+        if translateTask != nil || (only == nil && mangaProgress.complete) { return }
+        guard ai.isReady else {
+            mangaAlertText = I18n.t("先启用翻译并配置当前引擎喵")
+            showMangaAlert = true
+            return
+        }
+        let engine = ai.snapshot()
+        let rules = ai.activeRules
+        let language = ai.targetLang
+        let snapshotPages = pages
+        let snapshotIllustId = illustId
+        mangaPaused = false
+        let previous = mangaProgress
+        let token = UUID()
+        translateToken = token
+        var before = mangaProgress
+        if before.lines.count != snapshotPages.count {
+            before = TranslationProgress(count: snapshotPages.count)
+        }
+        if let only, before.lines.indices.contains(only) {
+            before.lines[only] = nil
+        }
+        translateTask = Task { @MainActor in
+            do {
+                try await MangaTranslator.translatePages(
+                    pages: snapshotPages,
+                    initial: before,
+                    engine: engine,
+                    rules: rules,
+                    language: language,
+                    only: only,
+                    repair: repair
+                ) { snapshot in
+                    guard translateToken == token else { return }
+                    let keepOld: Bool
+                    if let only, previous.lines.indices.contains(only),
+                       snapshot.lines.indices.contains(only),
+                       snapshot.lines[only] == nil, previous.lines[only] != nil {
+                        keepOld = true
+                    } else {
+                        keepOld = false
+                    }
+                    let persisted: Bool
+                    if keepOld {
+                        persisted = true
+                    } else {
+                        persisted = MangaTranslationCache.save(
+                            illustId: snapshotIllustId,
+                            pages: snapshotPages,
+                            lang: language,
+                            rules: rules,
+                            progress: snapshot
+                        )
+                    }
+                    if keepOld {
+                        toast.show(I18n.t("重译失败，已保留原译文"))
+                    } else {
+                        if let only, previous.lines.indices.contains(only),
+                           snapshot.lines.indices.contains(only),
+                           previous.lines[only] != snapshot.lines[only] {
+                            missedPlans.removeValue(forKey: only)
+                        }
+                        mangaProgress = snapshot
+                    }
+                    mangaSaved = persisted
+                }
+            } catch is CancellationError {
+                // 用户取消或离开页面：保留最后一次断点
+            } catch {
+                guard translateToken == token else { return }
+                mangaPaused = true
+                toast.show(I18n.t("翻译中断，请检查当前服务配置"))
+            }
+            if translateToken == token {
+                translateTask = nil
             }
         }
-        translatingPages.remove(index)
     }
 
     // MARK: - 保存
@@ -431,15 +646,92 @@ struct ImageViewerScreen: View {
     }
 }
 
+private struct MangaPlanBox {
+    let plan: MangaPlan?
+}
+
+private struct MangaCacheKey: Hashable {
+    let illustId: Int64
+    let pages: [String]
+    let language: String
+    let rules: String
+    let isManga: Bool
+}
+
+private struct MangaAutoKey: Hashable {
+    let show: Bool
+    let current: Int
+    let cacheReady: Bool
+    let available: Bool
+    let translating: Bool
+    let paused: Bool
+    let ready: Bool
+    let profile: String
+    let linePresent: Bool
+    let issue: String?
+    let pageCount: Int
+}
+
+/// 漫画页：加载原图并按气泡译文嵌字；排版结果（含漏字/跳过信息）回传给工具栏。
+@MainActor
+private struct MangaPageImageView: View {
+    let url: String
+    let lettering: String
+    let onMissed: (MangaPlan?) -> Void
+
+    @State private var rendered: UIImage?
+
+    var body: some View {
+        ZStack {
+            if let rendered {
+                Image(uiImage: rendered)
+                    .resizable()
+                    .aspectRatio(contentMode: .fit)
+            } else {
+                RemoteImage(url: url, contentMode: .fit) {
+                    Color.black
+                }
+            }
+        }
+        .task(id: lettering) {
+            await render()
+        }
+    }
+
+    private func render() async {
+        rendered = nil
+        let loaded = await ImageLoader.shared.image(for: url)
+        guard !Task.isCancelled else { return }
+        guard let image = loaded?.value else {
+            onMissed(nil)
+            return
+        }
+        let sendable = SendableImage(value: image)
+        let text = lettering
+        let result = await Task.detached(priority: .userInitiated) { () -> MangaRenderer.RenderResult? in
+            MangaRenderer.typeset(image: sendable.value, lettering: text)
+        }.value
+        guard !Task.isCancelled else { return }
+        if let result {
+            rendered = result.image
+            onMissed(result.plan)
+        } else {
+            rendered = nil
+            onMissed(nil)
+        }
+    }
+}
+
 /// 单页缩放视图：双击 1x ↔ 2.5x、捏合 1x–6x、放大后拖动平移、单击切换顶栏。
 @MainActor
 private struct ZoomablePage: View {
     let url: String
-    let translatedImage: UIImage?
+    let lettering: String?
     let width: CGFloat
     let height: CGFloat
     @Binding var scale: CGFloat
     @Binding var offset: CGSize
+    let onMissed: (MangaPlan?) -> Void
     let onToggleChrome: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -448,10 +740,8 @@ private struct ZoomablePage: View {
 
     var body: some View {
         Group {
-            if let translatedImage {
-                Image(uiImage: translatedImage)
-                    .resizable()
-                    .aspectRatio(contentMode: .fit)
+            if let lettering {
+                MangaPageImageView(url: url, lettering: lettering, onMissed: onMissed)
             } else {
                 RemoteImage(url: url, contentMode: .fit) {
                     Color.black
@@ -524,6 +814,7 @@ private struct ZoomablePage: View {
 private struct RoundIconButton: View {
     let systemName: String
     let label: String
+    var tint: Color = .white
     let action: () -> Void
 
     var body: some View {
@@ -533,7 +824,7 @@ private struct RoundIconButton: View {
         } label: {
             Image(systemName: systemName)
                 .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Color.white)
+                .foregroundStyle(tint)
                 .frame(width: 38, height: 38)
                 .background(Circle().fill(Color.black.opacity(0.42)))
                 .contentShape(Circle())

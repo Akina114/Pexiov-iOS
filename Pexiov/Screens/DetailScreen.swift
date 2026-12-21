@@ -498,7 +498,7 @@ struct DetailScreen: View {
             thumbs: detail.pageUrls.indices.map { detail.pageUrl($0, thumb: true) },
             illustId: detail.id,
             zoomSourceID: ZoomContext.viewerSourceID(illustId: detail.id),
-            isManga: detail.isManga
+            isManga: detail.isManga || (!detail.isUgoira && MangaTags.anyManga(detail.tags))
         )
         router.push(.viewer(spec))
     }

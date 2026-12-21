@@ -228,7 +228,7 @@ struct RootView: View {
                     aspectRatio: illust.height > 0 ? CGFloat(illust.width) / CGFloat(illust.height) : 0,
                     thumbs: illust.pageUrls.indices.map { illust.pageUrl($0, thumb: true) },
                     illustId: illust.id,
-                    isManga: illust.isManga
+                    isManga: illust.isManga || (!illust.isUgoira && MangaTags.anyManga(illust.tags))
                 )
                 router.push(.viewer(spec))
             }
