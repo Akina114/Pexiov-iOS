@@ -98,6 +98,11 @@ struct SettingsPageScreen: View {
             }
             .preferenceClip(.first)
 
+            ArrowRow(title: "使用引导", summary: "重选启动页，顺便练练收藏手势喵") {
+                router.push(.onboarding)
+            }
+            .preferenceClip(.middle)
+
             SwitchRow(
                 title: "触感反馈",
                 summary: "拖动底栏、按卡片的时候轻轻震一下喵",

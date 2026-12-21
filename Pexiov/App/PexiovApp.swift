@@ -28,6 +28,8 @@ struct RootView: View {
     @Environment(\.openURL) private var openURL
     @State private var didApplyLaunchRoute = false
     @State private var didCheckAutoUpdate = false
+    @State private var didEvaluateGuide = false
+    @State private var showOnboarding = false
     @State private var updateRelease: UpdateChecker.Release?
     @State private var showUpdateAlert = false
 
@@ -63,10 +65,20 @@ struct RootView: View {
             .onChange(of: auth.isLoggedIn) { _, _ in FavoritesStore.shared.resetAccount() }
             .onChange(of: auth.userId) { _, _ in FavoritesStore.shared.resetAccount() }
             .task {
+                evaluateGuideIfNeeded()
                 #if DEBUG
                 await applyLaunchRouteIfNeeded()
                 #endif
                 await checkAutoUpdateIfNeeded()
+            }
+            .fullScreenCover(isPresented: $showOnboarding) {
+                OnboardingScreen(
+                    onFinish: { showOnboarding = false },
+                    onExit: {
+                        SettingsStore.shared.markGuideState(.complete)
+                        showOnboarding = false
+                    }
+                )
             }
             .alert(
                 updateRelease.map { "发现新版本 v\($0.version)" } ?? "发现新版本",
@@ -83,6 +95,26 @@ struct RootView: View {
                      ? String((updateRelease?.notes ?? "").prefix(200))
                      : "有新版本可用")
             }
+        }
+    }
+
+    private func evaluateGuideIfNeeded() {
+        guard !didEvaluateGuide else { return }
+        didEvaluateGuide = true
+        let defaults = UserDefaults.standard
+        let stored = defaults.string(forKey: PrefsKeys.guideState)
+        let hasPrior = defaults.object(forKey: PrefsKeys.favoritesItems) != nil
+            || defaults.object(forKey: PrefsKeys.historyEntries) != nil
+            || defaults.object(forKey: PrefsKeys.gridColumns) != nil
+            || !(defaults.string(forKey: PrefsKeys.userName) ?? "").isEmpty
+        let state = GuideState.resolve(stored: stored, hasPriorData: hasPrior)
+        switch state {
+        case .complete:
+            break
+        case .existing:
+            SettingsStore.shared.markGuideState(.existing)
+        case .pending:
+            showOnboarding = true
         }
     }
 
@@ -200,6 +232,11 @@ struct RootView: View {
                 NotifyScreen()
             case .settings:
                 SettingsPageScreen()
+            case .onboarding:
+                OnboardingScreen(
+                    onFinish: { router.pop() },
+                    onExit: { router.pop() }
+                )
             case .user(let userId):
                 UserScreen(userId: userId)
             case .novel(let novel):

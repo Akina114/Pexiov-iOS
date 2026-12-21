@@ -33,6 +33,7 @@
 		33C27D82ACACB476CE38C17B /* FollowService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1F2EA9B823154FF4F4068B8 /* FollowService.swift */; };
 		341FA8DF3F672A2936DD8771 /* HistoryScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A62D5B4F00ABA6C9231DCC5A /* HistoryScreen.swift */; };
 		36E047F0876916EBFB257A05 /* TagFavorites.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65B3694C326922C4952F0D73 /* TagFavorites.swift */; };
+		37C0C035F6CABF57168256C5 /* OnboardingScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7850EE26D1FADE2452BDAACE /* OnboardingScreen.swift */; };
 		382B9E1B689A81CB61D2B771 /* NotifyScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FC7FA037FBF9225AADB2F92 /* NotifyScreen.swift */; };
 		39C2176AECE7E7B1FF5A9341 /* AiTranslator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 37F526D4792950AEC0CF5D6A /* AiTranslator.swift */; };
 		3A0033E2902879AFC3EBD3D9 /* FeedViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 23F62FE9B0977442A8698D8F /* FeedViewModel.swift */; };
@@ -150,6 +151,7 @@
 		6BD1648D20E2AC836DE0D992 /* RecommendScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RecommendScreen.swift; sourceTree = "<group>"; };
 		6E9C4E998B13CFF222D36DD2 /* AppRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppRouter.swift; sourceTree = "<group>"; };
 		6FC7FA037FBF9225AADB2F92 /* NotifyScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotifyScreen.swift; sourceTree = "<group>"; };
+		7850EE26D1FADE2452BDAACE /* OnboardingScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingScreen.swift; sourceTree = "<group>"; };
 		791BA086DAB63BCCF8444A7A /* Savers.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Savers.swift; sourceTree = "<group>"; };
 		7929E3FEEB520971959A520D /* FollowButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FollowButton.swift; sourceTree = "<group>"; };
 		7F8DCB9CD5885007095E63B3 /* SearchRulesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SearchRulesTests.swift; sourceTree = "<group>"; };
@@ -373,6 +375,7 @@
 				EFF90704AE1A9E4242DD7D09 /* MuteScreen.swift */,
 				6FC7FA037FBF9225AADB2F92 /* NotifyScreen.swift */,
 				8D0591EF26CFDE7099789F26 /* NovelScreen.swift */,
+				7850EE26D1FADE2452BDAACE /* OnboardingScreen.swift */,
 				A63BDC954A2D9F36957F31E0 /* PixivisionDetailScreen.swift */,
 				4D6DEADA3975A927C46CD196 /* RankingScreen.swift */,
 				6BD1648D20E2AC836DE0D992 /* RecommendScreen.swift */,
@@ -575,6 +578,7 @@
 				B3E9B81B0E85A21F7053C25F /* NotifySettingsStore.swift in Sources */,
 				DAED60AB3D873BAAD9E446C7 /* NovelCard.swift in Sources */,
 				060745505B9C31673C361DC0 /* NovelScreen.swift in Sources */,
+				37C0C035F6CABF57168256C5 /* OnboardingScreen.swift in Sources */,
 				E3FC9AF03543F24157CF8D98 /* PexiovApp.swift in Sources */,
 				E875DAD455A3FE4B828A0D9A /* PexiovBottomBar.swift in Sources */,
 				73CB8B56E1AC6B9D24235E46 /* PexiovNavigationRail.swift in Sources */,

@@ -143,6 +143,10 @@ final class SettingsStore: ObservableObject {
         defaults.set(value.rawValue, forKey: PrefsKeys.startTab)
     }
 
+    func markGuideState(_ state: GuideState) {
+        defaults.set(state.rawValue, forKey: PrefsKeys.guideState)
+    }
+
     func updateGridColumns(_ value: Int) {
         gridColumns = min(max(value, 1), 5)
         defaults.set(gridColumns, forKey: PrefsKeys.gridColumns)
