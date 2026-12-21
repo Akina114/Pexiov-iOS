@@ -13,6 +13,7 @@ enum PrefsKeys {
     static let minBookmarks = "min_bookmarks"
     static let minViews = "min_views"
     static let searchSort = "search_sort"
+    static let searchPeriod = "search_period"
     static let popularSearch = "popular_search"
     static let appMaterial = "app_material"
     static let darkTheme = "dark_theme"

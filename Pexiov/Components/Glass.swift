@@ -86,6 +86,37 @@ extension View {
     }
 }
 
+/// 液态玻璃底：iOS 26+ 与底栏 Dock 同款原生 Liquid Glass（`.glassEffect`），
+/// 旧系统回退到柔光玻璃 `pexiovGlass`（与 Dock 的回退一致）。
+@MainActor
+struct LiquidGlassBackground<S: Shape>: ViewModifier {
+    let shape: S
+    var interactive: Bool = false
+
+    func body(content: Content) -> some View {
+        content.background { background }
+    }
+
+    @ViewBuilder private var background: some View {
+        if #available(iOS 26.0, *) {
+            if interactive {
+                Color.clear.glassEffect(.regular.interactive(), in: shape)
+            } else {
+                Color.clear.glassEffect(.regular, in: shape)
+            }
+        } else {
+            Color.clear.pexiovGlass(shape)
+        }
+    }
+}
+
+@MainActor
+extension View {
+    func liquidGlass<S: Shape>(_ shape: S, interactive: Bool = false) -> some View {
+        modifier(LiquidGlassBackground(shape: shape, interactive: interactive))
+    }
+}
+
 /// 玻璃圆钮（顶栏返回 / 搜索 / 收藏）。
 @MainActor
 struct GlassIconButton: View {

@@ -25,9 +25,12 @@ public enum PixivUrls {
     }
 
     /// 网页排行：date 为 YYYYMMDD，可翻历史。
+    /// 「原创」排行只有 `content=all` 口径（传 `content=illust` 会 404「ランキングが見つかりませんでした」）；
+    /// 其余档位仍用 `content=illust`。
     public static func ranking(_ mode: RankingMode, page: Int, date: String?) -> String {
         let datePart = date.map { "&date=\($0)" } ?? ""
-        return "\(webBase)/ranking.php?mode=\(mode.apiValue)&content=illust&p=\(page)\(datePart)&format=json"
+        let content = mode == .original ? "all" : "illust"
+        return "\(webBase)/ranking.php?mode=\(mode.apiValue)&content=\(content)&p=\(page)\(datePart)&format=json"
     }
 
     /// R18 排行对应的 app-api 合法档位：day_r18 / week_r18 / day_male_r18 / day_female_r18。
@@ -87,20 +90,56 @@ public enum PixivUrls {
         "\(webBase)/ajax/user/\(userId)?full=1&lang=zh"
     }
 
-    /// 登录态搜索接口。第 1 页热度走 popular-preview；后续页只有会员才走 popular_desc 全量热度，
-    /// 非会员返回 nil 表示「非会员热度已到底」。按最新走 date_desc。
-    public static func appSearch(query: String, page: Int, popular: Bool, isPremium: Bool) -> String? {
-        if popular && page == 1 { return popularPreview(query) }
-        if popular && !isPremium { return nil }
-        let sort = popular ? "popular_desc" : "date_desc"
+    /// 登录态搜索接口。sort：0 = 热门、1 = 日期递减、2 = 日期递增。
+    /// 第 1 页热度走 popular-preview（该接口不带日期区间，与原版一致）；
+    /// 后续页只有会员才走 popular_desc 全量热度，非会员返回 nil 表示「非会员热度已到底」。
+    /// 时间范围仅对 `/v1/search/illust` 生效，参数为 start_date / end_date。
+    public static func appSearch(
+        query: String,
+        page: Int,
+        sort: Int,
+        isPremium: Bool,
+        startDate: String? = nil,
+        endDate: String? = nil
+    ) -> String? {
+        if sort == 0 && page == 1 { return popularPreview(query) }
+        if sort == 0 && !isPremium { return nil }
+        let order: String
+        switch sort {
+        case 1: order = "date_desc"
+        case 2: order = "date_asc"
+        default: order = "popular_desc"
+        }
         let offset = (page - 1) * 30
-        return "\(appApiBase)/v1/search/illust?word=\(encode(query))&sort=\(sort)&search_target=partial_match_for_tags&filter=for_android&offset=\(offset)"
+        return "\(appApiBase)/v1/search/illust?word=\(encode(query))&sort=\(order)&search_target=partial_match_for_tags&filter=for_android&offset=\(offset)\(dateRange(startKey: "start_date", endKey: "end_date", start: startDate, end: endDate))"
     }
 
-    /// 未登录网页搜索：order 只支持 date_d，每页约 36 条。
-    public static func webSearch(query: String, page: Int) -> String {
+    /// 未登录网页搜索：每页约 36 条。
+    /// sort：0 = 热门、1 = 日期递减、2 = 日期递增（网页 order 为 popular_d / date_d / date）。
+    /// 时间区间用 scd / ecd。
+    public static func webSearch(
+        query: String,
+        page: Int,
+        sort: Int = 1,
+        startDate: String? = nil,
+        endDate: String? = nil
+    ) -> String {
         let q = encode(query)
-        return "\(webBase)/ajax/search/artworks/\(q)?word=\(q)&order=date_d&mode=all&p=\(page)&s_mode=s_tag_full&type=all&lang=zh"
+        let order: String
+        switch sort {
+        case 0: order = "popular_d"
+        case 2: order = "date"
+        default: order = "date_d"
+        }
+        return "\(webBase)/ajax/search/artworks/\(q)?word=\(q)&order=\(order)&mode=all&p=\(page)&s_mode=s_tag_full&type=all&lang=zh\(dateRange(startKey: "scd", endKey: "ecd", start: startDate, end: endDate))"
+    }
+
+    /// `&k1=a&k2=b` 形式的日期区间；两端都缺省时返回空串。
+    private static func dateRange(startKey: String, endKey: String, start: String?, end: String?) -> String {
+        var out = ""
+        if let start, !start.isEmpty { out += "&\(startKey)=\(start)" }
+        if let end, !end.isEmpty { out += "&\(endKey)=\(end)" }
+        return out
     }
 
     /// 小说搜索（网页，未登录可用）：每页约 30 条，order 只支持日期序。

@@ -227,12 +227,26 @@ actor PixivRepository {
 
     // MARK: - 搜索
 
-    func search(query: String, page: Int = 1, popular: Bool = true) async throws -> [Illust] {
+    /// 排序 sort：0 = 热门（默认）、1 = 日期递减（最新）、2 = 日期递增（最早），可带时间区间。
+    func search(
+        query: String,
+        page: Int = 1,
+        sort: Int = 0,
+        startDate: String? = nil,
+        endDate: String? = nil
+    ) async throws -> [Illust] {
         guard let token = await AuthManager.shared.accessToken() else {
-            return try await searchWeb(query: query, page: page)
+            return try await searchWeb(query: query, page: page, sort: sort, startDate: startDate, endDate: endDate)
         }
         let premium = await AuthManager.shared.isPremium
-        guard let urlString = PixivUrls.appSearch(query: query, page: page, popular: popular, isPremium: premium) else {
+        guard let urlString = PixivUrls.appSearch(
+            query: query,
+            page: page,
+            sort: sort,
+            isPremium: premium,
+            startDate: startDate,
+            endDate: endDate
+        ) else {
             return []
         }
         var request = URLRequest(url: try url(urlString))
@@ -248,13 +262,16 @@ actor PixivRepository {
         return PixivParsers.parseAppRanking(String(data: data, encoding: .utf8) ?? "")
     }
 
-    /// 搜索 + 本地收藏数 / 浏览量过滤；一页凑不够 target 条就继续往后翻（最多 pageBudget 页）。
+    /// 搜索排序 + 本地收藏数 / 浏览量过滤；一页凑不够 target 条就继续往后翻（最多 pageBudget 页）。
+    /// `startDate` / `endDate`（yyyy-MM-dd）会带到每一页请求里，保证翻页范围一致。
     func searchFiltered(
         query: String,
         startPage: Int = 1,
-        popular: Bool = true,
+        sort: Int = 0,
         minBookmarks: Int = 0,
         minViews: Int = 0,
+        startDate: String? = nil,
+        endDate: String? = nil,
         target: Int = 20,
         pageBudget: Int = 6
     ) async throws -> SearchBatch {
@@ -265,7 +282,13 @@ actor PixivRepository {
         var used = 0
         let budget = SearchRules.pageBudget(minBookmarks: minBookmarks, minViews: minViews, requested: pageBudget)
         while used < budget {
-            let batch = try await search(query: query, page: page, popular: popular)
+            let batch = try await search(
+                query: query,
+                page: page,
+                sort: sort,
+                startDate: startDate,
+                endDate: endDate
+            )
             if batch.isEmpty {
                 end = true
                 break
@@ -311,9 +334,17 @@ actor PixivRepository {
         return String(data: data, encoding: .utf8) ?? ""
     }
 
-    /// 网页搜索（未登录可用）：order 只支持 date_d，收藏数筛不了。
-    func searchWeb(query: String, page: Int = 1) async throws -> [Illust] {
-        PixivParsers.parseWebSearch(try await webGet(PixivUrls.webSearch(query: query, page: page)))
+    /// 网页搜索（未登录可用）：sort 0 = 热门、1 = 日期递减、2 = 日期递增；可带时间区间（scd / ecd）。
+    func searchWeb(
+        query: String,
+        page: Int = 1,
+        sort: Int = 1,
+        startDate: String? = nil,
+        endDate: String? = nil
+    ) async throws -> [Illust] {
+        PixivParsers.parseWebSearch(
+            try await webGet(PixivUrls.webSearch(query: query, page: page, sort: sort, startDate: startDate, endDate: endDate))
+        )
     }
 
     /// 小说搜索（网页，未登录可用）。

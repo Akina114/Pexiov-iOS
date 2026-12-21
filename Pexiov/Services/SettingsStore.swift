@@ -20,8 +20,10 @@ final class SettingsStore: ObservableObject {
     @Published private(set) var minBookmarks: Int = 0
     /// 搜索时的最低浏览量筛选，0 = 不限。
     @Published private(set) var minViews: Int = 0
-    /// 搜索排序：0 = 热度（服务端收藏序前 30），1 = 最新。
+    /// 搜索排序：0 = 热度（服务端收藏序前 30），1 = 最新（日期递减），2 = 最早（日期递增）。
     @Published private(set) var searchSort: Int = 0
+    /// 搜索时间范围：0 = 全部时间，1 = 最近一周，2 = 最近一月，3 = 最近一年。
+    @Published private(set) var searchPeriod: Int = 0
     /// 搜索是否按热度排序；关掉就退回日期序。
     @Published private(set) var popularSearch: Bool = true
     /// 漫画阅读方向：0 = 横向翻页，1 = 纵向连续滚动。
@@ -41,7 +43,8 @@ final class SettingsStore: ObservableObject {
         gridRowScale = min(max(defaults.object(forKey: PrefsKeys.gridRowScale) == nil ? 1 : defaults.integer(forKey: PrefsKeys.gridRowScale), 0), 2)
         minBookmarks = max(defaults.integer(forKey: PrefsKeys.minBookmarks), 0)
         minViews = max(defaults.integer(forKey: PrefsKeys.minViews), 0)
-        searchSort = min(max(defaults.integer(forKey: PrefsKeys.searchSort), 0), 1)
+        searchSort = min(max(defaults.integer(forKey: PrefsKeys.searchSort), 0), 2)
+        searchPeriod = min(max(defaults.integer(forKey: PrefsKeys.searchPeriod), 0), 3)
         if defaults.object(forKey: PrefsKeys.popularSearch) != nil {
             popularSearch = defaults.bool(forKey: PrefsKeys.popularSearch)
         } else {
@@ -88,8 +91,13 @@ final class SettingsStore: ObservableObject {
     }
 
     func updateSearchSort(_ value: Int) {
-        searchSort = min(max(value, 0), 1)
+        searchSort = min(max(value, 0), 2)
         defaults.set(searchSort, forKey: PrefsKeys.searchSort)
+    }
+
+    func updateSearchPeriod(_ value: Int) {
+        searchPeriod = min(max(value, 0), 3)
+        defaults.set(searchPeriod, forKey: PrefsKeys.searchPeriod)
     }
 
     func updateMinBookmarks(_ value: Int) {

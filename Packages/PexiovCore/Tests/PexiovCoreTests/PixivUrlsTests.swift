@@ -8,6 +8,12 @@ import Testing
         #expect(PixivUrls.ranking(.weekly, page: 3, date: "20261215") == "https://www.pixiv.net/ranking.php?mode=weekly&content=illust&p=3&date=20261215&format=json")
     }
 
+    @Test func originalRankingUsesAllContent() {
+        #expect(PixivUrls.ranking(.original, page: 1, date: nil) == "https://www.pixiv.net/ranking.php?mode=original&content=all&p=1&format=json")
+        #expect(PixivUrls.ranking(.original, page: 2, date: "20261219") == "https://www.pixiv.net/ranking.php?mode=original&content=all&p=2&date=20261219&format=json")
+        #expect(PixivUrls.ranking(.rookie, page: 1, date: nil) == "https://www.pixiv.net/ranking.php?mode=rookie&content=illust&p=1&format=json")
+    }
+
     @Test func r18ApiModeMapsOnlyFourLegalAppModes() {
         #expect(PixivUrls.r18ApiMode(.weeklyR18) == "week_r18")
         #expect(PixivUrls.r18ApiMode(.maleR18) == "day_male_r18")
@@ -23,18 +29,18 @@ import Testing
     }
 
     @Test func appSearchFirstPagePopularUsesPopularPreviewForEveryone() {
-        let url = PixivUrls.appSearch(query: "blue sky", page: 1, popular: true, isPremium: false)
+        let url = PixivUrls.appSearch(query: "blue sky", page: 1, sort: 0, isPremium: false)
         #expect(url == "https://app-api.pixiv.net/v1/search/popular-preview/illust?word=blue+sky&search_target=partial_match_for_tags&filter=for_android")
-        #expect(url == PixivUrls.appSearch(query: "blue sky", page: 1, popular: true, isPremium: true))
+        #expect(url == PixivUrls.appSearch(query: "blue sky", page: 1, sort: 0, isPremium: true))
     }
 
     @Test func appSearchPopularPage2NonPremiumReturnsNilToStopPaging() {
-        #expect(PixivUrls.appSearch(query: "blue sky", page: 2, popular: true, isPremium: false) == nil)
-        #expect(PixivUrls.appSearch(query: "blue sky", page: 6, popular: true, isPremium: false) == nil)
+        #expect(PixivUrls.appSearch(query: "blue sky", page: 2, sort: 0, isPremium: false) == nil)
+        #expect(PixivUrls.appSearch(query: "blue sky", page: 6, sort: 0, isPremium: false) == nil)
     }
 
     @Test func appSearchPopularPage2PremiumUsesPopularDescWithOffset() {
-        let url = PixivUrls.appSearch(query: "blue sky", page: 2, popular: true, isPremium: true)
+        let url = PixivUrls.appSearch(query: "blue sky", page: 2, sort: 0, isPremium: true)
         #expect(url != nil)
         #expect(url!.hasPrefix("https://app-api.pixiv.net/v1/search/illust?"))
         #expect(url!.contains("word=blue+sky"))
@@ -43,14 +49,41 @@ import Testing
     }
 
     @Test func appSearchDateOrderUsesDateDesc() {
-        let url = PixivUrls.appSearch(query: "blue sky", page: 1, popular: false, isPremium: false)
+        let url = PixivUrls.appSearch(query: "blue sky", page: 1, sort: 1, isPremium: false)
         #expect(url != nil)
         #expect(url!.contains("sort=date_desc"))
         #expect(url!.contains("offset=0"))
     }
 
+    @Test func appSearchEarliestOrderUsesDateAsc() {
+        let url = PixivUrls.appSearch(query: "blue sky", page: 2, sort: 2, isPremium: false)
+        #expect(url != nil)
+        #expect(url!.contains("sort=date_asc"))
+        #expect(url!.contains("offset=30"))
+    }
+
+    @Test func appSearchAppendsDateRangeOnlyWhenPresent() {
+        let ranged = PixivUrls.appSearch(query: "blue sky", page: 1, sort: 1, isPremium: false, startDate: "2026-12-13", endDate: "2026-12-20")
+        #expect(ranged != nil)
+        #expect(ranged!.contains("&start_date=2026-12-13&end_date=2026-12-20"))
+        let none = PixivUrls.appSearch(query: "blue sky", page: 1, sort: 1, isPremium: false)
+        #expect(none != nil)
+        #expect(!none!.contains("start_date"))
+    }
+
     @Test func webSearchEncodesQueryInPathAndWordAndKeepsPage() {
         #expect(PixivUrls.webSearch(query: "a b", page: 4) == "https://www.pixiv.net/ajax/search/artworks/a+b?word=a+b&order=date_d&mode=all&p=4&s_mode=s_tag_full&type=all&lang=zh")
+    }
+
+    @Test func webSearchSupportsSortAndDateRange() {
+        let popular = PixivUrls.webSearch(query: "a b", page: 1, sort: 0)
+        #expect(popular.contains("order=popular_d"))
+        let earliest = PixivUrls.webSearch(query: "a b", page: 1, sort: 2, startDate: "2026-12-13", endDate: "2026-12-20")
+        #expect(earliest.contains("order=date"))
+        #expect(earliest.hasSuffix("&scd=2026-12-13&ecd=2026-12-20"))
+        let latest = PixivUrls.webSearch(query: "a b", page: 1, sort: 1)
+        #expect(latest.contains("order=date_d"))
+        #expect(!latest.contains("scd="))
     }
 
     @Test func fixedEndpointsHaveExpectedShapes() {

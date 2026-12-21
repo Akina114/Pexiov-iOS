@@ -7,6 +7,18 @@ public enum SearchRules {
     /// 一页结果不足这个条数（app-api 30 条 / 网页 36 条一页）视为最后一页。
     public static let MIN_PAGE_SIZE = 20
 
+    /// 最低收藏数档位，0 = 不限；对齐 Android 原版 `BOOKMARK_LEVELS`。
+    public static let bookmarkLevels = [0, 250, 500, 1000, 5000, 10000, 50000, 100000]
+    /// 最低浏览量档位，0 = 不限。
+    public static let viewLevels = [0, 1000, 5000, 10000]
+
+    /// 门槛短标签：0 = 不限，整万折成「N万+」，其余「N+」。
+    public static func levelLabel(_ level: Int) -> String {
+        if level <= 0 { return "不限" }
+        if level % 10000 == 0 { return "\(level / 10000)万+" }
+        return "\(level)+"
+    }
+
     /// 收藏数与浏览量同时达标才保留。
     public static func matches(_ illust: Illust, minBookmarks: Int, minViews: Int) -> Bool {
         illust.bookmarkCount >= minBookmarks && illust.viewCount >= minViews

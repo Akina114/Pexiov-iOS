@@ -113,6 +113,9 @@ final class SearchSession: ObservableObject {
     @Published var error: String?
     /// 0 作品 / 1 画师 / 2 小说。
     @Published var searchType = 0
+    /// 本次搜索使用的时间范围（yyyy-MM-dd），翻页时沿用同一组日期，避免跨天不一致。
+    var rangeStart: String?
+    var rangeEnd: String?
 
     private init() {}
 
@@ -125,6 +128,8 @@ final class SearchSession: ObservableObject {
         error = nil
         page = 1
         endReached = false
+        rangeStart = nil
+        rangeEnd = nil
     }
 
     /// 退出搜索页（回主页）时清空，下次进来是干净的空输入框。

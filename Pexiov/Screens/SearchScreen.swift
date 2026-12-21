@@ -2,7 +2,7 @@ import SwiftUI
 import PexiovCore
 
 /// 搜索页（对应原版 `SearchScreen.kt`）：
-/// 作品 / 画师 / 小说；热度 / 最新排序；筛选面板（最低收藏数 + 最低浏览量）；标签墙 + 搜索历史；PID 直开详情。
+/// 作品 / 画师 / 小说；热度 / 最新 / 最早排序；筛选面板（时间范围 + 最低收藏数 + 最低浏览量）；标签墙 + 搜索历史；PID 直开详情。
 @MainActor
 struct SearchScreen: View {
     @EnvironmentObject private var router: AppRouter
@@ -17,10 +17,12 @@ struct SearchScreen: View {
     @State private var loading = false
     @State private var loadingMore = false
     @State private var showFilter = false
+    @State private var filterClosing = false
+    @State private var expandedFilterGroup: FilterMenuGroup?
+    @State private var filterButtonFrame: CGRect = .zero
+    @State private var filterDismissTask: Task<Void, Never>?
     @State private var tags: [RecommendedTag] = []
     @State private var didConsumePending = false
-    @State private var pendingBookmarks = 0
-    @State private var pendingViews = 0
     @State private var searchTask: Task<Void, Never>?
     @FocusState private var searchFocused: Bool
 
@@ -32,7 +34,10 @@ struct SearchScreen: View {
     ]
 
     private var activeFilters: Int {
-        (settings.minBookmarks > 0 ? 1 : 0) + (settings.minViews > 0 ? 1 : 0)
+        let thresholdCount = auth.isLoggedIn
+            ? (settings.minBookmarks > 0 ? 1 : 0) + (settings.minViews > 0 ? 1 : 0)
+            : 0
+        return thresholdCount + (settings.searchPeriod != SearchPeriod.all ? 1 : 0)
     }
 
     var body: some View {
@@ -49,6 +54,12 @@ struct SearchScreen: View {
                 .animation(.easeOut(duration: 0.2), value: contentPhase)
             }
         }
+        .overlay {
+            filterOverlay
+        }
+        .onPreferenceChange(FilterButtonFrameKey.self) { frame in
+            filterButtonFrame = frame
+        }
         .environment(\.pexiovZoomContext, ZoomContext.search)
         .task(id: auth.isLoggedIn) {
             await loadTags()
@@ -61,34 +72,6 @@ struct SearchScreen: View {
                     session.query = pending
                     doSearch(pending)
                 }
-            }
-        }
-        .sheet(isPresented: $showFilter) {
-            FilterSheetView(
-                pendingBookmarks: $pendingBookmarks,
-                pendingViews: $pendingViews,
-                onReset: {
-                    pendingBookmarks = 0
-                    pendingViews = 0
-                },
-                onApply: {
-                    settings.updateMinBookmarks(pendingBookmarks)
-                    settings.updateMinViews(pendingViews)
-                    showFilter = false
-                    if session.searched && !session.lastQuery.isEmpty {
-                        doSearch(session.lastQuery)
-                    }
-                }
-            )
-            .presentationDetents([.height(470)])
-            .presentationDragIndicator(.visible)
-            .presentationCornerRadius(28)
-            .presentationBackground(.ultraThinMaterial)
-        }
-        .onChange(of: showFilter) { _, open in
-            if open {
-                pendingBookmarks = settings.minBookmarks
-                pendingViews = settings.minViews
             }
         }
     }
@@ -110,6 +93,7 @@ struct SearchScreen: View {
         VStack(spacing: 0) {
             HStack(spacing: 8) {
                 Button {
+                    closeFilterMenu()
                     router.pop()
                 } label: {
                     Image(systemName: "chevron.left")
@@ -151,6 +135,7 @@ struct SearchScreen: View {
                 .glassCapsule()
 
                 Button {
+                    closeFilterMenu()
                     session.query = ""
                     session.resetResults()
                     searchFocused = false
@@ -169,53 +154,171 @@ struct SearchScreen: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
 
-            NexioSegmentedControl(
-                options: ["作品", "画师", "小说"],
-                selectedIndex: session.searchType,
-                selectOnPress: true,
-                surfaceAlpha: material.segmentedGlassAlpha,
-                onSelect: { index in
-                    if index != session.searchType {
-                        session.searchType = index
-                        if session.searched && !session.lastQuery.isEmpty {
-                            doSearch(session.lastQuery)
-                        }
-                    }
-                }
-            )
-            .padding(.horizontal, 16)
-            .padding(.vertical, 4)
-
-            if auth.isLoggedIn && session.searchType == 0 {
-                HStack(spacing: 8) {
-                    NexioSegmentedControl(
-                        options: ["热度", "最新"],
-                        selectedIndex: settings.searchSort,
-                        selectOnPress: true,
-                        surfaceAlpha: material.segmentedGlassAlpha,
-                        onSelect: { index in
-                            settings.updateSearchSort(index)
+            HStack(spacing: 8) {
+                NexioSegmentedControl(
+                    options: ["作品", "画师", "小说"],
+                    selectedIndex: session.searchType,
+                    selectOnPress: true,
+                    surfaceAlpha: material.segmentedGlassAlpha,
+                    onSelect: { index in
+                        if index != session.searchType {
+                            closeFilterMenu()
+                            session.searchType = index
                             if session.searched && !session.lastQuery.isEmpty {
                                 doSearch(session.lastQuery)
                             }
                         }
-                    )
-                    FlatTextButton(text: activeFilters > 0 ? "筛选 \(activeFilters)" : "筛选") {
-                        showFilter = true
                     }
+                )
+                if session.searchType == 0 {
+                    filterButton
                 }
-                .padding(.horizontal, 16)
-                .padding(.vertical, 4)
-            } else if !auth.isLoggedIn {
-                Text("未登录 · 网页接口只按最新排序，登录后可筛选")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(colors.onSurfaceVariant)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.horizontal, 20)
-                    .padding(.vertical, 8)
             }
+            .padding(.horizontal, 16)
+            .padding(.vertical, 4)
         }
         .padding(.bottom, 2)
+    }
+
+    /// 右上角筛选入口（玻璃圆钮）：有生效筛选项时显示数字角标。
+    private var filterButton: some View {
+        Button {
+            searchFocused = false
+            Haptics.shared.impact(.light)
+            if showFilter {
+                closeFilterMenu()
+            } else {
+                filterDismissTask?.cancel()
+                expandedFilterGroup = nil
+                withAnimation(.spring(response: 0.46, dampingFraction: 0.76)) {
+                    filterClosing = false
+                    showFilter = true
+                }
+            }
+        } label: {
+            ZStack(alignment: .topTrailing) {
+                Image(systemName: "line.3.horizontal.decrease")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(showFilter ? colors.primary : colors.onSurface)
+                    .frame(width: 42, height: 42)
+                if activeFilters > 0 {
+                    Text("\(activeFilters)")
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(colors.onPrimary)
+                        .frame(minWidth: 15, minHeight: 15)
+                        .background(Capsule().fill(colors.primary))
+                        .offset(x: 1, y: -1)
+                }
+            }
+            .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .liquidGlass(Circle(), interactive: true)
+        .scaleEffect(showFilter ? 0.94 : 1)
+        .animation(.spring(response: 0.46, dampingFraction: 0.76), value: showFilter)
+        .background(
+            GeometryReader { proxy in
+                Color.clear.preference(key: FilterButtonFrameKey.self, value: proxy.frame(in: .global))
+            }
+        )
+        .accessibilityLabel(activeFilters > 0 ? "筛选，已启用 \(activeFilters) 项" : "筛选")
+    }
+
+    /// 筛选浮层：锚定在筛选按钮下方右侧。展开 / 收起从按钮位置弹簧缩放弹出（类似设置里的系统菜单动画），
+    /// 点菜单外区域关闭。
+    private var filterOverlay: some View {
+        GeometryReader { geo in
+            let width = min(300, geo.size.width - 24)
+            let anchor = filterButtonFrame == .zero
+                ? CGRect(x: geo.size.width - 58, y: 120, width: 42, height: 42)
+                : filterButtonFrame
+            let x = min(max(12, anchor.maxX - width), geo.size.width - width - 12)
+            let targetY = min(max(anchor.maxY + 8, 12), geo.size.height - 160)
+            let available = max(160, geo.size.height - targetY - 16)
+            ZStack(alignment: .topLeading) {
+                Color.black.opacity(0.001)
+                    .frame(width: geo.size.width, height: geo.size.height)
+                    .contentShape(Rectangle())
+                    .opacity(showFilter ? 1 : 0)
+                    .onTapGesture {
+                        if expandedFilterGroup != nil {
+                            // 只收二级：动画由 SearchFilterMenu 内部统一驱动。
+                            expandedFilterGroup = nil
+                        } else {
+                            closeFilterMenu()
+                        }
+                    }
+                SearchFilterMenu(
+                    sort: settings.searchSort,
+                    minBookmarks: settings.minBookmarks,
+                    minViews: settings.minViews,
+                    period: settings.searchPeriod,
+                    isLoggedIn: auth.isLoggedIn,
+                    availableHeight: available,
+                    expanded: $expandedFilterGroup,
+                    onSort: { value in
+                        applyFilterChange { settings.updateSearchSort(value) }
+                    },
+                    onMinBookmarks: { value in
+                        applyFilterChange { settings.updateMinBookmarks(value) }
+                    },
+                    onMinViews: { value in
+                        applyFilterChange { settings.updateMinViews(value) }
+                    },
+                    onPeriod: { value in
+                        applyFilterChange { settings.updateSearchPeriod(value) }
+                    },
+                    onRefresh: {
+                        refreshResults()
+                    }
+                )
+                .frame(width: width)
+                // 弹出起点收在筛选按钮中心，向右上角锚点弹性放大 + 下滑落到按钮下方；
+                // 收起只轻微缩到 0.93 并快速淡出，避免大幅缩水显得生硬。
+                .scaleEffect(showFilter ? 1 : (filterClosing ? 0.93 : 0.74), anchor: .topTrailing)
+                .opacity(showFilter ? 1 : 0)
+                .offset(x: x, y: showFilter ? targetY : (filterClosing ? targetY + 4 : anchor.midY - 1))
+                .allowsHitTesting(showFilter)
+            }
+        }
+        .ignoresSafeArea()
+        .allowsHitTesting(showFilter)
+    }
+
+    /// 关闭筛选浮层（同时收掉可能展开的二级菜单）。
+    private func closeFilterMenu() {
+        guard showFilter || expandedFilterGroup != nil else { return }
+        // 二级收起动画由 SearchFilterMenu 自己驱动，避免被外层的关闭 transaction 覆盖。
+        expandedFilterGroup = nil
+        withAnimation(.easeInOut(duration: 0.18)) {
+            filterClosing = true
+            showFilter = false
+        }
+        filterDismissTask?.cancel()
+        filterDismissTask = Task { @MainActor in
+            try? await Task.sleep(for: .milliseconds(320))
+            guard !Task.isCancelled else { return }
+            filterClosing = false
+        }
+    }
+
+    /// 点选筛选项立即生效：写设置、关菜单、重搜当前关键词。
+    private func applyFilterChange(_ change: () -> Void) {
+        closeFilterMenu()
+        change()
+        if session.searched && !session.lastQuery.isEmpty {
+            doSearch(session.lastQuery)
+        }
+    }
+
+    /// 刷新当前结果：搜过就重搜，没搜过就重拉标签墙。
+    private func refreshResults() {
+        closeFilterMenu()
+        if session.searched && !session.lastQuery.isEmpty {
+            doSearch(session.lastQuery)
+        } else {
+            Task { await loadTags() }
+        }
     }
 
     // MARK: - 内容区
@@ -243,9 +346,6 @@ struct SearchScreen: View {
                 availableWidth: metrics.contentWidth - 24,
                 onPickTag: { tag in
                     session.query = tag
-                    if settings.searchSort != 0 {
-                        settings.updateSearchSort(0)
-                    }
                     doSearch(tag)
                 }
             )
@@ -312,17 +412,24 @@ struct SearchScreen: View {
     }
 
     private var emptyResultText: String {
-        if settings.minBookmarks > 0 || settings.minViews > 0 {
-            return settings.searchSort == 1
-                ? "按最新里很少有这么高门槛的作品，换热度或放宽筛选试试"
+        if auth.isLoggedIn && (settings.minBookmarks > 0 || settings.minViews > 0) {
+            return settings.searchSort != 0
+                ? "按最新/最早里很少有这么高门槛的作品，换热门或放宽筛选试试"
                 : "没有满足筛选条件的作品，试试放宽门槛"
+        }
+        if settings.searchPeriod != SearchPeriod.all {
+            return "所选时间范围内没有找到相关作品，试试放宽时间范围"
         }
         return "没有找到相关作品"
     }
 
     private var endText: String {
+        switch settings.searchSort {
+        case 1: return "已按最新排序加载到底"
+        case 2: return "已按最早排序加载到底"
+        default: break
+        }
         if !auth.isLoggedIn { return "到底啦" }
-        if settings.searchSort == 1 { return "已按最新排序加载到底" }
         if auth.isPremium { return "已加载全部热度结果" }
         return "热度前 30 条已加载完 · 会员可看全部"
     }
@@ -384,6 +491,9 @@ struct SearchScreen: View {
         let w = word.trimmingCharacters(in: .whitespacesAndNewlines)
         if w.isEmpty { return }
         searchFocused = false
+        if showFilter || expandedFilterGroup != nil {
+            closeFilterMenu()
+        }
         session.query = word
         session.error = nil
         let wantUser = session.searchType == 1 && auth.isLoggedIn
@@ -412,9 +522,11 @@ struct SearchScreen: View {
         session.users = []
         session.results = []
         session.novels = []
+        session.rangeStart = nil
+        session.rangeEnd = nil
         searchTask?.cancel()
         searchTask = Task {
-            // 小说走独立接口，没有排序 / 收藏数筛选
+            // 小说走独立接口，没有排序 / 收藏数 / 时间范围筛选
             if wantNovel {
                 do {
                     session.novels = try await repository.searchNovels(query: w)
@@ -424,9 +536,11 @@ struct SearchScreen: View {
                 loading = false
                 return
             }
-            let popular = SettingsStore.shared.searchSort == 0
+            // 现读设置：刚点完排序 / 筛选时组合还没重组，读旧值会导致要点两下
+            let sort = SettingsStore.shared.searchSort
             let minBookmarks = auth.isLoggedIn ? SettingsStore.shared.minBookmarks : 0
             let minViews = auth.isLoggedIn ? SettingsStore.shared.minViews : 0
+            let range = SearchPeriod.range(SettingsStore.shared.searchPeriod)
             if wantUser {
                 do {
                     let found = try await repository.searchUsers(query: w)
@@ -438,13 +552,17 @@ struct SearchScreen: View {
                     session.error = ErrorText.of(error)
                 }
             } else {
+                session.rangeStart = range?.start
+                session.rangeEnd = range?.end
                 do {
                     let batch = try await repository.searchFiltered(
                         query: w,
                         startPage: 1,
-                        popular: popular,
+                        sort: sort,
                         minBookmarks: minBookmarks,
-                        minViews: minViews
+                        minViews: minViews,
+                        startDate: range?.start,
+                        endDate: range?.end
                     )
                     session.results = batch.items
                     session.page = batch.nextPage
@@ -468,9 +586,11 @@ struct SearchScreen: View {
                 let batch = try await repository.searchFiltered(
                     query: session.lastQuery,
                     startPage: session.page,
-                    popular: settings.searchSort == 0,
+                    sort: settings.searchSort,
                     minBookmarks: auth.isLoggedIn ? settings.minBookmarks : 0,
-                    minViews: auth.isLoggedIn ? settings.minViews : 0
+                    minViews: auth.isLoggedIn ? settings.minViews : 0,
+                    startDate: session.rangeStart,
+                    endDate: session.rangeEnd
                 )
                 var seen = Set(session.results.map(\.id))
                 session.results.append(contentsOf: batch.items.filter { seen.insert($0.id).inserted })
@@ -483,5 +603,12 @@ struct SearchScreen: View {
             }
             loadingMore = false
         }
+    }
+}
+
+private struct FilterButtonFrameKey: PreferenceKey {
+    static let defaultValue: CGRect = .zero
+    static func reduce(value: inout CGRect, nextValue: () -> CGRect) {
+        value = nextValue()
     }
 }

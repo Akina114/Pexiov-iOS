@@ -60,4 +60,15 @@ import Testing
         #expect(!SearchRules.isLastPage(30))
         #expect(!SearchRules.isLastPage(36))
     }
+
+    @Test func thresholdLevelsMatchUpstream() {
+        #expect(SearchRules.bookmarkLevels == [0, 250, 500, 1000, 5000, 10000, 50000, 100000])
+        #expect(SearchRules.viewLevels == [0, 1000, 5000, 10000])
+        #expect(SearchRules.levelLabel(0) == "不限")
+        #expect(SearchRules.levelLabel(250) == "250+")
+        #expect(SearchRules.levelLabel(1000) == "1000+")
+        #expect(SearchRules.levelLabel(10000) == "1万+")
+        #expect(SearchRules.levelLabel(50000) == "5万+")
+        #expect(SearchRules.levelLabel(100000) == "10万+")
+    }
 }
