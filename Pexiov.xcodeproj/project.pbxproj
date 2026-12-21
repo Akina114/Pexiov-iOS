@@ -79,6 +79,7 @@
 		B2457138673B3905595E40F2 /* LoginScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = 39EE674DA4C2C3243E23FA9F /* LoginScreen.swift */; };
 		B25EBB03EDAC25405C0FA435 /* Savers.swift in Sources */ = {isa = PBXBuildFile; fileRef = 791BA086DAB63BCCF8444A7A /* Savers.swift */; };
 		B3E9B81B0E85A21F7053C25F /* NotifySettingsStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6729EB5193A2612ECC8C5620 /* NotifySettingsStore.swift */; };
+		B665FEA28BC3995484E39542 /* AccountSettingsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = F29317288ACE4857C6DD7DEF /* AccountSettingsService.swift */; };
 		BBAEE6C2A7967AD3F22ACF41 /* NovelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB99EDDBDADFA7A8705BF804 /* NovelTests.swift */; };
 		BD634EF6C2725B01260D370D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 54F094401378EF4141A517FA /* Assets.xcassets */; };
 		C1BA7AAD13BB35517C55EA70 /* Glass.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0002697CE2046D94791DAF1 /* Glass.swift */; };
@@ -196,6 +197,7 @@
 		ED5DEC3869CFF2EDB8AFCD90 /* AuthCoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthCoreTests.swift; sourceTree = "<group>"; };
 		EFF90704AE1A9E4242DD7D09 /* MuteScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MuteScreen.swift; sourceTree = "<group>"; };
 		F1F2EA9B823154FF4F4068B8 /* FollowService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FollowService.swift; sourceTree = "<group>"; };
+		F29317288ACE4857C6DD7DEF /* AccountSettingsService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccountSettingsService.swift; sourceTree = "<group>"; };
 		F7432DC71551DCBCB28D47F6 /* SettingsPageScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsPageScreen.swift; sourceTree = "<group>"; };
 		F909AD444887EFADCE9B558C /* MainContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainContainer.swift; sourceTree = "<group>"; };
 		F9E0F9250680AD2BFD7B4B32 /* MangaRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MangaRenderer.swift; sourceTree = "<group>"; };
@@ -228,6 +230,7 @@
 		2712679072CB7C3814C9DB0A /* Services */ = {
 			isa = PBXGroup;
 			children = (
+				F29317288ACE4857C6DD7DEF /* AccountSettingsService.swift */,
 				188BD9D57BC0A676B1BA8357 /* AiSettings.swift */,
 				37F526D4792950AEC0CF5D6A /* AiTranslator.swift */,
 				A9BD98305CE2E1188E419A7A /* AppHTTP.swift */,
@@ -530,6 +533,7 @@
 			files = (
 				2C66147E9BC036F9F1F5E9B8 /* AboutScreen.swift in Sources */,
 				F3582B8900AB0E5A248044BA /* AccountScreen.swift in Sources */,
+				B665FEA28BC3995484E39542 /* AccountSettingsService.swift in Sources */,
 				4DD33D5CC380F256FDF9904E /* AiScreen.swift in Sources */,
 				2B715DC7EA59E74B827F496F /* AiSettings.swift in Sources */,
 				39C2176AECE7E7B1FF5A9341 /* AiTranslator.swift in Sources */,

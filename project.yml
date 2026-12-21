@@ -87,6 +87,7 @@ targets:
           - CFBundleURLName: com.nexio.pixiv.ios
             CFBundleURLSchemes:
               - pixiv
+              - pexiov
         ITSAppUsesNonExemptEncryption: false
         UIBackgroundModes:
           - fetch

@@ -13,6 +13,7 @@ struct SettingsPageScreen: View {
     @State private var scrollOffset: CGFloat = 0
     @State private var confirmClearCache = false
     @State private var cacheSummary = "统计中…"
+    @State private var accountSyncNote = ""
 
     private let columnOptions: [(Int, String)] = [(1, "单列大卡"), (2, "两列"), (3, "三列"), (4, "四列"), (5, "五列")]
     private let rowOptions: [(Int, String)] = [(0, "紧凑"), (1, "标准"), (2, "宽松")]
@@ -43,6 +44,13 @@ struct SettingsPageScreen: View {
                     ScrollOffsetReporter()
                     appearanceGroup
                     dataGroup
+                    if !accountSyncNote.isEmpty {
+                        Text(accountSyncNote)
+                            .font(.system(size: 11))
+                            .foregroundStyle(colors.onSurfaceVariant)
+                            .padding(.horizontal, 4)
+                    }
+                    externalLinksGroup
                     aiGroup
                     Spacer().frame(height: 24)
                 }
@@ -217,10 +225,22 @@ struct SettingsPageScreen: View {
 
             SwitchRow(
                 title: "AI 作品",
-                summary: "关掉就把 AI 生成的家伙筛掉",
+                summary: "关掉就把 AI 生成的家伙筛掉；登录时会同步到 pixiv 账号",
                 isOn: Binding(
                     get: { settings.showAi },
-                    set: { settings.updateShowAi($0) }
+                    set: { value in
+                        settings.updateShowAi(value)
+                        guard auth.isLoggedIn else { return }
+                        Task {
+                            let result = await AccountSettingsService.shared.setShowAi(value)
+                            switch result {
+                            case .success:
+                                accountSyncNote = "AI 作品设置已同步到 pixiv 账号"
+                            case .failure:
+                                accountSyncNote = "AI 作品设置同步到 pixiv 账号失败（本地已生效）"
+                            }
+                        }
+                    }
                 )
             )
             .preferenceClip(.middle)
@@ -241,6 +261,27 @@ struct SettingsPageScreen: View {
             ArrowRow(title: "清理缓存", summary: cacheSummary) {
                 confirmClearCache = true
             }
+            .preferenceClip(.last)
+        }
+    }
+
+    @ViewBuilder
+    private var externalLinksGroup: some View {
+        SettingsGroup(title: "外部链接与跳转") {
+            SwitchRow(
+                title: "响应外部 pixiv 链接",
+                summary: "从其它应用打开 pexiov:// 或 pixiv:// 链接时在应用内跳转喵",
+                isOn: Binding(
+                    get: { settings.linkHandleExternal },
+                    set: { settings.updateLinkHandleExternal($0) }
+                )
+            )
+            .preferenceClip(.first)
+
+            BasicRow(
+                title: "划词菜单显示「用 Pexiov 打开」",
+                summary: "iOS 需要分享扩展，当前版本暂未提供"
+            )
             .preferenceClip(.last)
         }
     }

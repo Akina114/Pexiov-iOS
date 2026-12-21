@@ -49,6 +49,9 @@ final class SettingsStore: ObservableObject {
     @Published private(set) var autoUpdateCheck: Bool = true
     /// 默认启动页（下次启动生效）。
     @Published private(set) var startTab: HomeTab = .recommend
+    /// 响应外部 pixiv 链接（pexiov:// / pixiv:// 等自定义 scheme）。
+    @Published private(set) var linkHandleExternal: Bool = true
+    @Published private(set) var linkProcessText: Bool = true
     @Published private(set) var r18Enabled: Bool = false
     @Published private(set) var r18gEnabled: Bool = false
     /// 是否显示 AI 生成作品（默认显示）。
@@ -89,6 +92,12 @@ final class SettingsStore: ObservableObject {
             autoUpdateCheck = true
         }
         startTab = HomeTab.fromId(defaults.string(forKey: PrefsKeys.startTab))
+        if defaults.object(forKey: PrefsKeys.linkHandleExternal) != nil {
+            linkHandleExternal = defaults.bool(forKey: PrefsKeys.linkHandleExternal)
+        }
+        if defaults.object(forKey: PrefsKeys.linkProcessText) != nil {
+            linkProcessText = defaults.bool(forKey: PrefsKeys.linkProcessText)
+        }
         r18Enabled = defaults.bool(forKey: PrefsKeys.r18Enabled)
         r18gEnabled = defaults.bool(forKey: PrefsKeys.r18gEnabled)
         if r18gEnabled { r18Enabled = true }
@@ -145,6 +154,16 @@ final class SettingsStore: ObservableObject {
 
     func markGuideState(_ state: GuideState) {
         defaults.set(state.rawValue, forKey: PrefsKeys.guideState)
+    }
+
+    func updateLinkHandleExternal(_ value: Bool) {
+        linkHandleExternal = value
+        defaults.set(value, forKey: PrefsKeys.linkHandleExternal)
+    }
+
+    func updateLinkProcessText(_ value: Bool) {
+        linkProcessText = value
+        defaults.set(value, forKey: PrefsKeys.linkProcessText)
     }
 
     func updateGridColumns(_ value: Int) {

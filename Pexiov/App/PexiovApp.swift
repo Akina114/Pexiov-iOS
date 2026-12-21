@@ -80,6 +80,9 @@ struct RootView: View {
                     }
                 )
             }
+            .onOpenURL { url in
+                handleExternalLink(url)
+            }
             .alert(
                 updateRelease.map { "发现新版本 v\($0.version)" } ?? "发现新版本",
                 isPresented: $showUpdateAlert
@@ -95,6 +98,62 @@ struct RootView: View {
                      ? String((updateRelease?.notes ?? "").prefix(200))
                      : "有新版本可用")
             }
+        }
+    }
+
+    private func handleExternalLink(_ url: URL) {
+        guard SettingsStore.shared.linkHandleExternal else { return }
+        let scheme = (url.scheme ?? "").lowercased()
+        if scheme == "pexiov" || scheme == "pixiv" {
+            let host = (url.host ?? "").lowercased()
+            if host == "series" {
+                if let ref = seriesRefFromLink("pexiov://series\(url.path)") {
+                    router.push(.series(ref))
+                }
+                return
+            }
+            let mapped = "https://www.pixiv.net/\(host)\(url.path)"
+            guard let target = URL(string: mapped) else { return }
+            routePixivLink(target)
+            return
+        }
+        if scheme == "https" || scheme == "http" {
+            routePixivLink(url)
+        }
+    }
+
+    private func routePixivLink(_ url: URL) {
+        switch PixivLink.parse(url.absoluteString) {
+        case .artwork(let id):
+            Task {
+                if let illust = await PixivRepository.shared.illustDetail(id: id) {
+                    router.pushDetail(illust)
+                }
+            }
+        case .user(let id):
+            router.push(.user(id))
+        case .tag(let name):
+            SearchSession.shared.pendingQuery = "#\(name)"
+            SearchSession.shared.searchType = 0
+            SettingsStore.shared.updateSearchSort(0)
+            router.push(.search)
+        case .pixivision(let id):
+            Task {
+                let list = await PixivisionService.shared.list(limit: 20)
+                if let item = list.first(where: { $0.id == id }) {
+                    router.push(.pixivision(item))
+                } else {
+                    router.push(.pixivision(PixivisionItem(
+                        id: id,
+                        title: "Pixivision #\(id)",
+                        category: "",
+                        coverUrl: "",
+                        url: "https://www.pixivision.net/zh/a/\(id)"
+                    )))
+                }
+            }
+        case .me, .unknown:
+            break
         }
     }
 

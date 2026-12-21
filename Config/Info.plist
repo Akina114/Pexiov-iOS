@@ -30,6 +30,7 @@
 			<key>CFBundleURLSchemes</key>
 			<array>
 				<string>pixiv</string>
+				<string>pexiov</string>
 			</array>
 		</dict>
 	</array>

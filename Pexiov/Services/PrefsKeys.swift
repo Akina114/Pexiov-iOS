@@ -10,6 +10,8 @@ enum PrefsKeys {
     static let autoUpdateCheck = "auto_update_check"
     static let startTab = "start_tab"
     static let guideState = "guide_state"
+    static let linkHandleExternal = "link_handle_external"
+    static let linkProcessText = "link_process_text"
     static let r18Enabled = "r18_enabled"
     static let r18gEnabled = "r18g_enabled"
     static let showAi = "show_ai"
