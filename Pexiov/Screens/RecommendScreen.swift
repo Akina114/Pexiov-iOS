@@ -9,6 +9,7 @@ struct RecommendScreen: View {
     @ObservedObject var viewModel: RecommendViewModel
     let onOpenDetail: (Illust) -> Void
     let onOpenLogin: () -> Void
+    var onOpenPixivision: (PixivisionItem) -> Void = { _ in }
     var onScrollOffset: (CGFloat) -> Void = { _ in }
 
     @ObservedObject private var auth = AuthManager.shared
@@ -86,6 +87,14 @@ struct RecommendScreen: View {
             VStack(spacing: 0) {
                 ScrollOffsetReporter()
                 VStack(spacing: 0) {
+                    if !viewModel.pixivision.isEmpty {
+                        PixivisionCarousel(
+                            items: viewModel.pixivision,
+                            width: availWidth,
+                            onOpen: onOpenPixivision
+                        )
+                        .padding(.bottom, 10)
+                    }
                     if columns <= 1 {
                         LazyVStack(spacing: 10) {
                             if viewModel.items.isEmpty {

@@ -10,6 +10,7 @@ struct SettingsScreen: View {
     let onOpenAiTranslate: () -> Void
     var onOpenMutes: () -> Void = {}
     var onOpenHistory: () -> Void = {}
+    var onOpenSeriesShelf: () -> Void = {}
     var onScrollOffset: (CGFloat) -> Void = { _ in }
 
     @ObservedObject private var settings = SettingsStore.shared
@@ -18,6 +19,7 @@ struct SettingsScreen: View {
     @ObservedObject private var favorites = FavoritesStore.shared
     @ObservedObject private var mutes = MuteStore.shared
     @ObservedObject private var history = HistoryStore.shared
+    @ObservedObject private var series = SeriesStore.shared
     @Environment(\.pexMetrics) private var metrics
     @Environment(\.pexiovColors) private var colors
     @Environment(\.openURL) private var openURL
@@ -229,6 +231,17 @@ struct SettingsScreen: View {
                 summary: history.entries.isEmpty ? "还没有浏览记录" : "\(history.entries.count) 条记录 · 含小说进度"
             ) {
                 onOpenHistory()
+            }
+            .preferenceClip(.middle)
+
+            ArrowRow(
+                title: "追更架",
+                summary: {
+                    let count = series.entries.values.filter { $0.owner == series.currentOwner && $0.followed }.count
+                    return count > 0 ? "已追更 \(count) 部系列" : "还没有追更的系列"
+                }()
+            ) {
+                onOpenSeriesShelf()
             }
             .preferenceClip(.middle)
 

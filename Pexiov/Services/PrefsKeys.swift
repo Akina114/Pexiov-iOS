@@ -37,6 +37,7 @@ enum PrefsKeys {
     static let bookmarkCopies = "pixiv_bookmark_copies"
     static let bookmarkUnconfirmed = "pixiv_bookmark_unconfirmed"
     static let searchHistoryItems = "search_history_items"
+    static let seriesEntries = "series_entries_v1"
 
     // ── AI 翻译（Key 在 Keychain，其余在 UserDefaults） ──────────
     static let aiEnabled = "ai_translate_enabled"

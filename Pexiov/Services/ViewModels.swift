@@ -13,10 +13,13 @@ final class RecommendViewModel: ObservableObject {
     @Published private(set) var endReached = false
     @Published private(set) var error: String?
     @Published private(set) var loaded = false
+    /// 推荐页顶部的 pixivision 特辑卡片（抓首页 HTML，取前若干条）。
+    @Published private(set) var pixivision: [PixivisionItem] = []
 
     private var nextUrl: String?
     private var loadTask: Task<Void, Never>?
     private var moreTask: Task<Void, Never>?
+    private var pixivisionTask: Task<Void, Never>?
     private let repository: PixivRepository
 
     init(repository: PixivRepository = .shared) {
@@ -46,6 +49,7 @@ final class RecommendViewModel: ObservableObject {
         if !AuthManager.shared.isLoggedIn { return }
         loadTask?.cancel()
         moreTask?.cancel()
+        pixivisionTask?.cancel()
         error = nil
         loadingMore = false
         nextUrl = nil
@@ -54,6 +58,12 @@ final class RecommendViewModel: ObservableObject {
             refreshing = true
         } else {
             loading = true
+        }
+        // 特辑卡片单独拉：它挂了不影响推荐列表
+        pixivisionTask = Task { [weak self] in
+            let items = await PixivisionService.shared.list(limit: 10)
+            guard !Task.isCancelled else { return }
+            self?.pixivision = items
         }
         loadTask = Task { [weak self] in
             guard let self else { return }
@@ -112,6 +122,7 @@ final class RecommendViewModel: ObservableObject {
     func clear() {
         loadTask?.cancel()
         moreTask?.cancel()
+        pixivisionTask?.cancel()
         items = []
         nextUrl = nil
         error = nil

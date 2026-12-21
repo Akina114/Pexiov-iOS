@@ -55,6 +55,7 @@ struct MainContainer: View {
                                     viewModel: recommendVM,
                                     onOpenDetail: { router.pushDetail($0, sourceContext: ZoomContext.recommend) },
                                     onOpenLogin: { router.push(.login) },
+                                    onOpenPixivision: { router.push(.pixivision($0)) },
                                     onScrollOffset: { scrollOffsets[0] = $0 }
                                 )
                                 .frame(width: pagerGeo.size.width, height: pagerGeo.size.height)
@@ -91,6 +92,7 @@ struct MainContainer: View {
                                     onOpenAiTranslate: { router.push(.aiSettings) },
                                     onOpenMutes: { router.push(.mutes) },
                                     onOpenHistory: { router.push(.history) },
+                                    onOpenSeriesShelf: { router.push(.seriesShelf) },
                                     onScrollOffset: { scrollOffsets[3] = $0 }
                                 )
                                 .frame(width: pagerGeo.size.width, height: pagerGeo.size.height)
@@ -178,6 +180,7 @@ struct MainContainer: View {
                 viewModel: recommendVM,
                 onOpenDetail: { router.pushDetail($0, sourceContext: ZoomContext.recommend) },
                 onOpenLogin: { router.push(.login) },
+                onOpenPixivision: { router.push(.pixivision($0)) },
                 onScrollOffset: { scrollOffsets[0] = $0 }
             )
             .environment(\.pexiovZoomContext, ZoomContext.recommend)
@@ -207,6 +210,7 @@ struct MainContainer: View {
                 onOpenAiTranslate: { router.push(.aiSettings) },
                 onOpenMutes: { router.push(.mutes) },
                 onOpenHistory: { router.push(.history) },
+                onOpenSeriesShelf: { router.push(.seriesShelf) },
                 onScrollOffset: { scrollOffsets[3] = $0 }
             )
         }

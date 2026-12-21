@@ -27,6 +27,9 @@ enum Page: Hashable {
     case aiSettings
     case mutes
     case history
+    case series(SeriesRef)
+    case seriesShelf
+    case pixivision(PixivisionItem)
     case user(Int64)
     case novel(Novel)
     case login

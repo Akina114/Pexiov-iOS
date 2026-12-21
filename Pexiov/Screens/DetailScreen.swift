@@ -25,6 +25,8 @@ struct DetailScreen: View {
     @State private var scrollOffset: CGFloat = 0
     @State private var saving = false
     @State private var saveResult: String?
+    @State private var seriesOpeningId: Int64 = 0
+    @State private var seriesProblem: String?
 
     private let repository = PixivRepository.shared
 
@@ -86,6 +88,10 @@ struct DetailScreen: View {
                     }
 
                     infoCard
+
+                    if detail.seriesId > 0 {
+                        seriesCard
+                    }
 
                     if detail.pageCount > 1 {
                         FlatTextButton(
@@ -217,12 +223,37 @@ struct DetailScreen: View {
             }
             if let loaded = await repository.illustDetail(id: illust.id) {
                 var updated = illust
-                updated.pageCount = max(loaded.pageCount, 1)
-                updated.type = loaded.type
+                updated.pageCount = max(max(loaded.pageCount, 1), illust.pageCount)
+                updated.pageCount = max(updated.pageCount, 1)
+                updated.type = loaded.type != 0 ? loaded.type : illust.type
                 updated.width = loaded.width > 0 ? loaded.width : illust.width
                 updated.height = loaded.height > 0 ? loaded.height : illust.height
-                updated.thumbUrl = loaded.thumbUrl.contains("_p0_") ? loaded.thumbUrl : illust.thumbUrl
+                updated.thumbUrl = loaded.thumbUrl.contains("_p0_") || illust.thumbUrl.isEmpty
+                    ? loaded.thumbUrl
+                    : illust.thumbUrl
+                updated.viewCount = loaded.viewCount > 0 ? loaded.viewCount : illust.viewCount
+                updated.bookmarkCount = loaded.bookmarkCount > 0 ? loaded.bookmarkCount : illust.bookmarkCount
+                updated.likeCount = loaded.likeCount
+                updated.createDate = loaded.createDate.isEmpty ? illust.createDate : loaded.createDate
+                updated.comment = loaded.comment.isEmpty ? illust.comment : loaded.comment
+                updated.xRestrict = loaded.xRestrict > 0 ? loaded.xRestrict : illust.xRestrict
+                updated.aiType = loaded.aiType != 0 ? loaded.aiType : illust.aiType
+                updated.title = loaded.title.isEmpty ? illust.title : loaded.title
+                updated.userName = loaded.userName.isEmpty ? illust.userName : loaded.userName
+                updated.userId = loaded.userId > 0 ? loaded.userId : illust.userId
+                updated.tags = loaded.tags.isEmpty ? illust.tags : loaded.tags
+                updated.seriesId = loaded.seriesId > 0 ? loaded.seriesId : illust.seriesId
+                updated.seriesTitle = loaded.seriesTitle.isEmpty ? illust.seriesTitle : loaded.seriesTitle
+                updated.seriesOrder = loaded.seriesOrder > 0 ? loaded.seriesOrder : illust.seriesOrder
+                updated.seriesPrevId = loaded.seriesPrevId > 0 ? loaded.seriesPrevId : illust.seriesPrevId
+                updated.seriesNextId = loaded.seriesNextId > 0 ? loaded.seriesNextId : illust.seriesNextId
                 detail = updated
+            }
+            if recordHistory, detail.seriesId > 0 {
+                SeriesStore.shared.markRead(
+                    ref: SeriesRef(id: detail.seriesId, title: detail.seriesTitle, novel: false),
+                    workId: detail.id
+                )
             }
         }
         .task(id: illust.id) {
@@ -307,6 +338,64 @@ struct DetailScreen: View {
                     .foregroundStyle(colors.onSurfaceVariant)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    @ViewBuilder
+    private var seriesCard: some View {
+        NexioCard(cornerRadius: 20, padding: 16) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(detail.seriesLabel ?? "系列「\(detail.seriesTitle.isEmpty ? "连载" : detail.seriesTitle)」")
+                    .font(.system(size: 14))
+                    .foregroundStyle(colors.onSurface)
+                    .lineLimit(2)
+                FlatTextButton(text: "系列目录与追更", primary: true, fullWidth: true) {
+                    router.push(.series(SeriesRef(id: detail.seriesId, title: detail.seriesTitle, novel: false)))
+                }
+                if detail.seriesPrevId > 0 || detail.seriesNextId > 0 {
+                    HStack(spacing: 12) {
+                        FlatTextButton(
+                            text: "上一话",
+                            enabled: detail.seriesPrevId > 0 && seriesOpeningId == 0,
+                            fullWidth: true
+                        ) {
+                            openSeriesChapter(detail.seriesPrevId)
+                        }
+                        FlatTextButton(
+                            text: "下一话",
+                            enabled: detail.seriesNextId > 0 && seriesOpeningId == 0,
+                            fullWidth: true
+                        ) {
+                            openSeriesChapter(detail.seriesNextId)
+                        }
+                    }
+                }
+                let status: String? = seriesOpeningId > 0 ? "加载中…" : seriesProblem
+                if let status {
+                    Text(status)
+                        .font(.system(size: 11))
+                        .foregroundStyle(colors.onSurfaceVariant)
+                }
+            }
+        }
+    }
+
+    private func openSeriesChapter(_ id: Int64) {
+        guard id > 0, seriesOpeningId == 0 else { return }
+        seriesOpeningId = id
+        seriesProblem = nil
+        Task {
+            let work = await repository.illustDetail(id: id)
+            seriesOpeningId = 0
+            guard let work, work.id == id else {
+                seriesProblem = "加载失败，请重试"
+                return
+            }
+            guard ContentFilter.visible(work) else {
+                seriesProblem = "此章节已被过滤或屏蔽"
+                return
+            }
+            router.pushDetail(work)
         }
     }
 

@@ -81,6 +81,12 @@ struct NovelScreen: View {
 
                         infoCard
 
+                        if let sid = shown.seriesId, sid > 0 {
+                            FlatTextButton(text: "系列目录与追更", fullWidth: true) {
+                                router.push(.series(SeriesRef(id: sid, title: shown.seriesTitle ?? "", novel: true)))
+                            }
+                        }
+
                         if detail != nil {
                             aiCard
                                 .transition(.opacity)
@@ -203,6 +209,16 @@ struct NovelScreen: View {
                 } else {
                     error = ErrorText.of(message: "加载失败")
                 }
+            }
+            if let seriesId = loaded?.seriesId ?? novel.seriesId, seriesId > 0 {
+                SeriesStore.shared.markRead(
+                    ref: SeriesRef(
+                        id: seriesId,
+                        title: loaded?.seriesTitle ?? novel.seriesTitle ?? "",
+                        novel: true
+                    ),
+                    workId: novel.id
+                )
             }
         }
         .task(id: "\(novel.id)-\(ai.targetLang)") {

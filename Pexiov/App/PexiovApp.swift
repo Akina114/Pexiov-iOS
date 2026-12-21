@@ -133,6 +133,20 @@ struct RootView: View {
                 MuteScreen()
             case .history:
                 HistoryScreen()
+            case .series(let ref):
+                SeriesScreen(
+                    ref: ref,
+                    onBack: { router.pop() },
+                    onOpenDetail: { router.pushDetail($0) },
+                    onOpenNovel: { router.push(.novel($0)) }
+                )
+            case .seriesShelf:
+                SeriesShelfScreen(
+                    onBack: { router.pop() },
+                    onOpenSeries: { router.push(.series($0)) }
+                )
+            case .pixivision(let item):
+                PixivisionDetailScreen(item: item)
             case .user(let userId):
                 UserScreen(userId: userId)
             case .novel(let novel):
