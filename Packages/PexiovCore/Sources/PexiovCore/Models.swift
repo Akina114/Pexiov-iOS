@@ -17,10 +17,25 @@ public struct Illust: Codable, Hashable, Sendable, Identifiable {
     public var type: Int
     /// 总页数，多页漫画 > 1。
     public var pageCount: Int
+    /// 点赞数（只有网页 `ajax/illust/{id}` 给，app-api 恒 0）。
+    public var likeCount: Int
+    /// 发布时间 ISO8601（`createDate`），列表接口不返回时为空。
+    public var createDate: String
     /// 年龄分级：0 全年龄、1 R-18、2 R-18G（`xRestrict`）。
     public var xRestrict: Int
     /// AI 生成标记：1 非 AI、2 AI 生成（`aiType`）。
     public var aiType: Int
+    /// 作品说明（`illustComment` HTML）。
+    public var comment: String
+    /// 所属系列 id，无系列为 0。
+    public var seriesId: Int64
+    /// 系列标题（`seriesNavData.title`）。
+    public var seriesTitle: String
+    /// 本篇在系列里的序号（从 1 起，0 为未知）。
+    public var seriesOrder: Int
+    /// 系列内的上一话 / 下一话 id，0 表示没有。
+    public var seriesPrevId: Int64
+    public var seriesNextId: Int64
 
     public init(
         rank: Int,
@@ -37,7 +52,15 @@ public struct Illust: Codable, Hashable, Sendable, Identifiable {
         type: Int = 0,
         pageCount: Int = 1,
         xRestrict: Int = 0,
-        aiType: Int = 0
+        aiType: Int = 0,
+        likeCount: Int = 0,
+        createDate: String = "",
+        comment: String = "",
+        seriesId: Int64 = 0,
+        seriesTitle: String = "",
+        seriesOrder: Int = 0,
+        seriesPrevId: Int64 = 0,
+        seriesNextId: Int64 = 0
     ) {
         self.rank = rank
         self.id = id
@@ -52,14 +75,23 @@ public struct Illust: Codable, Hashable, Sendable, Identifiable {
         self.bookmarkCount = bookmarkCount
         self.type = type
         self.pageCount = pageCount
+        self.likeCount = likeCount
+        self.createDate = createDate
         self.xRestrict = xRestrict
         self.aiType = aiType
+        self.comment = comment
+        self.seriesId = seriesId
+        self.seriesTitle = seriesTitle
+        self.seriesOrder = seriesOrder
+        self.seriesPrevId = seriesPrevId
+        self.seriesNextId = seriesNextId
     }
 
     enum CodingKeys: String, CodingKey {
         case rank, id, title, userName, userId, tags, width, height
-        case viewCount, thumbUrl, bookmarkCount, type, pageCount
-        case xRestrict, aiType
+        case viewCount, thumbUrl, bookmarkCount, type, pageCount, likeCount, createDate
+        case xRestrict, aiType, comment, seriesId, seriesTitle, seriesOrder
+        case seriesPrevId, seriesNextId
     }
 
     public init(from decoder: Decoder) throws {
@@ -77,12 +109,51 @@ public struct Illust: Codable, Hashable, Sendable, Identifiable {
         bookmarkCount = try c.decodeIfPresent(Int.self, forKey: .bookmarkCount) ?? 0
         type = try c.decodeIfPresent(Int.self, forKey: .type) ?? 0
         pageCount = max(try c.decodeIfPresent(Int.self, forKey: .pageCount) ?? 1, 1)
+        likeCount = try c.decodeIfPresent(Int.self, forKey: .likeCount) ?? 0
+        createDate = try c.decodeIfPresent(String.self, forKey: .createDate) ?? ""
         xRestrict = try c.decodeIfPresent(Int.self, forKey: .xRestrict) ?? 0
         aiType = try c.decodeIfPresent(Int.self, forKey: .aiType) ?? 0
+        comment = try c.decodeIfPresent(String.self, forKey: .comment) ?? ""
+        seriesId = try c.decodeIfPresent(Int64.self, forKey: .seriesId) ?? 0
+        seriesTitle = try c.decodeIfPresent(String.self, forKey: .seriesTitle) ?? ""
+        seriesOrder = try c.decodeIfPresent(Int.self, forKey: .seriesOrder) ?? 0
+        seriesPrevId = try c.decodeIfPresent(Int64.self, forKey: .seriesPrevId) ?? 0
+        seriesNextId = try c.decodeIfPresent(Int64.self, forKey: .seriesNextId) ?? 0
     }
 
     public var isManga: Bool { type == 1 }
     public var isUgoira: Bool { type == 2 }
+
+    /// 类型文案：插画 / 漫画 / 动图。
+    public var typeLabel: String {
+        switch type {
+        case 1: return "漫画"
+        case 2: return "动图"
+        default: return "插画"
+        }
+    }
+
+    /// 发布时间只留日期（`2026-02-08`）。
+    public var createDateLabel: String {
+        let day = String(createDate.prefix(10))
+        return day.count == 10 ? day : ""
+    }
+
+    /// 系列行文案：`系列「标题」第 3 话`。
+    public var seriesLabel: String? {
+        guard seriesId > 0 else { return nil }
+        let name = seriesTitle.isEmpty ? "连载" : seriesTitle
+        return seriesOrder > 0 ? "系列「\(name)」第 \(seriesOrder) 话" : "系列「\(name)」"
+    }
+
+    /// 分级角标：R-18 / R-18G，全年龄为 nil。
+    public var ratingLabel: String? {
+        switch xRestrict {
+        case 1: return "R-18"
+        case 2: return "R-18G"
+        default: return nil
+        }
+    }
 
     /// 多页作品角标文案（`3P` / `12P`），单页返回 nil。
     public var pageLabel: String? {

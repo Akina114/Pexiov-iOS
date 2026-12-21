@@ -69,6 +69,7 @@ public enum PixivParsers {
         case "ugoira": typeValue = 2
         default: typeValue = intOrZero(obj, "illustType")
         }
+        let series = obj["series"] as? [String: Any]
         let medium = images.map { stringOrEmpty($0, "medium") } ?? ""
         let square = images.map { stringOrEmpty($0, "square_medium") } ?? ""
         return Illust(
@@ -86,7 +87,11 @@ public enum PixivParsers {
             type: typeValue,
             pageCount: max(flexIntOr(obj, "page_count", flexIntOr(obj, "pageCount", 1)), 1),
             xRestrict: intOrZero(obj, "x_restrict"),
-            aiType: flexIntOr(obj, "illust_ai_type", intOrZero(obj, "ai_type"))
+            aiType: flexIntOr(obj, "illust_ai_type", intOrZero(obj, "ai_type")),
+            createDate: stringOrEmpty(obj, "create_date"),
+            seriesId: series.map { longOrZero($0, "id") } ?? 0,
+            seriesTitle: series.map { stringOrEmpty($0, "title") } ?? "",
+            seriesOrder: series.map { intOrZero($0, "order") } ?? 0
         )
     }
 
@@ -138,6 +143,9 @@ public enum PixivParsers {
             tags = []
         }
         let urls = b["urls"] as? [String: Any]
+        let series = b["seriesNavData"] as? [String: Any]
+        let prev = series?["prev"] as? [String: Any]
+        let next = series?["next"] as? [String: Any]
         return Illust(
             rank: 1,
             id: id,
@@ -153,7 +161,15 @@ public enum PixivParsers {
             type: intOrZero(b, "illustType"),
             pageCount: max(flexIntOr(b, "pageCount", 1), 1),
             xRestrict: intOrZero(b, "xRestrict"),
-            aiType: intOrZero(b, "aiType")
+            aiType: intOrZero(b, "aiType"),
+            likeCount: intOrZero(b, "likeCount"),
+            createDate: stringOrEmpty(b, "createDate"),
+            comment: stringOrEmpty(b, "illustComment"),
+            seriesId: series.map { longOrZero($0, "seriesId") > 0 ? longOrZero($0, "seriesId") : longOrZero($0, "id") } ?? 0,
+            seriesTitle: series.map { stringOrEmpty($0, "title") } ?? "",
+            seriesOrder: series.map { intOrZero($0, "order") } ?? 0,
+            seriesPrevId: prev.map { Int64(stringOrEmpty($0, "id")) ?? 0 } ?? 0,
+            seriesNextId: next.map { Int64(stringOrEmpty($0, "id")) ?? 0 } ?? 0
         )
     }
 
