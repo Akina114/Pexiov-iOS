@@ -226,6 +226,40 @@ public enum PixivParsers {
         )
     }
 
+    /// 自己的资料：`v2/user/detail` 的 `user` + `profile`。
+    public static func parseMyProfile(
+        _ body: String,
+        fallbackUserId: Int64 = 0,
+        fallbackName: String = ""
+    ) -> MyProfile? {
+        guard let root = parseObject(body) else { return nil }
+        let bodyObj = (root["body"] as? [String: Any]) ?? root
+        guard let user = bodyObj["user"] as? [String: Any] else { return nil }
+        let uid = longOrZero(user, "id")
+        let profile = bodyObj["profile"] as? [String: Any]
+        let images = user["profile_image_urls"] as? [String: Any]
+        let medium = images.map { stringOrEmpty($0, "medium") } ?? ""
+        let square = images.map { stringOrEmpty($0, "px_170x170") } ?? ""
+        let name = stringOrEmpty(user, "name")
+        var following: Int?
+        if let raw = profile?["total_follow_users"], !(raw is NSNull) {
+            if let number = raw as? NSNumber {
+                following = number.intValue
+            } else if let text = raw as? String {
+                following = Int(text)
+            }
+            if let value = following, value < 0 { following = nil }
+        }
+        return MyProfile(
+            userId: uid > 0 ? uid : fallbackUserId,
+            name: name.isEmpty ? fallbackName : name,
+            avatarUrl: medium.isEmpty ? square : medium,
+            comment: stringOrEmpty(user, "comment"),
+            totalIllusts: profile.map { intOrZero($0, "total_illusts") } ?? 0,
+            followingCount: following
+        )
+    }
+
     /// 网页用户信息 `ajax/user/{id}?full=1` 的 `body.image`（画师头像）。
     public static func parseUserAvatar(_ body: String) -> String {
         guard let root = parseObject(body),

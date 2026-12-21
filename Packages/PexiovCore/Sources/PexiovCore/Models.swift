@@ -409,6 +409,32 @@ public struct PixivUser: Codable, Hashable, Sendable, Identifiable {
     }
 }
 
+/// 自己的账号资料（App API `/v2/user/detail` 的 user + profile）。
+public struct MyProfile: Codable, Hashable, Sendable {
+    public var userId: Int64
+    public var name: String
+    public var avatarUrl: String
+    public var comment: String
+    public var totalIllusts: Int
+    public var followingCount: Int?
+
+    public init(
+        userId: Int64,
+        name: String,
+        avatarUrl: String = "",
+        comment: String = "",
+        totalIllusts: Int = 0,
+        followingCount: Int? = nil
+    ) {
+        self.userId = userId
+        self.name = name
+        self.avatarUrl = avatarUrl
+        self.comment = comment
+        self.totalIllusts = totalIllusts
+        self.followingCount = followingCount
+    }
+}
+
 /// 画师主页用的资料（网页 `ajax/user/{id}?full=1`）。
 public struct UserProfile: Codable, Hashable, Sendable {
     public var userId: Int64

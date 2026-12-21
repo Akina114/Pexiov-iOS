@@ -9,6 +9,12 @@ public struct AuthToken: Codable, Hashable, Sendable {
     public var userName: String
     public var userId: Int64
     public var isPremium: Bool
+    /// 登录响应附带的账号资料（部分接口字段缺失时保留空值）。
+    public var account: String
+    public var email: String
+    public var verified: Bool?
+    public var rating: Int?
+    public var avatarUrl: String
 
     public init(
         accessToken: String,
@@ -16,7 +22,12 @@ public struct AuthToken: Codable, Hashable, Sendable {
         expiresIn: Int64,
         userName: String,
         userId: Int64,
-        isPremium: Bool
+        isPremium: Bool,
+        account: String = "",
+        email: String = "",
+        verified: Bool? = nil,
+        rating: Int? = nil,
+        avatarUrl: String = ""
     ) {
         self.accessToken = accessToken
         self.refreshToken = refreshToken
@@ -24,6 +35,11 @@ public struct AuthToken: Codable, Hashable, Sendable {
         self.userName = userName
         self.userId = userId
         self.isPremium = isPremium
+        self.account = account
+        self.email = email
+        self.verified = verified
+        self.rating = rating
+        self.avatarUrl = avatarUrl
     }
 }
 
@@ -141,13 +157,24 @@ public enum AuthCore {
         } else {
             premium = false
         }
+        let info = user.map { AccountInfo.read(user: $0, expiresAt: 0, method: "") }
+        let avatar: String = {
+            guard let images = user?["profile_image_urls"] as? [String: Any] else { return "" }
+            let medium = PixivParsers.stringOrEmpty(images, "medium")
+            return medium.isEmpty ? PixivParsers.stringOrEmpty(images, "px_170x170") : medium
+        }()
         return AuthToken(
             accessToken: access,
             refreshToken: refresh,
             expiresIn: expiresIn,
             userName: name,
             userId: id,
-            isPremium: premium
+            isPremium: premium,
+            account: info?.handle ?? "",
+            email: info?.email ?? "",
+            verified: info?.verified,
+            rating: info?.rating,
+            avatarUrl: avatar
         )
     }
 
