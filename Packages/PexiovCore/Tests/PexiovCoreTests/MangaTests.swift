@@ -118,4 +118,27 @@ import Testing
         #expect(ollamaMessages[1]["images"] as? [String] == ["QUJD"])
         #expect(ollamaRoot["think"] as? Bool == false)
     }
+
+    @Test func promptHintsSupplementAndNoHints() {
+        let left = MangaBox(left: 110, top: 75, right: 190, bottom: 230)
+        let right = MangaBox(left: 750, top: 83, right: 840, bottom: 220)
+        let full = MangaPrompt.build(language: "繁體中文", hints: [left, right])
+        #expect(full.contains("繁體中文"))
+        #expect(full.contains("1=[110,75,190,230]"))
+        #expect(full.contains("2=[750,83,840,220]"))
+        #expect(full.contains("编号之外") && full.contains("\"box\""))
+        #expect(full.contains("反白字") && full.contains("否定"))
+
+        let noHints = MangaPrompt.build(language: "English")
+        #expect(!noHints.contains("\"id\""))
+        #expect(noHints.contains("\"box\"") && noHints.contains("English"))
+
+        let supplement = MangaPrompt.build(language: "日本語", hints: [right], supplement: true)
+        #expect(supplement.contains("仅补译") && supplement.contains("1=[750,83,840,220]"))
+        #expect(!supplement.contains("\"box\"") || supplement.contains("不新增 box"))
+        #expect(!supplement.contains("未编号的文字"))
+        #expect(!supplement.contains("翻译整页"))
+        #expect(!supplement.contains("编号之外"))
+    }
+
 }

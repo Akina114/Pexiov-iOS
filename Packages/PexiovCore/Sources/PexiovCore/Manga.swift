@@ -52,7 +52,7 @@ public enum MangaLettering {
     )
 
     public static func decode(raw: String, hints: [MangaBox] = []) throws -> [MangaBubble] {
-        guard raw.count <= 65_536 else { throw TranslationFailure(.format) }
+        guard raw.utf16.count <= 65_536 else { throw TranslationFailure(.format) }
         let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         let json = trimmed.hasPrefix("\u{FEFF}") ? String(trimmed.dropFirst()) : trimmed
         let root = parseJSONObjectOrArray(json) ?? fenceJSON(json)
@@ -102,10 +102,10 @@ public enum MangaLettering {
     private static func readBubble(_ row: [String: Any], hints: [MangaBox]) -> MangaBubble? {
         guard let rawText = row["text"] as? String else { return nil }
         let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, text.count <= 512, !text.contains("\u{0}") else { return nil }
+        guard !text.isEmpty, text.utf16.count <= 512, !text.contains("\u{0}") else { return nil }
         let box: MangaBox
         let id = intValue(row["id"])
-        if let id, (1...hints.count).contains(id) {
+        if let id, id >= 1, id <= hints.count {
             box = hints[id - 1]
         } else {
             guard let values = row["box"] as? [Any], values.count == 4 else { return nil }
@@ -213,6 +213,55 @@ public enum MangaLettering {
             adjusted.indices.contains { j in j > i && adjusted[i].box.conflicts(adjusted[j].box) }
         }
         return stillClash ? bubbles : adjusted
+    }
+
+    /// 旧缓存或识图服务把错开的对白合成大框时，按阅读顺序和标点拆回原位置。
+    public static func splitCombined(_ row: MangaBubble, hints: [MangaBox]) -> [MangaBubble] {
+        let parts = hints.filter { Double($0.overlap(row.box)) >= Double($0.area) * 0.68 }
+        guard parts.count == 2 else { return [] }
+        let totalArea = parts[0].area + parts[1].area
+        guard Double(totalArea) >= Double(row.box.area) * 0.23 else { return [] }
+        let sorted = parts.enumerated().sorted { lhs, rhs in
+            let a = row.vertical ? -lhs.element.right : lhs.element.top
+            let b = row.vertical ? -rhs.element.right : rhs.element.top
+            return a != b ? a < b : lhs.offset < rhs.offset
+        }.map(\.element)
+        let firstIndex = sorted[1].bottom <= sorted[0].top ? 1 : 0
+        let secondIndex = 1 - firstIndex
+        let first = sorted[firstIndex]
+        let second = sorted[secondIndex]
+        let value = row.text.trimmingCharacters(in: .whitespacesAndNewlines)
+        let chars = Array(value)
+        guard chars.count >= 2 else { return [] }
+        let target = Double(chars.count) * Double(first.area) / Double(totalArea)
+        let closing = "，。！？、；：,.?!…」』"
+        let opening = "「『（"
+        var bestCut: Int?
+        var bestScore = Double.greatestFiniteMagnitude
+        for cut in 1..<chars.count {
+            let prev = chars[cut - 1]
+            let current = chars[cut]
+            if closing.contains(current) || opening.contains(prev) { continue }
+            let prefix = String(chars[..<cut]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let suffix = String(chars[cut...]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if prefix.isEmpty || suffix.isEmpty { continue }
+            let boundary = prev.isWhitespace || closing.contains(prev)
+            let score = abs(Double(cut) - target) - (boundary ? Double(chars.count) * 0.22 : 0)
+            if score < bestScore {
+                bestScore = score
+                bestCut = cut
+            }
+        }
+        guard let cut = bestCut else { return [] }
+        let firstText = String(chars[..<cut]).trimmingCharacters(in: .whitespacesAndNewlines)
+        let secondText = String(chars[cut...]).trimmingCharacters(in: .whitespacesAndNewlines)
+        var firstBubble = row
+        firstBubble.box = first
+        firstBubble.text = firstText
+        var secondBubble = row
+        secondBubble.box = second
+        secondBubble.text = secondText
+        return [firstBubble, secondBubble]
     }
 
     // MARK: - JSON 工具
