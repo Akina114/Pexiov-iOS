@@ -41,22 +41,22 @@ final class PixivUrlsTests: XCTestCase {
     }
 
     func testAppSearchFirstPagePopularUsesPopularPreviewForEveryone() {
-        let url = PixivUrls.appSearch(query: "blue sky", page: 1, popular: true, isPremium: false)
+        let url = PixivUrls.appSearch(query: "blue sky", page: 1, sort: 0, isPremium: false)
         XCTAssertEqual(
             url,
-            "https://app-api.pixiv.net/v1/search/popular-preview/illust?word=blue+sky&search_target=partial_match_for_tags&filter=for_android"
+            "https://app-api.pixiv.net/v1/search/popular-preview/illust?word=blue+sky&search_target=keyword&filter=for_android"
         )
-        XCTAssertEqual(url, PixivUrls.appSearch(query: "blue sky", page: 1, popular: true, isPremium: true))
+        XCTAssertEqual(url, PixivUrls.appSearch(query: "blue sky", page: 1, sort: 0, isPremium: true))
     }
 
     func testAppSearchPopularPage2NonPremiumReturnsNilToStopPaging() {
         // 非会员请求 popular_desc 会被服务端静默退回日期序 → 直接到底
-        XCTAssertNil(PixivUrls.appSearch(query: "blue sky", page: 2, popular: true, isPremium: false))
-        XCTAssertNil(PixivUrls.appSearch(query: "blue sky", page: 6, popular: true, isPremium: false))
+        XCTAssertNil(PixivUrls.appSearch(query: "blue sky", page: 2, sort: 0, isPremium: false))
+        XCTAssertNil(PixivUrls.appSearch(query: "blue sky", page: 6, sort: 0, isPremium: false))
     }
 
     func testAppSearchPopularPage2PremiumUsesPopularDescWithOffset() {
-        let url = PixivUrls.appSearch(query: "blue sky", page: 2, popular: true, isPremium: true)
+        let url = PixivUrls.appSearch(query: "blue sky", page: 2, sort: 0, isPremium: true)
         XCTAssertNotNil(url)
         XCTAssertTrue(url!.hasPrefix("https://app-api.pixiv.net/v1/search/illust?"))
         XCTAssertTrue(url!.contains("word=blue+sky"))
@@ -65,7 +65,7 @@ final class PixivUrlsTests: XCTestCase {
     }
 
     func testAppSearchDateOrderUsesDateDesc() {
-        let url = PixivUrls.appSearch(query: "blue sky", page: 1, popular: false, isPremium: false)
+        let url = PixivUrls.appSearch(query: "blue sky", page: 1, sort: 1, isPremium: false)
         XCTAssertNotNil(url)
         XCTAssertTrue(url!.contains("sort=date_desc"))
         XCTAssertTrue(url!.contains("offset=0"))
@@ -75,7 +75,7 @@ final class PixivUrlsTests: XCTestCase {
         let url = PixivUrls.webSearch(query: "a b", page: 4)
         XCTAssertEqual(
             url,
-            "https://www.pixiv.net/ajax/search/artworks/a+b?word=a+b&order=date_d&mode=all&p=4&s_mode=s_tag_full&type=all&lang=zh"
+            "https://www.pixiv.net/ajax/search/artworks/a+b?word=a+b&order=date_d&mode=all&p=4&s_mode=s_tc&type=all&lang=zh"
         )
     }
 
@@ -114,7 +114,7 @@ final class PixivUrlsTests: XCTestCase {
     func testNovelEndpoints() {
         XCTAssertEqual(
             PixivUrls.novelSearch(query: "a b"),
-            "https://www.pixiv.net/ajax/search/novels/a+b?word=a+b&order=date_d&mode=all&p=1&s_mode=s_tag"
+            "https://www.pixiv.net/ajax/search/novels/a+b?word=a+b&order=date_d&mode=all&p=1&s_mode=s_tc"
         )
         XCTAssertEqual(PixivUrls.novelDetail(9), "https://www.pixiv.net/ajax/novel/9")
     }
