@@ -7,7 +7,7 @@
   - `xcodebuild -scheme Pexiov -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO`：BUILD SUCCEEDED
   - `xcodebuild -scheme Pexiov -destination 'generic/platform=iOS' build CODE_SIGNING_ALLOWED=NO`：BUILD SUCCEEDED
   - `xcodebuild test`（iPhone 17 模拟器）：XCTest 78 条全部通过
-  - `swift test --package-path Packages/PexiovCore`：193 条通过
+  - `swift test --package-path Packages/PexiovCore`：211 条通过
   - `Shaders.metal` 经 Metal Toolchain 编译进 `default.metallib` 成功
 - 模拟器冒烟截图对照：排行页（含倒影玻璃卡片 / 热门标签）、搜索标签墙与结果页、作品详情、全屏看图、画师页、小说阅读页、AI 翻译设置、关于页、设置页、星标空态、深色排行页。
 - 详情页主图在本机网络下需 ~17s 下载（master1200 约 1.7MB），属于网络耗时；卡片与搜索缩略图正常。
@@ -49,6 +49,8 @@
   iOS 改为两列真瀑布流（`MasonryGrid` 最短列优先、卡片间距 10pt），消除行尾空缺，列数、宽度与卡片样式不变。
 - 搜索页标签墙：为提升可读性，单卡放大为 3 列 × 3 行（9 个标签，标题 12pt / 收藏数 10pt），替代原版 4 列 × 2 行的 8 个标签；
   同时将 `TagTile` 缩略图约束并裁切在卡片 frame 内，修复图片溢出导致的「热门标签」标题与上下行标签重叠。
+- 标签封面补全只处理当前类型，低并发（2 路）；点标签开始搜索时取消补全，标签词条卡不再为封面额外搜索；API / 网页请求遇到 429 时退避 1.2 秒重试一次。
+- 加载优化：标签墙先立即显示固定种子再替换为 trending，封面逐张回填；会员状态 60 秒内复用、网页预热最多等 700ms、标签词条 10 分钟内存缓存。
 - 搜索页：顶栏（搜索框 / 类型 / 排序筛选）固定在上方，内容在下方滚动（热门标签仍整块 sticky 在列表顶部）；
   Android 是内容从玻璃顶栏下方穿过并由 ProgressiveBlurTopBar 实时模糊。
 - 主页五个 tab 已改为 edge-to-edge：滚动内容会滑到状态栏与顶栏下方，`MainTopBar` 的大标题随滚动折叠、切换为居中紧凑标题，
@@ -62,6 +64,14 @@
 - 全屏看图：竖读用 `ScrollView` + `.scrollPosition`，侧翻用分页 `ScrollView`（`.scrollTargetBehavior(.paging)`）；
   手势复刻了双击 1x↔2.5x、捏合 1–6x、放大后拖动、单击切顶栏，未实现 Android 的越界回弹细节。
 - 小说页复制 / 保存结果用自绘 Toast 替代 Android `Toast`。
+- 官方风格改版按上游 1.6.122 落地：推荐三栏、动态四栏（含动态设置）、搜索「插画·漫画 / 小说 / 用户」、推荐用户卡、画师主页插画 / 小说混排续页、标签封面热门第一 + R-18 过滤。差异：动态设置暂从动态页齿轮进入，等第 3 批设置分层时再挂到设置二级页。
+- 小说阅读器按上游 1.6.122 口径移植：章节 / 目录、左右翻页与上下滚动、排版与纸面、注音 / 着重号、插图占位、内链外链、阅读进度。差异：
+  - 书签功能暂未移植（上游 `NovelBookmarks`）。
+  - iOS 不拦截系统音量键，因此没有「音量键翻页」。
+  - 分页用 CoreText `CTFramesetter` 逐页切分；注音与着重号用「上方小字 + 下方正文」的附件图渲染（TextKit 不绘制 `CTRubyAnnotation`），选择 / 复制时附件会作为对象替换符。
+  - 插图标记与上游一致，先显示 `· 插图 PID … ·` 占位，不自动解析为图片。
+  - 已补工具栏「翻页方式」菜单与阅读设置里的左右翻页 / 上下滚动选择；滚动模式进度、滑块、上下段跳转、长段落断点按页内偏移恢复；目录支持 `【第X章】` 标题并按当前 block 高亮；日夜按钮在深色应用下也能切到浅色纸面；滚动模式只构建滚动文本，不再额外分页。
+  - 小说正文：网页详情对 R-18 小说返回 `content: null` 时，登录态下改走 `app-api /webview/v2/novel` 提取 `novel: {...}` 补正文；未登录仍只能看网页可读小说。
 - 关于页流光背景是时间驱动的模糊色团近似（非 NexioUI BgEffectBackground 同款着色器）。
 - 宽屏判定：`宽度 >= 600` 视为平板；竖屏宽屏恒为折叠轨，横屏按展开状态避让内容（对齐原版口径）。
 
