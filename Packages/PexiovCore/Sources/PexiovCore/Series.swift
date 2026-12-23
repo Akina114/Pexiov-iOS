@@ -342,6 +342,7 @@ public enum SeriesParsers {
                     coverUrl: cover,
                     createDate: summary.date,
                     isOriginal: flag(item, "is_original"),
+                    xRestrict: rating,
                     seriesId: ref.id,
                     seriesTitle: resolved.title,
                     seriesOrder: order > 0 ? order : nil,

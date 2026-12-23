@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import PexiovCore
 
@@ -158,6 +159,74 @@ import Testing
         #expect(users[0].name == "画师")
         #expect(users[0].avatarUrl == "https://i.pximg.net/u.jpg")
         #expect(PixivParsers.parseUserPreviews("{}").isEmpty)
+    }
+
+    @Test func pixivUserCodableKeepsPreviewFields() throws {
+        let user = PixivUser(
+            userId: 1,
+            name: "a",
+            avatarUrl: "u",
+            account: "acc",
+            previews: [UserPreviewThumb(url: "p", rating: 2)],
+            isFollowed: true
+        )
+        let decoded = try JSONDecoder().decode(PixivUser.self, from: JSONEncoder().encode(user))
+        #expect(decoded == user)
+        let legacy = try JSONDecoder().decode(
+            PixivUser.self,
+            from: Data(#"{"userId":2,"name":"b","avatarUrl":"v"}"#.utf8)
+        )
+        #expect(legacy.userId == 2)
+        #expect(legacy.previews.isEmpty)
+        #expect(legacy.isFollowed == nil)
+    }
+
+    @Test func parseTrendingTagPreviewsUsesLargestImageAndRating() {
+        let body = """
+            {"trend_tags":[
+              {"tag":"猫","illust":{"x_restrict":1,
+                "image_urls":{"px_170":"https://i.pximg.net/s.jpg",
+                             "px_540":"https://i.pximg.net/l.jpg"}}},
+              {"tag":"犬","novel":{"image_urls":{"px_360":"https://i.pximg.net/n.jpg"}}},
+              {"tag":"鳥","manga":{}}
+            ]}
+        """
+        let previews = PixivParsers.parseTrendingTagPreviews(body)
+        #expect(previews.map(\.tag) == ["猫", "犬", "鳥"])
+        #expect(previews[0].thumbUrl == "https://i.pximg.net/l.jpg")
+        #expect(previews[0].rating == 1)
+        #expect(previews[1].thumbUrl == "https://i.pximg.net/n.jpg")
+        #expect(previews[2].thumbUrl == "")
+        #expect(PixivParsers.parseTrendingTags(body) == ["猫", "犬", "鳥"])
+    }
+
+    @Test func parseRecommendedUsersReadsPreviewsAndFollowState() {
+        let body = """
+            {"next_url":"https://app-api.pixiv.net/v1/user/recommended?offset=30",
+             "user_previews":[
+              {"user":{"id":5,"name":"画师","account":"artist","is_followed":true,
+                "profile_image_urls":{"medium":"https://i.pximg.net/u.jpg"}},
+               "illusts":[{"id":1,"x_restrict":0,
+                 "image_urls":{"medium":"https://i.pximg.net/i1.jpg"}},
+                 {"id":2,"xRestrict":1,
+                 "image_urls":{"square_medium":"https://i.pximg.net/i2.jpg"}}],
+               "novels":[{"id":3,"image_urls":{"medium":"https://i.pximg.net/n1.jpg"}}]}
+             ]}
+        """
+        let batch = PixivParsers.parseRecommendedUsers(body)
+        #expect(batch.nextUrl == "https://app-api.pixiv.net/v1/user/recommended?offset=30")
+        #expect(batch.items.count == 1)
+        let user = batch.items[0]
+        #expect(user.userId == 5)
+        #expect(user.account == "artist")
+        #expect(user.isFollowed == true)
+        #expect(user.avatarUrl == "https://i.pximg.net/u.jpg")
+        #expect(user.previews.map(\.url) == [
+            "https://i.pximg.net/i1.jpg",
+            "https://i.pximg.net/i2.jpg",
+            "https://i.pximg.net/n1.jpg",
+        ])
+        #expect(user.previews.map(\.rating) == [0, 1, 0])
     }
 
     @Test func parseUserAvatarParsesBodyImage() {

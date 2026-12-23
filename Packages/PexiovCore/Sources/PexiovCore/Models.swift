@@ -216,6 +216,39 @@ public struct RecommendBatch: Hashable, Sendable {
     }
 }
 
+/// 一次小说推荐批量：本页小说 + 下一页地址。
+public struct NovelBatch: Hashable, Sendable {
+    public var items: [Novel]
+    public var nextUrl: String?
+
+    public init(items: [Novel], nextUrl: String?) {
+        self.items = items
+        self.nextUrl = nextUrl
+    }
+}
+
+/// 用户预览缩略图：作品封面 + 分级（1 = R-18，2 = R-18G）。
+public struct UserPreviewThumb: Codable, Hashable, Sendable {
+    public var url: String
+    public var rating: Int
+
+    public init(url: String, rating: Int = 0) {
+        self.url = url
+        self.rating = rating
+    }
+}
+
+/// 一次用户推荐批量：本页用户 + 下一页地址。
+public struct UserBatch: Hashable, Sendable {
+    public var items: [PixivUser]
+    public var nextUrl: String?
+
+    public init(items: [PixivUser], nextUrl: String?) {
+        self.items = items
+        self.nextUrl = nextUrl
+    }
+}
+
 /// 一次搜索批量：结果 + 下一批起始页 + 是否到底 + 会员热度游标下一批地址。
 public struct SearchBatch: Hashable, Sendable {
     public var items: [Illust]
@@ -228,6 +261,19 @@ public struct SearchBatch: Hashable, Sendable {
         self.nextPage = nextPage
         self.endReached = endReached
         self.nextUrl = nextUrl
+    }
+}
+
+/// 热门标签接口自带的预览图与分级。
+public struct TrendingTagPreview: Hashable, Sendable {
+    public var tag: String
+    public var thumbUrl: String
+    public var rating: Int
+
+    public init(tag: String, thumbUrl: String, rating: Int) {
+        self.tag = tag
+        self.thumbUrl = thumbUrl
+        self.rating = rating
     }
 }
 
@@ -308,12 +354,16 @@ public struct Novel: Codable, Hashable, Sendable, Identifiable {
     public var userId: Int64
     public var description: String
     public var tags: [String]
+    /// 标签原名 -> 官方译文（详情接口 `tags[].translation`，没有就空）。
+    public var tagTranslations: [String: String]
     /// 搜索接口给的字数（详情接口换成 `characterCount`）。
     public var textCount: Int
     public var bookmarkCount: Int
     public var coverUrl: String
     public var createDate: String
     public var isOriginal: Bool
+    /// 年龄分级：0 全年龄、1 R-18、2 R-18G（`xRestrict` / `x_restrict`）。
+    public var xRestrict: Int
     public var seriesId: Int64?
     public var seriesTitle: String?
     public var seriesOrder: Int?
@@ -329,11 +379,13 @@ public struct Novel: Codable, Hashable, Sendable, Identifiable {
         userId: Int64,
         description: String,
         tags: [String],
+        tagTranslations: [String: String] = [:],
         textCount: Int,
         bookmarkCount: Int,
         coverUrl: String,
         createDate: String,
         isOriginal: Bool = false,
+        xRestrict: Int = 0,
         seriesId: Int64? = nil,
         seriesTitle: String? = nil,
         seriesOrder: Int? = nil,
@@ -348,11 +400,13 @@ public struct Novel: Codable, Hashable, Sendable, Identifiable {
         self.userId = userId
         self.description = description
         self.tags = tags
+        self.tagTranslations = tagTranslations
         self.textCount = textCount
         self.bookmarkCount = bookmarkCount
         self.coverUrl = coverUrl
         self.createDate = createDate
         self.isOriginal = isOriginal
+        self.xRestrict = xRestrict
         self.seriesId = seriesId
         self.seriesTitle = seriesTitle
         self.seriesOrder = seriesOrder
@@ -363,8 +417,8 @@ public struct Novel: Codable, Hashable, Sendable, Identifiable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, title, userName, userId, description, tags, textCount, bookmarkCount
-        case coverUrl, createDate, isOriginal, seriesId, seriesTitle, seriesOrder
+        case id, title, userName, userId, description, tags, tagTranslations, textCount, bookmarkCount
+        case coverUrl, createDate, isOriginal, xRestrict, seriesId, seriesTitle, seriesOrder
         case content, characterCount, readingTime, viewCount
     }
 
@@ -376,11 +430,13 @@ public struct Novel: Codable, Hashable, Sendable, Identifiable {
         userId = try c.decodeIfPresent(Int64.self, forKey: .userId) ?? 0
         description = try c.decodeIfPresent(String.self, forKey: .description) ?? ""
         tags = try c.decodeIfPresent([String].self, forKey: .tags) ?? []
+        tagTranslations = try c.decodeIfPresent([String: String].self, forKey: .tagTranslations) ?? [:]
         textCount = try c.decodeIfPresent(Int.self, forKey: .textCount) ?? 0
         bookmarkCount = try c.decodeIfPresent(Int.self, forKey: .bookmarkCount) ?? 0
         coverUrl = try c.decodeIfPresent(String.self, forKey: .coverUrl) ?? ""
         createDate = try c.decodeIfPresent(String.self, forKey: .createDate) ?? ""
         isOriginal = try c.decodeIfPresent(Bool.self, forKey: .isOriginal) ?? false
+        xRestrict = try c.decodeIfPresent(Int.self, forKey: .xRestrict) ?? 0
         seriesId = try c.decodeIfPresent(Int64.self, forKey: .seriesId)
         seriesTitle = try c.decodeIfPresent(String.self, forKey: .seriesTitle)
         seriesOrder = try c.decodeIfPresent(Int.self, forKey: .seriesOrder)
@@ -400,19 +456,48 @@ public struct Novel: Codable, Hashable, Sendable, Identifiable {
     public var readMinutes: Int { readingTime / 60 }
 }
 
-/// 搜索到的画师。
+/// 搜索到的画师 / 推荐用户。
 public struct PixivUser: Codable, Hashable, Sendable, Identifiable {
     public var userId: Int64
     public var name: String
     public var avatarUrl: String
+    public var account: String
+    /// 最多 3 张作品预览（插画优先，没有插画时退回小说封面）。
+    public var previews: [UserPreviewThumb]
+    /// 接口直接给的关注态；nil 表示未知，需要 FollowButton 自己查。
+    public var isFollowed: Bool?
 
     public var id: Int64 { userId }
     public var profileUrl: String { "https://www.pixiv.net/users/\(userId)" }
 
-    public init(userId: Int64, name: String, avatarUrl: String = "") {
+    public init(
+        userId: Int64,
+        name: String,
+        avatarUrl: String = "",
+        account: String = "",
+        previews: [UserPreviewThumb] = [],
+        isFollowed: Bool? = nil
+    ) {
         self.userId = userId
         self.name = name
         self.avatarUrl = avatarUrl
+        self.account = account
+        self.previews = previews
+        self.isFollowed = isFollowed
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case userId, name, avatarUrl, account, previews, isFollowed
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        userId = try c.decodeIfPresent(Int64.self, forKey: .userId) ?? 0
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? ""
+        avatarUrl = try c.decodeIfPresent(String.self, forKey: .avatarUrl) ?? ""
+        account = try c.decodeIfPresent(String.self, forKey: .account) ?? ""
+        previews = try c.decodeIfPresent([UserPreviewThumb].self, forKey: .previews) ?? []
+        isFollowed = try c.decodeIfPresent(Bool.self, forKey: .isFollowed)
     }
 }
 

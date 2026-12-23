@@ -6,6 +6,11 @@ public enum PixivUrls {
     public static let webBase = "https://www.pixiv.net"
     public static let appApiBase = "https://app-api.pixiv.net"
     public static let recommendedPrefix = "https://app-api.pixiv.net/v1/illust/recommended"
+    public static let recommendedMangaPrefix = "https://app-api.pixiv.net/v1/manga/recommended"
+    public static let recommendedNovelPrefix = "https://app-api.pixiv.net/v1/novel/recommended"
+    public static let recommendedUsersPrefix = "https://app-api.pixiv.net/v1/user/recommended"
+    public static let mypixivIllustsPrefix = "https://app-api.pixiv.net/v2/illust/mypixiv"
+    public static let mypixivNovelsPrefix = "https://app-api.pixiv.net/v1/novel/mypixiv"
 
     /// 等价于 Java/Kotlin 的 `URLEncoder.encode(query, "UTF-8")`：空格转 `+`，其余非保留字符百分号编码。
     public static func encode(_ query: String) -> String {
@@ -62,6 +67,48 @@ public enum PixivUrls {
         return "\(appApiBase)/v1/illust/recommended?filter=for_android&include_ranking_illusts=false"
     }
 
+    /// 推荐页 · 漫画：`next_url` 只接受 `/v1/manga/recommended` 前缀。
+    public static func recommendedManga(_ nextUrl: String? = nil) -> String {
+        if let nextUrl, nextUrl.hasPrefix(recommendedMangaPrefix) { return nextUrl }
+        return "\(appApiBase)/v1/manga/recommended?filter=for_android&include_ranking_label=false"
+    }
+
+    /// 推荐页 · 小说：`next_url` 只接受 `/v1/novel/recommended` 前缀。
+    public static func recommendedNovels(_ nextUrl: String? = nil) -> String {
+        if let nextUrl, nextUrl.hasPrefix(recommendedNovelPrefix) { return nextUrl }
+        return "\(appApiBase)/v1/novel/recommended?filter=for_android&include_ranking_label=false&include_ranking_novels=false"
+    }
+
+    /// 推荐用户（按账号口味，需登录）。
+    public static func recommendedUsers(_ nextUrl: String? = nil) -> String {
+        if let nextUrl, nextUrl.hasPrefix(recommendedUsersPrefix) { return nextUrl }
+        return "\(appApiBase)/v1/user/recommended?filter=for_android"
+    }
+
+    /// 好P友（MyPixiv 互关好友）的新作 · 插画漫画。
+    public static func mypixivIllusts(_ nextUrl: String? = nil) -> String {
+        if let nextUrl, nextUrl.hasPrefix(mypixivIllustsPrefix) { return nextUrl }
+        return "\(appApiBase)/v2/illust/mypixiv?filter=for_android"
+    }
+
+    /// 好P友的新小说。
+    public static func mypixivNovels(_ nextUrl: String? = nil) -> String {
+        if let nextUrl, nextUrl.hasPrefix(mypixivNovelsPrefix) { return nextUrl }
+        return "\(appApiBase)/v1/novel/mypixiv?filter=for_android"
+    }
+
+    /// 最新插画 / 漫画：`contentType` 取 illust 或 manga；`maxId` 是上一批最后一条的 id。
+    public static func newIllusts(contentType: String, maxId: Int64? = nil) -> String {
+        let tail = maxId.map { $0 > 0 ? "&max_illust_id=\($0)" : "" } ?? ""
+        return "\(appApiBase)/v1/illust/new?content_type=\(contentType)&filter=for_android\(tail)"
+    }
+
+    /// 最新小说：`maxId` 是上一批最后一条的 id。
+    public static func newNovels(maxId: Int64? = nil) -> String {
+        let tail = maxId.map { $0 > 0 ? "&max_novel_id=\($0)" : "" } ?? ""
+        return "\(appApiBase)/v1/novel/new?filter=for_android\(tail)"
+    }
+
     public static func bookmarks(_ userId: Int64) -> String {
         "\(appApiBase)/v1/user/bookmarks/illust?user_id=\(userId)&restrict=public&filter=for_android"
     }
@@ -70,8 +117,9 @@ public enum PixivUrls {
         "\(appApiBase)/v2/illust/related?illust_id=\(illustId)&filter=for_android"
     }
 
-    public static func trendingTags() -> String {
-        "\(appApiBase)/v1/trending-tags/illust?filter=for_android"
+    /// 热门标签：`illust` 插画·漫画 / `novel` 小说。
+    public static func trendingTags(kind: String = "illust") -> String {
+        "\(appApiBase)/v1/trending-tags/\(kind)?filter=for_android"
     }
 
     /// 标签元信息（网页 `ajax/search/tags/{tag}`）。
@@ -102,6 +150,12 @@ public enum PixivUrls {
     public static func popularPreview(_ query: String) -> String {
         let (word, target) = appSearchWord(query)
         return "\(appApiBase)/v1/search/popular-preview/illust?word=\(encode(word))&search_target=\(target)&filter=for_android"
+    }
+
+    /// 小说热度预览（app-api）：标签封面取热度第一本用。
+    public static func popularPreviewNovel(_ query: String) -> String {
+        let (word, target) = appSearchWord(query)
+        return "\(appApiBase)/v1/search/popular-preview/novel?word=\(encode(word))&search_target=\(target)&filter=for_android"
     }
 
     public static func searchUsers(_ query: String) -> String {
@@ -194,6 +248,11 @@ public enum PixivUrls {
         "\(webBase)/ajax/novel/\(id)"
     }
 
+    /// 小说正文的 App 内嵌 WebView 接口：R-18 等网页端 `content: null` 的小说走这里。
+    public static func appNovelWebview(_ id: Int64) -> String {
+        "\(appApiBase)/webview/v2/novel?id=\(id)&font=mincho&font_size=1.0em&line_height=1.8&color=%231F1F1F&background_color=%23FFFFFF&mode=horizontal&theme=light&margin_top=60px&margin_bottom=50px&viewer_version=20221031_ai"
+    }
+
     // ── app-api 动作端点（鉴权头由仓库层补） ───────────────────────────
     public static let bookmarkAdd = "\(appApiBase)/v2/illust/bookmark/add"
     public static let bookmarkDelete = "\(appApiBase)/v1/illust/bookmark/delete"
@@ -205,7 +264,15 @@ public enum PixivUrls {
     public static let followAdd = "\(appApiBase)/v1/user/follow/add"
     public static let followDelete = "\(appApiBase)/v1/user/follow/delete"
 
-    public static func userIllusts(_ userId: Int64) -> String {
-        "\(appApiBase)/v1/user/illusts?user_id=\(userId)&filter=for_android&type=illust"
+    /// 画师插画 / 漫画，带 next_url 续页。
+    public static func userIllusts(_ userId: Int64, nextUrl: String? = nil) -> String {
+        if let nextUrl, nextUrl.hasPrefix("\(appApiBase)/v1/user/illusts") { return nextUrl }
+        return "\(appApiBase)/v1/user/illusts?user_id=\(userId)&filter=for_android&type=illust"
+    }
+
+    /// 按 id 批量拉作者小说（网页 `ajax/user/{id}/profile/novels?ids[]=…`）。
+    public static func userNovels(_ userId: Int64, ids: [Int64]) -> String {
+        let query = ids.map { "ids%5B%5D=\($0)" }.joined(separator: "&")
+        return "\(webBase)/ajax/user/\(userId)/profile/novels?\(query)"
     }
 }

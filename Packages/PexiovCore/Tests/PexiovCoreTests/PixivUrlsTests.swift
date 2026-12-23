@@ -118,6 +118,21 @@ import Testing
         #expect(PixivUrls.userInfo(7) == "https://www.pixiv.net/ajax/user/7?full=1&lang=zh")
     }
 
+    @Test func newOfficialStyleUrls() {
+        #expect(PixivUrls.recommendedManga() == "https://app-api.pixiv.net/v1/manga/recommended?filter=for_android&include_ranking_label=false")
+        #expect(PixivUrls.recommendedNovels() == "https://app-api.pixiv.net/v1/novel/recommended?filter=for_android&include_ranking_label=false&include_ranking_novels=false")
+        #expect(PixivUrls.recommendedUsers() == "https://app-api.pixiv.net/v1/user/recommended?filter=for_android")
+        #expect(PixivUrls.mypixivIllusts() == "https://app-api.pixiv.net/v2/illust/mypixiv?filter=for_android")
+        #expect(PixivUrls.mypixivNovels() == "https://app-api.pixiv.net/v1/novel/mypixiv?filter=for_android")
+        #expect(PixivUrls.newIllusts(contentType: "manga", maxId: 9) == "https://app-api.pixiv.net/v1/illust/new?content_type=manga&filter=for_android&max_illust_id=9")
+        #expect(PixivUrls.newNovels(maxId: 8) == "https://app-api.pixiv.net/v1/novel/new?filter=for_android&max_novel_id=8")
+        #expect(PixivUrls.trendingTags(kind: "novel") == "https://app-api.pixiv.net/v1/trending-tags/novel?filter=for_android")
+        let cursor = "https://app-api.pixiv.net/v1/user/illusts?user_id=3&offset=30"
+        #expect(PixivUrls.userIllusts(3, nextUrl: cursor) == cursor)
+        #expect(PixivUrls.userIllusts(3, nextUrl: "https://evil.example.com/x") == "https://app-api.pixiv.net/v1/user/illusts?user_id=3&filter=for_android&type=illust")
+        #expect(PixivUrls.userNovels(3, ids: [1, 2]) == "https://www.pixiv.net/ajax/user/3/profile/novels?ids%5B%5D=1&ids%5B%5D=2")
+    }
+
     @Test func novelEndpoints() {
         #expect(PixivUrls.novelSearch(query: "a b") == "https://www.pixiv.net/ajax/search/novels/a+b?word=a+b&order=date_d&mode=all&p=1&s_mode=s_tc")
         #expect(PixivUrls.novelSearch(query: "#猫") == "https://www.pixiv.net/ajax/search/novels/%E7%8C%AB?word=%E7%8C%AB&order=date_d&mode=all&p=1&s_mode=s_tag_full")

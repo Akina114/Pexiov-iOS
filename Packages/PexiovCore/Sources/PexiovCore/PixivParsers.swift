@@ -213,13 +213,29 @@ public enum PixivParsers {
 
     /// 热门标签 `trending-tags/illust` 的 `trend_tags[].tag`。
     public static func parseTrendingTags(_ body: String) -> [String] {
+        parseTrendingTagPreviews(body).map(\.tag)
+    }
+
+    /// 热门标签自带的预览图：`trend_tags[].illust/novel/manga.image_urls`，取最大可用尺寸。
+    public static func parseTrendingTagPreviews(_ body: String) -> [TrendingTagPreview] {
         guard let root = parseObject(body),
               let tags = root["trend_tags"] as? [Any] else { return [] }
-        return tags.compactMap { el in
-            guard let obj = el as? [String: Any], let value = obj["tag"], !(value is NSNull) else {
+        return tags.compactMap { element in
+            guard let obj = element as? [String: Any], let value = obj["tag"], !(value is NSNull) else {
                 return nil
             }
-            return stringValue(value)
+            let tag = stringValue(value)
+            guard !tag.isEmpty else { return nil }
+            let work = ["illust", "novel", "manga"]
+                .compactMap { obj[$0] as? [String: Any] }
+                .first { $0["image_urls"] is [String: Any] }
+            guard let work, let images = work["image_urls"] as? [String: Any] else {
+                return TrendingTagPreview(tag: tag, thumbUrl: "", rating: 0)
+            }
+            let url = ["px_540", "px_360", "px_170", "px_128", "px_64"]
+                .map { stringOrEmpty(images, $0) }
+                .first { !$0.isEmpty } ?? ""
+            return TrendingTagPreview(tag: tag, thumbUrl: url, rating: previewRating(work))
         }
     }
 
@@ -231,12 +247,72 @@ public enum PixivParsers {
             guard let obj = el as? [String: Any],
                   let user = obj["user"] as? [String: Any] else { return nil }
             let images = user["profile_image_urls"] as? [String: Any]
+            let followed: Bool?
+            if let raw = user["is_followed"], !(raw is NSNull), let value = raw as? Bool {
+                followed = value
+            } else {
+                followed = nil
+            }
             return PixivUser(
                 userId: longOrZero(user, "id"),
                 name: stringOrEmpty(user, "name"),
-                avatarUrl: images.map { stringOrEmpty($0, "px_170x170") } ?? ""
+                avatarUrl: images.map {
+                    let medium = stringOrEmpty($0, "medium")
+                    return medium.isEmpty ? stringOrEmpty($0, "px_170x170") : medium
+                } ?? "",
+                account: stringOrEmpty(user, "account"),
+                previews: previewThumbs(obj),
+                isFollowed: followed
             )
         }
+    }
+
+    /// 推荐用户 `v1/user/recommended`：`user_previews[]` + `next_url`。
+    public static func parseRecommendedUsers(_ body: String) -> UserBatch {
+        guard let root = parseObject(body) else { return UserBatch(items: [], nextUrl: nil) }
+        var next: String?
+        if let raw = root["next_url"], !(raw is NSNull), let value = raw as? String,
+           !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            next = value
+        }
+        var seen = Set<Int64>()
+        let users = parseUserPreviews(body).filter { seen.insert($0.userId).inserted }
+        return UserBatch(items: users, nextUrl: next)
+    }
+
+    /// `user_previews[]` 里的作品缩略图：插画优先，其次小说；最多 3 张。
+    private static func previewThumbs(_ obj: [String: Any]) -> [UserPreviewThumb] {
+        func thumbs(_ key: String) -> [UserPreviewThumb] {
+            guard let array = obj[key] as? [Any] else { return [] }
+            return array.compactMap { element in
+                guard let work = element as? [String: Any],
+                      let images = work["image_urls"] as? [String: Any] else { return nil }
+                let url = ["medium", "square_medium", "large"]
+                    .map { stringOrEmpty(images, $0) }
+                    .first { !$0.isEmpty } ?? stringOrEmpty(work, "url")
+                guard !url.isEmpty else { return nil }
+                return UserPreviewThumb(url: url, rating: previewRating(work))
+            }
+        }
+        var seen = Set<String>()
+        return (thumbs("illusts") + thumbs("novels"))
+            .filter { seen.insert($0.url).inserted }
+            .prefix(3)
+            .map { $0 }
+    }
+
+    /// 预览作品分级：`x_restrict` 优先，缺省时退回 R-18 / R-18G 标签。
+    private static func previewRating(_ obj: [String: Any]) -> Int {
+        let restrict = max(intOrZero(obj, "x_restrict"), intOrZero(obj, "xRestrict"))
+        if restrict > 0 { return restrict }
+        let tags = (obj["tags"] as? [Any])?.compactMap { element -> String? in
+            if let name = element as? String { return name }
+            guard let row = element as? [String: Any] else { return nil }
+            return stringOrEmpty(row, "name")
+        } ?? []
+        if tags.contains(where: { $0.caseInsensitiveCompare("R-18G") == .orderedSame }) { return 2 }
+        if tags.contains(where: { $0.caseInsensitiveCompare("R-18") == .orderedSame }) { return 1 }
+        return 0
     }
 
     /// 画师主页资料 `ajax/user/{id}?full=1` 的 `body`。
