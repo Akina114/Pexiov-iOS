@@ -44,6 +44,7 @@ enum Page: Hashable {
     case onboarding
     case user(Int64)
     case novel(Novel)
+    case novelReader(Novel)
     case login
     case about
     case search

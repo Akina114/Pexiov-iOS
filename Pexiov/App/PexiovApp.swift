@@ -176,6 +176,10 @@ struct RootView: View {
             if let id = Int64(arg), let novel = await PixivRepository.shared.novelDetail(id: id) {
                 router.push(.novel(novel))
             }
+        case "reader":
+            if let id = Int64(arg), let novel = await PixivRepository.shared.novelDetail(id: id) {
+                router.push(.novelReader(novel))
+            }
         case "viewer":
             if let id = Int64(arg), let illust = await PixivRepository.shared.illustDetail(id: id) {
                 let spec = ViewerSpec(
@@ -260,6 +264,8 @@ struct RootView: View {
                 UserScreen(userId: userId)
             case .novel(let novel):
                 NovelScreen(novel: novel)
+            case .novelReader(let novel):
+                NovelReaderScreen(novel: novel)
             case .login:
                 LoginScreen()
             case .about:
