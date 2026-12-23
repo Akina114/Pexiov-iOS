@@ -20,7 +20,6 @@ struct IllustTile: View {
     @State private var preview: CardPreview?
     @State private var previewOpacity: Double = 0
     @State private var fadeOpacity: Double = 0
-    @State private var cardColor: Color = Color(hex: 0xE7E7EC)
 
     private var ratio: CGFloat {
         if illust.width > 0 && illust.height > 0 {
@@ -38,7 +37,7 @@ struct IllustTile: View {
     }
 
     private var dense: Bool { settings.gridColumns >= 4 }
-    private var bandHeight: CGFloat { (dense ? 42 : 54) * scale }
+    private var bandHeight: CGFloat { (dense ? 48 : 76) * scale }
     private var imageURL: String { settings.masterImage ? illust.masterUrl : illust.coverUrl }
     private var placeholderColor: Color { colorScheme == .dark ? Color(hex: 0x2B2B30) : Color(hex: 0xE7E7EC) }
     private var waiting: Bool { artwork == nil && preview == nil }
@@ -48,60 +47,65 @@ struct IllustTile: View {
             Color.clear
                 .aspectRatio(ratio, contentMode: .fit)
                 .frame(maxWidth: .infinity)
-            Color.clear
-                .frame(height: bandHeight)
-        }
-        .background(cardColor)
-        .overlay {
-            GeometryReader { geo in
-                let w = geo.size.width
-                let coverH = w / ratio
-                ZStack(alignment: .topLeading) {
-                    if waiting {
-                        TilePulseOverlay(isDark: colorScheme == .dark)
-                            .frame(width: w, height: coverH + bandHeight)
+                .overlay {
+                    ZStack {
+                        placeholderColor
+                        if waiting {
+                            TilePulseOverlay(isDark: colorScheme == .dark)
+                        }
+                        if let preview, artwork == nil {
+                            Image(decorative: preview.image, scale: 1)
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .clipped()
+                                .opacity(previewOpacity)
+                        }
+                        if let art = artwork {
+                            Image(decorative: art.image, scale: 1)
+                                .resizable()
+                                .aspectRatio(contentMode: .fill)
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .clipped()
+                                .opacity(fadeOpacity)
+                        }
                     }
-                    if let preview, artwork == nil {
-                        Image(decorative: preview.image, scale: 1)
-                            .resizable()
-                            .aspectRatio(contentMode: .fill)
-                            .frame(width: w, height: coverH, alignment: .center)
-                            .clipped()
-                            .opacity(previewOpacity)
-                    }
-                    if let art = artwork {
-                        IllustReflectionArtworkView(
-                            clearImage: art.image,
-                            reflectionImage: art.reflection,
-                            bandHeight: bandHeight
-                        )
-                        .frame(width: w, height: coverH + bandHeight)
-                        .opacity(fadeOpacity)
-
-                        infoOverlay(width: w, coverH: coverH)
-                            .opacity(fadeOpacity)
+                    .clipped()
+                }
+                .overlay(alignment: .topLeading) {
+                    FavoriteBadge(illust: illust, size: dense ? 26 : 30, iconSize: dense ? 12 : 14)
+                        .padding(8)
+                }
+                .overlay(alignment: .topTrailing) {
+                    if let label = illust.pageLabel {
+                        Text(label)
+                            .font(.system(size: 10, weight: .medium))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                            .padding(.horizontal, 7)
+                            .padding(.vertical, 2.5)
+                            .background(Capsule().fill(Color.black.opacity(0.44)))
+                            .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 0.6))
+                            .padding(.top, 8)
+                            .padding(.trailing, 8)
                     }
                 }
-            }
+
+            infoArea
+                .frame(height: bandHeight)
         }
-        .overlay(alignment: .topLeading) {
-            FavoriteBadge(illust: illust, size: dense ? 26 : 30, iconSize: dense ? 12 : 14)
-                .padding(8)
-        }
-        .overlay(alignment: .topTrailing) {
-            if let label = illust.pageLabel {
-                Text(label)
-                    .font(.system(size: 10))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 2)
-                    .background(Capsule().fill(Color.black.opacity(0.42)))
-                    .padding(.top, 8)
-                    .padding(.trailing, 8)
-            }
-        }
+        .background(colors.card)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .stroke(colors.outline.opacity(colorScheme == .dark ? 0.20 : 0.08), lineWidth: 0.8)
+        )
+        .shadow(
+            color: Color.black.opacity(colorScheme == .dark ? 0.26 : 0.055),
+            radius: 10,
+            x: 0,
+            y: 4
+        )
         .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .onTapGesture {
             Haptics.shared.impact(.light)
@@ -116,45 +120,47 @@ struct IllustTile: View {
         )
     }
 
-    @ViewBuilder
-    private func infoOverlay(width: CGFloat, coverH: CGFloat) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+    private var infoArea: some View {
+        VStack(alignment: .leading, spacing: dense ? 2 : 4) {
             Text(illust.title)
-                .font(.system(size: dense ? 12 : 14, weight: .bold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
-            HStack(spacing: 4) {
+                .font(.system(size: dense ? 11.5 : 13.5, weight: .semibold))
+                .foregroundStyle(colors.onSurface)
+                .lineLimit(dense ? 1 : 2)
+                .multilineTextAlignment(.leading)
+                .fixedSize(horizontal: false, vertical: true)
+
+            HStack(spacing: 5) {
                 if showRank && illust.rank > 0 {
                     Text("#\(illust.rank)")
-                        .font(.system(size: 10))
-                        .foregroundStyle(.white.opacity(0.68))
+                        .font(.system(size: dense ? 9 : 10.5, weight: .semibold))
+                        .foregroundStyle(illust.rank <= 3 ? colors.primary : colors.onSurfaceVariant)
                         .lineLimit(1)
                 }
                 if !dense {
                     Text(illust.userName)
-                        .font(.system(size: 10))
-                        .foregroundStyle(.white.opacity(0.68))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(colors.onSurfaceVariant)
                         .lineLimit(1)
+                        .layoutPriority(1)
                 }
+                Spacer(minLength: 2)
                 if illust.bookmarkCount > 0 {
-                    HStack(spacing: 2) {
+                    HStack(spacing: 2.5) {
                         Image(systemName: "heart.fill")
-                            .font(.system(size: dense ? 8 : 10))
-                            .foregroundStyle(.white.opacity(0.68))
+                            .font(.system(size: dense ? 8.5 : 9.5))
+                            .foregroundStyle(colors.primary.opacity(0.72))
                         Text(formatCount(illust.bookmarkCount))
-                            .font(.system(size: 10))
-                            .foregroundStyle(.white.opacity(0.68))
+                            .font(.system(size: dense ? 9 : 10.5, weight: .medium))
+                            .foregroundStyle(colors.onSurfaceVariant)
                             .lineLimit(1)
                     }
                 }
             }
         }
-        .padding(.leading, dense ? 8 : 12)
-        .padding(.trailing, dense ? 8 : 12)
-        .padding(.top, dense ? 2 : 4)
-        .padding(.bottom, dense ? 0 : 8)
-        .frame(width: width, height: bandHeight, alignment: dense ? .topLeading : .leading)
-        .offset(y: coverH)
+        .padding(.horizontal, dense ? 8 : 10)
+        .padding(.vertical, dense ? 5 : 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(height: bandHeight, alignment: .topLeading)
     }
 
     private func loadArtwork() async {
@@ -163,38 +169,28 @@ struct IllustTile: View {
         preview = nil
         previewOpacity = 0
         fadeOpacity = 0
-        cardColor = placeholderColor
         guard !url.isEmpty else { return }
 
         if let cachedPreview = await CardCache.shared.peekPreview(url) {
             preview = cachedPreview
-            cardColor = cachedPreview.infoColor.color
             previewOpacity = 1
         }
         if let cached = await CardCache.shared.peek(url) {
             artwork = cached
             preview = nil
-            cardColor = cached.infoColor.color
             fadeOpacity = 1
             return
         }
 
         let loaded = await CardCache.shared.load(url: url) { pv in
-            // 完整素材已就绪时不再用迟到的预览覆盖主色
             guard artwork == nil else { return }
             preview = pv
             withAnimation(.easeInOut(duration: 0.3)) {
                 previewOpacity = 1
             }
-            withAnimation(.easeInOut(duration: 0.36)) {
-                cardColor = pv.infoColor.color
-            }
         }
         guard !Task.isCancelled, let loaded else { return }
         artwork = loaded
-        withAnimation(.easeInOut(duration: 0.36)) {
-            cardColor = loaded.infoColor.color
-        }
         withAnimation(.easeInOut(duration: 0.26)) {
             fadeOpacity = 1
         }
@@ -250,22 +246,22 @@ struct TagTile: View {
     let onClick: () -> Void
 
     @Environment(\.pexiovColors) private var colors
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         GeometryReader { geo in
             let size = geo.size
             ZStack(alignment: .bottomLeading) {
                 if tag.thumbUrl.isEmpty {
-                    LinearGradient(
-                        colors: [colors.primary.opacity(0.85), colors.primary.opacity(0.45)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
+                    ZStack {
+                        (colorScheme == .dark ? Color(hex: 0x2B2B30) : Color(hex: 0xE7E7EC))
+                        TilePulseOverlay(isDark: colorScheme == .dark)
+                    }
                 } else {
                     // fill 模式的图片会超出提议尺寸；先固定到卡片尺寸并裁切，
                     // 避免内容溢出盖住标题或与上下相邻标签重叠。
                     RemoteImage(url: tag.thumbUrl, contentMode: .fill) {
-                        colors.primary.opacity(0.4)
+                        (colorScheme == .dark ? Color(hex: 0x2B2B30) : Color(hex: 0xE7E7EC))
                     }
                     .frame(width: size.width, height: size.height)
                     .clipped()

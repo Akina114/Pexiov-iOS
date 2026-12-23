@@ -39,7 +39,7 @@ enum Masonry {
 
     static func tileBandHeight(rowScale: Int, columns: Int) -> CGFloat {
         let scale: CGFloat = rowScale == 0 ? 0.85 : (rowScale == 2 ? 1.2 : 1.0)
-        return (columns >= 4 ? 42 : 54) * scale
+        return (columns >= 4 ? 48 : 76) * scale
     }
 
     static func tileHeight(_ illust: Illust, columnWidth: CGFloat, rowScale: Int, columns: Int) -> CGFloat {

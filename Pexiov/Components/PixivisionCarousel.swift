@@ -14,8 +14,8 @@ struct PixivisionCarousel: View {
 
     var body: some View {
         if !items.isEmpty {
-            let height = width * 10 / 16
-            VStack(spacing: 8) {
+            let height = width * 9 / 16
+            VStack(spacing: 9) {
                 TabView(selection: $page) {
                     ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
                         Button {
@@ -31,29 +31,66 @@ struct PixivisionCarousel: View {
 
                                 LinearGradient(
                                     stops: [
-                                        .init(color: .clear, location: 0.35),
+                                        .init(color: .black.opacity(0.20), location: 0),
+                                        .init(color: .clear, location: 0.30),
                                         .init(color: .black.opacity(0.72), location: 1),
                                     ],
                                     startPoint: .top,
                                     endPoint: .bottom
                                 )
 
-                                VStack(alignment: .leading, spacing: 4) {
-                                    Text("pixivision")
-                                        .font(.system(size: 11))
-                                        .foregroundStyle(.white.opacity(0.85))
+                                VStack(alignment: .leading, spacing: 8) {
+                                    HStack(spacing: 7) {
+                                        HStack(spacing: 5) {
+                                            Image(systemName: "sparkles")
+                                                .font(.system(size: 10, weight: .semibold))
+                                            Text("pixivision")
+                                                .font(.system(size: 11, weight: .semibold))
+                                        }
+                                        .foregroundStyle(.white)
+                                        .padding(.horizontal, 10)
+                                        .padding(.vertical, 5)
+                                        .background(Capsule().fill(Color.black.opacity(0.36)))
+                                        .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 0.6))
+
+                                        if !item.category.isEmpty {
+                                            Text(item.category)
+                                                .font(.system(size: 11, weight: .semibold))
+                                                .foregroundStyle(.white)
+                                                .lineLimit(1)
+                                                .padding(.horizontal, 10)
+                                                .padding(.vertical, 5)
+                                                .background(
+                                                    Capsule().fill(
+                                                        MangaTags.isManga(item.category)
+                                                            ? colors.primary.opacity(0.92)
+                                                            : Color.black.opacity(0.36)
+                                                    )
+                                                )
+                                                .overlay(Capsule().stroke(Color.white.opacity(0.18), lineWidth: 0.6))
+                                        }
+                                        Spacer(minLength: 0)
+                                    }
+
+                                    Spacer(minLength: 0)
+
                                     Text(item.title)
-                                        .font(.system(size: 14, weight: .semibold))
+                                        .font(.system(size: 15, weight: .bold))
                                         .foregroundStyle(.white)
                                         .lineLimit(2)
                                         .multilineTextAlignment(.leading)
+                                        .shadow(color: Color.black.opacity(0.30), radius: 4, x: 0, y: 1)
                                 }
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 12)
+                                .padding(14)
                             }
                             .frame(width: width, height: height)
-                            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-                            .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 22, style: .continuous)
+                                    .stroke(Color.white.opacity(0.12), lineWidth: 0.8)
+                            )
+                            .shadow(color: Color.black.opacity(0.16), radius: 14, x: 0, y: 7)
+                            .contentShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
                         }
                         .buttonStyle(.plain)
                         .tag(index)
@@ -63,15 +100,16 @@ struct PixivisionCarousel: View {
                 .frame(width: width, height: height)
 
                 if items.count > 1 {
-                    HStack(spacing: 6) {
+                    HStack(spacing: 5) {
                         ForEach(Array(items.indices), id: \.self) { index in
                             let active = index == page
-                            Circle()
-                                .fill(active ? colors.onSurface : colors.onSurfaceVariant.opacity(0.35))
-                                .frame(width: active ? 7 : 6, height: active ? 7 : 6)
+                            Capsule(style: .continuous)
+                                .fill(active ? colors.primary : colors.onSurfaceVariant.opacity(0.28))
+                                .frame(width: active ? 16 : 6, height: 6)
                         }
                     }
-                    .frame(height: 10)
+                    .frame(height: 8)
+                    .animation(.easeInOut(duration: 0.22), value: page)
                 }
             }
             .onChange(of: items.count) { _, count in
