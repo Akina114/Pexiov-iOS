@@ -93,6 +93,14 @@ CommandLineTools 的环境里用 `swift test` 直接跑（没有 XCTest.framewor
 - 宽屏 / iPad：左侧 `PexiovNavigationRail`（展开 / 收起 / 顶栏模式）+ 内容避让
 - 转场动效（原生 iOS 手感）：切 tab 底栏滑块与分页进度实时跟手 + `.snappy` 落位；卡片 → 详情 / 详情主图 → 看图使用 iOS 18+ 原生 zoom 转场（iOS 17 退回系统默认 push）；图片 0.2s 淡入、搜索/详情相关/画师/小说状态切换 0.2s 交叉淡入；所有动效可中断并尊重系统 Reduce Motion
 
+## 版本规范
+
+- 对外版本号使用独立 SemVer：`MAJOR.MINOR.PATCH`（例如 `2.0.0`）
+- 构建号使用日期递增格式：`YYYYMMDD.N`（例如 `20261223.1`）
+- 唯一来源：`Config/Version.xcconfig`，由 `project.yml` 注入 target 配置
+- Git tag 使用 `v2.0.0`；预发布使用 `v2.1.0-beta.1`（更新检查只接受正式版数字 tag）
+- 上游 Android 版本号只用于对照功能来源，不再作为 Pexiov iOS 的版本号
+
 ## 构建与测试
 
 需要 Xcode（iOS 17.0+ SDK；已在 Xcode 27.3 / iOS 27.3 模拟器验证）。首次构建若提示缺少 Metal 工具链，先执行一次

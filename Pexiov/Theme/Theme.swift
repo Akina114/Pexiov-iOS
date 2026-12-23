@@ -303,10 +303,14 @@ extension Result {
 }
 
 
-/// 应用版本信息（Bundle 的 CFBundleShortVersionString，与 Android versionName 对齐）。
+/// 应用版本信息：营销版本为独立 SemVer，构建号为日期递增格式。
 enum AppInfo {
     static var version: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "1.6.116"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.0.0"
+    }
+
+    static var build: String {
+        (Bundle.main.infoDictionary?["CFBundleVersion"] as? String) ?? "0"
     }
 }
 

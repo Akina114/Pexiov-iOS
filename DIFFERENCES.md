@@ -1,6 +1,7 @@
 # 差异清单（iOS vs Android 原版）
 
 本清单记录 iOS 复刻版与 Android 原版无法 100% 一致、或做了替代实现的地方。
+Pexiov iOS 使用独立 SemVer 版本号（当前 `2.0.0`）和日期构建号（`YYYYMMDD.N`），不再跟随上游 Android 版本号；下文出现的上游版本仅表示功能参考来源。
 
 ## 构建 / 验证环境
 - 已在 Xcode 27.3 + iOS 27.3 模拟器（iPhone 17）完成验收：

@@ -33,7 +33,7 @@ struct AboutScreen: View {
                         .font(.system(size: 22, weight: .bold))
                         .foregroundStyle(Color(hex: 0x7A3E8F))
                     Spacer().frame(height: 8)
-                    Text("v\(AppInfo.version)")
+                    Text("v\(AppInfo.version) (\(AppInfo.build))")
                         .font(.system(size: 14))
                         .foregroundStyle(colors.onSurfaceVariant)
 
