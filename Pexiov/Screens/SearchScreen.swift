@@ -24,7 +24,17 @@ struct SearchScreen: View {
     @State private var filterButtonFrame: CGRect = .zero
     @State private var filterDismissTask: Task<Void, Never>?
     @State private var tags: [RecommendedTag] = []
+    @State private var novelTags: [RecommendedTag] = []
+    @State private var tagsLoading = true
+    @State private var novelTagsLoading = true
     @State private var tagFillTask: Task<Void, Never>?
+    @State private var novelTagFillTask: Task<Void, Never>?
+    @State private var recommendedUsers: [PixivUser] = []
+    @State private var recommendedUsersLoading = false
+    @State private var recommendedUsersLoaded = false
+    @State private var recommendedUsersEnd = false
+    @State private var recommendedUsersNext: String?
+    @State private var recommendedUsersTask: Task<Void, Never>?
     @State private var didConsumePending = false
     @State private var searchTask: Task<Void, Never>?
     @State private var searchFieldFrame: CGRect = .zero
@@ -53,6 +63,10 @@ struct SearchScreen: View {
     /// 列表实际展示的结果：统一过 R-18 / R-18G / AI / 本地屏蔽过滤。
     private var shownResults: [Illust] {
         ContentFilter.visible(session.results)
+    }
+
+    private var shownNovels: [Novel] {
+        session.novels.filter { ContentFilter.visible($0) }
     }
 
     var body: some View {
@@ -95,9 +109,34 @@ struct SearchScreen: View {
             scheduleSuggestions()
         }
         .environment(\.pexiovZoomContext, ZoomContext.search)
-        .task(id: auth.isLoggedIn) {
+        .task(id: "\(auth.isLoggedIn)-\(session.searchType)") {
             await loadTags()
         }
+        .task(id: "\(auth.isLoggedIn)-\(session.searchType)-\(session.searched)") {
+            if session.searchType == 1, !session.searched, auth.isLoggedIn {
+                ensureRecommendedUsers()
+            } else if session.searchType != 1 || !auth.isLoggedIn {
+                recommendedUsersTask?.cancel()
+                recommendedUsers = []
+                recommendedUsersLoaded = false
+                recommendedUsersEnd = false
+                recommendedUsersNext = nil
+            }
+            if !session.searched {
+                if session.searchType == 2 {
+                    scheduleNovelTagCoverFill()
+                } else {
+                    scheduleTagCoverFill()
+                }
+            }
+        }
+        #if DEBUG
+        .task {
+            if UserDefaults.standard.object(forKey: "pexiovSearchType") != nil {
+                session.searchType = min(max(UserDefaults.standard.integer(forKey: "pexiovSearchType"), 0), 2)
+            }
+        }
+        #endif
         .task {
             if !didConsumePending {
                 didConsumePending = true
@@ -107,6 +146,12 @@ struct SearchScreen: View {
                     doSearch(pending)
                 }
             }
+            #if DEBUG
+            if let debugQuery = UserDefaults.standard.string(forKey: "pexiovSearchQuery"), !debugQuery.isEmpty {
+                session.query = debugQuery
+                doSearch(debugQuery)
+            }
+            #endif
         }
     }
 
@@ -114,9 +159,14 @@ struct SearchScreen: View {
     private var contentPhase: String {
         if loading { return "loading" }
         if session.error != nil { return "error" }
-        if !session.searched { return "tags" }
+        if session.searchType == 1 && !session.searched && auth.isLoggedIn {
+            return recommendedUsers.isEmpty ? "rec-users-empty" : "rec-users"
+        }
+        if !session.searched {
+            return currentTagsLoading && wallTags.isEmpty ? "tags-loading" : "tags"
+        }
         if session.searchType == 1 && auth.isLoggedIn { return session.users.isEmpty ? "users-empty" : "users" }
-        if session.searchType == 2 { return session.novels.isEmpty ? "novels-empty" : "novels" }
+        if session.searchType == 2 { return shownNovels.isEmpty ? "novels-empty" : "novels" }
         return shownResults.isEmpty ? "results-empty" : "results"
     }
 
@@ -184,16 +234,19 @@ struct SearchScreen: View {
 
             HStack(spacing: 8) {
                 NexioSegmentedControl(
-                    options: [I18n.t("作品"), I18n.t("画师"), I18n.t("小说")],
-                    selectedIndex: session.searchType,
+                    options: [I18n.t("插画·漫画"), I18n.t("小说"), I18n.t("用户")],
+                    selectedIndex: session.searchType == 0 ? 0 : (session.searchType == 2 ? 1 : 2),
                     selectOnPress: true,
                     surfaceAlpha: material.segmentedGlassAlpha,
                     onSelect: { index in
-                        if index != session.searchType {
+                        let target = index == 0 ? 0 : (index == 1 ? 2 : 1)
+                        if target != session.searchType {
                             closeFilterMenu()
-                            session.searchType = index
+                            session.searchType = target
                             if session.searched && !session.lastQuery.isEmpty {
                                 doSearch(session.lastQuery)
+                            } else {
+                                session.resetResults()
                             }
                         }
                     }
@@ -368,9 +421,14 @@ struct SearchScreen: View {
             }
             .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if session.searchType == 1 && !session.searched && auth.isLoggedIn {
+            recommendedUsersList
+        } else if !session.searched && currentTagsLoading && wallTags.isEmpty {
+            ProgressView()
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if !session.searched {
             TagWall(
-                tags: tags.filter { !mutes.hiddenTag($0.tag) },
+                tags: wallTags.filter { !mutes.hiddenTag($0.tag) },
                 availableWidth: metrics.contentWidth - 24,
                 onPickTag: { tag in
                     searchFocused = false
@@ -393,15 +451,7 @@ struct SearchScreen: View {
                 ScrollView(showsIndicators: false) {
                     LazyVStack(spacing: 10) {
                         ForEach(shownUsers) { user in
-                            NexioCard(cornerRadius: 20, padding: 0) {
-                                AuthorRow(
-                                    userName: user.name,
-                                    userId: user.userId,
-                                    onOpenUser: { router.push(.user($0)) }
-                                )
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                            }
+                            UserPreviewCard(user: user) { router.push(.user($0)) }
                         }
                     }
                     .padding(.horizontal, 16)
@@ -410,15 +460,17 @@ struct SearchScreen: View {
                 }
             }
         } else if session.searchType == 2 {
-            if session.novels.isEmpty {
+            if shownNovels.isEmpty {
                 ScrollView(showsIndicators: false) {
-                    StateCard(text: I18n.t("没有找到相关小说"))
+                    StateCard(text: session.novels.isEmpty
+                        ? I18n.t("没有找到相关小说")
+                        : I18n.t("本页作品已被当前设置过滤"))
                         .padding(16)
                 }
             } else {
                 ScrollView(showsIndicators: false) {
                     LazyVStack(spacing: 10) {
-                        ForEach(session.novels) { novel in
+                        ForEach(shownNovels) { novel in
                             NovelCard(novel: novel) {
                                 router.push(.novel(novel))
                             }
@@ -554,33 +606,211 @@ struct SearchScreen: View {
 
     // MARK: - 数据
 
-    private func loadTags() async {
-        if auth.isLoggedIn {
-            let loaded = await repository.recommendedTags(limit: 8)
-            tags = loaded
-        } else {
-            let fallback = await repository.fallbackTags(limit: 8)
-            if fallback.isEmpty {
-                tags = fallbackTagNames.map { RecommendedTag(tag: $0, thumbUrl: "", bookmarkCount: 0) }
-            } else {
-                tags = fallback
-            }
-        }
-        scheduleTagCoverFill()
+    private var wallTags: [RecommendedTag] {
+        session.searchType == 2 ? novelTags : tags
     }
 
-    /// 首屏封面偶发被限流拉空：停几秒后只对空的那几格低并发补一轮（对应原版 LaunchedEffect(tags)）。
+    private var currentTagsLoading: Bool {
+        session.searchType == 2 ? novelTagsLoading : tagsLoading
+    }
+
+    private func loadTags() async {
+        tagFillTask?.cancel()
+        novelTagFillTask?.cancel()
+        if session.searchType == 2 {
+            await loadNovelTags()
+        } else {
+            await loadIllustTags()
+        }
+    }
+
+    private func loadIllustTags() async {
+        tagsLoading = true
+        // 先用固定种子立即出标签墙，再在后台换成 trending 结果；避免首屏空等热门接口。
+        let seeds = fallbackTagNames.map { RecommendedTag(tag: $0, thumbUrl: "", bookmarkCount: 0) }
+        tags = seeds
+        tagsLoading = false
+        let loaded: [RecommendedTag]
+        if auth.isLoggedIn {
+            loaded = await repository.recommendedTags(limit: 8)
+        } else {
+            loaded = await repository.fallbackTags(limit: 8)
+        }
+        guard !Task.isCancelled else { return }
+        tags = loaded.isEmpty ? seeds : loaded
+        if !session.searched { scheduleTagCoverFill() }
+    }
+
+    private func loadNovelTags() async {
+        novelTagsLoading = true
+        let seeds = ["オリジナル小説", "短編", "恋愛", "異世界", "ファンタジー", "日常", "猫", "百合"]
+            .map { RecommendedTag(tag: $0, thumbUrl: "", bookmarkCount: 0) }
+        novelTags = seeds
+        novelTagsLoading = false
+        let loaded: [RecommendedTag]
+        if auth.isLoggedIn {
+            loaded = await repository.recommendedTags(limit: 8, novel: true)
+        } else {
+            loaded = await repository.fallbackTags(limit: 8, novel: true)
+        }
+        guard !Task.isCancelled else { return }
+        novelTags = loaded.isEmpty ? seeds : loaded
+        if !session.searched { scheduleNovelTagCoverFill() }
+    }
+
+    private func scheduleNovelTagCoverFill() {
+        novelTagFillTask?.cancel()
+        guard novelTags.contains(where: { $0.thumbUrl.isEmpty }) else { return }
+        novelTagFillTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 800_000_000)
+            guard !Task.isCancelled else { return }
+            await fillTagCoversProgressively(novel: true)
+        }
+    }
+
+    @ViewBuilder
+    private var recommendedUsersList: some View {
+        let shown = recommendedUsers.filter { !mutes.hiddenUser($0.userId) }
+        ScrollView(showsIndicators: false) {
+            LazyVStack(alignment: .leading, spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(I18n.t("推荐用户"))
+                        .font(.system(size: 18, weight: .semibold))
+                        .foregroundStyle(colors.onSurface)
+                    Text(I18n.t("按你的口味挑的，点进去逛逛吧喵"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(colors.onSurfaceVariant)
+                }
+                .padding(.bottom, 2)
+
+                if recommendedUsersLoading && shown.isEmpty {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 48)
+                } else if shown.isEmpty && recommendedUsersLoaded {
+                    StateCard(text: I18n.t("暂时没有推荐用户，待会儿再来看看"))
+                } else {
+                    ForEach(Array(shown.enumerated()), id: \.element.id) { index, user in
+                        UserPreviewCard(user: user) { router.push(.user($0)) }
+                            .onAppear {
+                                if index >= shown.count - 3 {
+                                    loadMoreRecommendedUsers()
+                                }
+                            }
+                    }
+                    if recommendedUsersLoading {
+                        ProgressView().frame(maxWidth: .infinity).padding(.vertical, 14)
+                    } else if recommendedUsersEnd {
+                        Text(I18n.t("推荐用户都在这儿了喵"))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(colors.onSurfaceVariant)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                    } else {
+                        Text(I18n.t("继续上滑看更多推荐用户喵"))
+                            .font(.system(size: 10.5))
+                            .foregroundStyle(colors.onSurfaceVariant)
+                            .frame(maxWidth: .infinity)
+                            .padding(.vertical, 14)
+                            .onAppear { loadMoreRecommendedUsers() }
+                    }
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 32)
+        }
+        .refreshable {
+            await loadRecommendedUsers(reset: true)
+        }
+    }
+
+    private func ensureRecommendedUsers() {
+        guard auth.isLoggedIn, !recommendedUsersLoading, !recommendedUsersLoaded else { return }
+        Task { await loadRecommendedUsers(reset: true) }
+    }
+
+    private func loadMoreRecommendedUsers() {
+        guard auth.isLoggedIn, !recommendedUsersLoading, recommendedUsersLoaded,
+              !recommendedUsersEnd, recommendedUsersNext != nil else { return }
+        Task { await loadRecommendedUsers(reset: false) }
+    }
+
+    private func loadRecommendedUsers(reset: Bool) async {
+        guard auth.isLoggedIn else { return }
+        if reset {
+            recommendedUsersTask?.cancel()
+            recommendedUsersNext = nil
+            recommendedUsersEnd = false
+            recommendedUsersLoaded = false
+            recommendedUsersLoading = true
+        } else {
+            recommendedUsersLoading = true
+        }
+        let cursor = reset ? nil : recommendedUsersNext
+        do {
+            let batch = try await repository.recommendedUsers(nextUrl: cursor)
+            if reset {
+                recommendedUsers = batch.items
+            } else {
+                var seen = Set(recommendedUsers.map(\.userId))
+                recommendedUsers.append(contentsOf: batch.items.filter { seen.insert($0.userId).inserted })
+            }
+            recommendedUsersLoaded = true
+            recommendedUsersNext = batch.nextUrl
+            if batch.nextUrl == nil { recommendedUsersEnd = true }
+        } catch {
+            recommendedUsersLoaded = true
+            recommendedUsersEnd = true
+        }
+        recommendedUsersLoading = false
+    }
+
+    /// 首屏封面偶发被限流拉空：低并发逐张补图，谁先回来谁先显示。
     private func scheduleTagCoverFill() {
         tagFillTask?.cancel()
         guard tags.contains(where: { $0.thumbUrl.isEmpty }) else { return }
-        tagFillTask = Task {
-            try? await Task.sleep(nanoseconds: 3_500_000_000)
+        tagFillTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 800_000_000)
             guard !Task.isCancelled else { return }
-            let current = tags
-            guard current.contains(where: { $0.thumbUrl.isEmpty }) else { return }
-            let filled = await repository.fillTagCovers(current)
-            guard !Task.isCancelled, filled.contains(where: { !$0.thumbUrl.isEmpty }) else { return }
-            tags = filled
+            await fillTagCoversProgressively(novel: false)
+        }
+    }
+
+    /// 低并发（2 路）补封面，每张返回后立即写回标签墙。
+    private func fillTagCoversProgressively(novel: Bool) async {
+        let snapshot = novel ? novelTags : tags
+        let missing = snapshot.filter { $0.thumbUrl.isEmpty }.map(\.tag)
+        guard !missing.isEmpty else { return }
+        let repo = repository
+        var next = 0
+        await withTaskGroup(of: (String, String).self) { group in
+            func addNext() {
+                guard next < missing.count else { return }
+                let tag = missing[next]
+                next += 1
+                group.addTask {
+                    let cover = await repo.tagCover(tag: tag, novel: novel)
+                    return (tag, cover)
+                }
+            }
+            for _ in 0..<min(2, missing.count) { addNext() }
+            while let (tag, cover) = await group.next() {
+                if Task.isCancelled {
+                    group.cancelAll()
+                    return
+                }
+                if !cover.isEmpty {
+                    if novel {
+                        if let index = novelTags.firstIndex(where: { $0.tag == tag }) {
+                            novelTags[index].thumbUrl = cover
+                        }
+                    } else if let index = tags.firstIndex(where: { $0.tag == tag }) {
+                        tags[index].thumbUrl = cover
+                    }
+                }
+                addNext()
+            }
         }
     }
 
@@ -756,6 +986,9 @@ struct SearchScreen: View {
         let wantNovel = session.searchType == 2
         tagInfo = nil
         tagInfoTask?.cancel()
+        // 点标签开始搜索时停掉标签墙的后台封面补全，避免和搜索请求并发触发 429。
+        tagFillTask?.cancel()
+        novelTagFillTask?.cancel()
         // 纯数字且够长（且不是 #标签）：当作作品 PID，直接开详情页（画师 / 小说模式不拦）
         if !wantUser && !wantNovel && parsed.isKeywordOnly,
            parsed.keywords.count == 1,

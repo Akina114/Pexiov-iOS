@@ -16,6 +16,15 @@ enum ContentFilter {
         return true
     }
 
+    static func visible(_ novel: Novel) -> Bool {
+        if MuteStore.shared.hidden(id: novel.id, userId: novel.userId, tags: novel.tags, novel: true) { return false }
+        let settings = SettingsStore.shared
+        let rating = rating(of: novel)
+        if rating >= 1 && !settings.r18Enabled { return false }
+        if rating >= 2 && !settings.r18gEnabled { return false }
+        return true
+    }
+
     /// 列表过滤的记忆化键：作品 id 序列 + 内容过滤设置 + 本地屏蔽规则版本。
     private struct VisibleKey: Equatable {
         var ids: [Int64]
@@ -60,6 +69,14 @@ enum ContentFilter {
         if illust.xRestrict > 0 { return illust.xRestrict }
         if illust.tags.contains(where: { $0.caseInsensitiveCompare("R-18G") == .orderedSame }) { return 2 }
         if illust.tags.contains(where: { $0.caseInsensitiveCompare("R-18") == .orderedSame }) { return 1 }
+        return 0
+    }
+
+    /// 小说分级：优先接口 `xRestrict`，缺省时退回 R-18G / R-18 标签。
+    static func rating(of novel: Novel) -> Int {
+        if novel.xRestrict > 0 { return novel.xRestrict }
+        if novel.tags.contains(where: { $0.caseInsensitiveCompare("R-18G") == .orderedSame }) { return 2 }
+        if novel.tags.contains(where: { $0.caseInsensitiveCompare("R-18") == .orderedSame }) { return 1 }
         return 0
     }
 }

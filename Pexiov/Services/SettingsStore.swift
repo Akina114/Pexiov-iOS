@@ -75,6 +75,12 @@ final class SettingsStore: ObservableObject {
     @Published private(set) var renameOnSave: Bool = true
     /// 保存时按类型分目录：插画 / 漫画 / 动图。
     @Published private(set) var saveByType: Bool = true
+    /// 动态页标签：追更列表 / 好P友 / 最新。
+    @Published private(set) var feedShowShelf: Bool = true
+    @Published private(set) var feedShowUsers: Bool = true
+    @Published private(set) var feedShowNew: Bool = true
+    /// 动态页列数 1...4。
+    @Published private(set) var feedColumns: Int = 1
 
     private init() {
         masterImage = defaults.bool(forKey: PrefsKeys.masterImage)
@@ -116,6 +122,16 @@ final class SettingsStore: ObservableObject {
         } else {
             renameOnSave = true
         }
+        if defaults.object(forKey: PrefsKeys.feedShowShelf) != nil {
+            feedShowShelf = defaults.bool(forKey: PrefsKeys.feedShowShelf)
+        }
+        if defaults.object(forKey: PrefsKeys.feedShowUsers) != nil {
+            feedShowUsers = defaults.bool(forKey: PrefsKeys.feedShowUsers)
+        }
+        if defaults.object(forKey: PrefsKeys.feedShowNew) != nil {
+            feedShowNew = defaults.bool(forKey: PrefsKeys.feedShowNew)
+        }
+        feedColumns = min(max(defaults.object(forKey: PrefsKeys.feedColumns) == nil ? 1 : defaults.integer(forKey: PrefsKeys.feedColumns), 1), 4)
         if defaults.object(forKey: PrefsKeys.saveByType) != nil {
             saveByType = defaults.bool(forKey: PrefsKeys.saveByType)
         } else {
@@ -160,6 +176,26 @@ final class SettingsStore: ObservableObject {
     func updateDarkTheme(_ value: Bool) {
         darkTheme = value
         defaults.set(value, forKey: PrefsKeys.darkTheme)
+    }
+
+    func updateFeedShowShelf(_ value: Bool) {
+        feedShowShelf = value
+        defaults.set(value, forKey: PrefsKeys.feedShowShelf)
+    }
+
+    func updateFeedShowUsers(_ value: Bool) {
+        feedShowUsers = value
+        defaults.set(value, forKey: PrefsKeys.feedShowUsers)
+    }
+
+    func updateFeedShowNew(_ value: Bool) {
+        feedShowNew = value
+        defaults.set(value, forKey: PrefsKeys.feedShowNew)
+    }
+
+    func updateFeedColumns(_ value: Int) {
+        feedColumns = min(max(value, 1), 4)
+        defaults.set(feedColumns, forKey: PrefsKeys.feedColumns)
     }
 
     func updateReadMode(_ value: Int) {

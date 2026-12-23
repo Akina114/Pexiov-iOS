@@ -72,6 +72,7 @@ struct MainContainer: View {
                                     onOpenDetail: { router.pushDetail($0, sourceContext: ZoomContext.recommend) },
                                     onOpenLogin: { router.push(.login) },
                                     onOpenPixivision: { router.push(.pixivision($0)) },
+                                    onOpenNovel: { router.push(.novel($0)) },
                                     onScrollOffset: { scrollStore.update(offset: $0, for: 0) }
                                 )
                                 .frame(width: pagerGeo.size.width, height: pagerGeo.size.height)
@@ -94,6 +95,8 @@ struct MainContainer: View {
                                     viewModel: feedVM,
                                     onOpenDetail: { router.pushDetail($0, sourceContext: ZoomContext.feed) },
                                     onOpenUser: { router.push(.user($0)) },
+                                    onOpenNovel: { router.push(.novel($0)) },
+                                    onOpenSeries: { router.push(.series($0)) },
                                     onOpenLogin: { router.push(.login) },
                                     onScrollOffset: { scrollStore.update(offset: $0, for: 2) }
                                 )
@@ -161,7 +164,7 @@ struct MainContainer: View {
             if isWide {
                 WideTopBar(
                     title: tabTitle,
-                    showSearch: tab == 0 || tab == 1,
+                    showSearch: tab == 0 || tab == 1 || tab == 2,
                     onSearch: { router.push(.search) }
                 )
                 .environment(\.pexMetrics, activeMetrics)
@@ -170,7 +173,7 @@ struct MainContainer: View {
                     store: scrollStore,
                     tab: tab,
                     title: tabTitle,
-                    showSearch: tab == 0 || tab == 1,
+                    showSearch: tab == 0 || tab == 1 || tab == 2,
                     onSearch: { router.push(.search) }
                 )
                 .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -214,6 +217,7 @@ struct MainContainer: View {
                 onOpenDetail: { router.pushDetail($0, sourceContext: ZoomContext.recommend) },
                 onOpenLogin: { router.push(.login) },
                 onOpenPixivision: { router.push(.pixivision($0)) },
+                onOpenNovel: { router.push(.novel($0)) },
                 onScrollOffset: { scrollStore.update(offset: $0, for: 0) }
             )
             .environment(\.pexiovZoomContext, ZoomContext.recommend)
@@ -231,6 +235,8 @@ struct MainContainer: View {
                 viewModel: feedVM,
                 onOpenDetail: { router.pushDetail($0, sourceContext: ZoomContext.feed) },
                 onOpenUser: { router.push(.user($0)) },
+                onOpenNovel: { router.push(.novel($0)) },
+                onOpenSeries: { router.push(.series($0)) },
                 onOpenLogin: { router.push(.login) },
                 onScrollOffset: { scrollStore.update(offset: $0, for: 2) }
             )

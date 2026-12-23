@@ -1,26 +1,65 @@
 import SwiftUI
 import PexiovCore
 
-/// 首页推荐（对应原版 `RecommendScreen.kt`）：
-/// 登录后取 v1/illust/recommended（按账号口味）；未登录提示去登录。
-/// 下拉刷新 + 上滑触底按 next_url 续页（去重追加、序号续编）。
+/// 首页推荐（对应原版 `RecommendScreen.kt`）：插画 / 漫画 / 小说三栏，都是按账号口味的推荐。
+/// 登录后取 app-api 推荐；未登录提示去登录。下拉刷新 + 触底按 next_url 续页。
 @MainActor
 struct RecommendScreen: View {
     @ObservedObject var viewModel: RecommendViewModel
     let onOpenDetail: (Illust) -> Void
     let onOpenLogin: () -> Void
     var onOpenPixivision: (PixivisionItem) -> Void = { _ in }
+    var onOpenNovel: (Novel) -> Void = { _ in }
     var onScrollOffset: (CGFloat) -> Void = { _ in }
 
     @ObservedObject private var auth = AuthManager.shared
     @ObservedObject private var settings = SettingsStore.shared
     @ObservedObject private var mutes = MuteStore.shared
+    @ObservedObject private var material = AppMaterialSettings.shared
     @Environment(\.pexMetrics) private var metrics
     @Environment(\.pexiovColors) private var colors
 
-    /// 统一过 R-18 / R-18G / AI / 本地屏蔽过滤后的展示列表。
-    private var shownItems: [Illust] {
-        ContentFilter.visible(viewModel.items)
+    private var tab: Int { viewModel.tab }
+
+    private var shownItems: [Illust] { ContentFilter.visible(viewModel.items) }
+    private var shownManga: [Illust] { ContentFilter.visible(viewModel.mangaItems) }
+    /// 小说推荐保持上游口径：只过本地屏蔽，不额外按 R-18 开关筛推荐流。
+    private var shownNovels: [Novel] {
+        viewModel.novels.filter {
+            !mutes.hidden(id: $0.id, userId: $0.userId, tags: $0.tags, novel: true)
+        }
+    }
+
+    private var currentError: String? {
+        switch tab {
+        case 1: return viewModel.mangaError
+        case 2: return viewModel.novelsError
+        default: return viewModel.error
+        }
+    }
+
+    private var currentLoading: Bool {
+        switch tab {
+        case 1: return viewModel.mangaLoading
+        case 2: return viewModel.novelsLoading
+        default: return viewModel.loading
+        }
+    }
+
+    private var currentEmpty: Bool {
+        switch tab {
+        case 1: return shownManga.isEmpty
+        case 2: return shownNovels.isEmpty
+        default: return shownItems.isEmpty
+        }
+    }
+
+    private var currentLoaded: Bool {
+        switch tab {
+        case 1: return viewModel.mangaLoaded
+        case 2: return viewModel.novelsLoaded
+        default: return viewModel.loaded
+        }
     }
 
     var body: some View {
@@ -28,9 +67,20 @@ struct RecommendScreen: View {
             colors.pageBackground.ignoresSafeArea()
             content
         }
+        #if DEBUG
+        .task {
+            if UserDefaults.standard.object(forKey: "pexiovRecommendTab") != nil {
+                viewModel.selectTab(UserDefaults.standard.integer(forKey: "pexiovRecommendTab"))
+            }
+        }
+        #endif
         .onChange(of: auth.isLoggedIn, initial: true) { _, loggedIn in
             if loggedIn {
-                viewModel.ensureLoaded()
+                switch tab {
+                case 1: viewModel.ensureMangaLoaded()
+                case 2: viewModel.ensureNovelsLoaded()
+                default: viewModel.ensureLoaded()
+                }
             } else {
                 viewModel.clear()
             }
@@ -48,95 +98,80 @@ struct RecommendScreen: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(20)
-        } else if let error = viewModel.error, viewModel.items.isEmpty {
-            VStack(spacing: 12) {
-                Text(error)
-                    .font(.system(size: 14))
-                    .foregroundStyle(colors.onSurfaceVariant)
-                    .multilineTextAlignment(.center)
-                FlatTextButton(text: I18n.t("重试")) { viewModel.load() }
-            }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .padding(24)
-        } else if shownItems.isEmpty && viewModel.loaded {
-            ScrollView(showsIndicators: false) {
-                StateCard(text: viewModel.items.isEmpty ? I18n.t("暂时没有推荐，待会儿再来看看") : I18n.t("当前过滤设置下没有可显示的推荐"))
-                    .padding(.horizontal, 20)
-                    .padding(.top, mainTopPadding(metrics) + 8)
-                    .padding(.bottom, mainBottomPadding(metrics))
-            }
-            .refreshable {
-                await viewModel.refreshAsync()
-            }
         } else {
             feed
         }
     }
 
     @ViewBuilder
+    private func errorState(_ error: String) -> some View {
+        VStack(spacing: 12) {
+            Text(error)
+                .font(.system(size: 14))
+                .foregroundStyle(colors.onSurfaceVariant)
+                .multilineTextAlignment(.center)
+            FlatTextButton(text: I18n.t("重试")) {
+                switch tab {
+                case 1: viewModel.loadManga()
+                case 2: viewModel.loadNovels()
+                default: viewModel.load()
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 48)
+    }
+
+    private var emptyText: String {
+        switch tab {
+        case 1: return I18n.t("暂时没有漫画推荐，待会儿再来看看")
+        case 2: return I18n.t("暂时没有小说推荐，待会儿再来看看")
+        default: return I18n.t("暂时没有推荐，待会儿再来看看")
+        }
+    }
+
+    @ViewBuilder
     private var feed: some View {
-        let items = shownItems
         let columns = settings.gridColumns
         let topPadding = mainTopPadding(metrics)
         let bottomPadding = mainBottomPadding(metrics)
         let horizontal: CGFloat = 16
-        let availWidth = metrics.contentWidth - horizontal * 2
+        let availWidth = max(1, metrics.contentWidth - horizontal * 2)
 
         ScrollView(showsIndicators: false) {
             VStack(spacing: 0) {
                 ScrollOffsetReporter()
-                VStack(spacing: 0) {
-                    if !viewModel.pixivision.isEmpty {
+                VStack(spacing: 10) {
+                    NexioSegmentedControl(
+                        options: [I18n.t("插画"), I18n.t("漫画"), I18n.t("小说")],
+                        selectedIndex: tab,
+                        selectOnPress: true,
+                        surfaceAlpha: material.segmentedGlassAlpha,
+                        onSelect: { index in
+                            viewModel.selectTab(index)
+                        }
+                    )
+
+                    if tab == 0, !viewModel.pixivision.isEmpty {
                         PixivisionCarousel(
                             items: viewModel.pixivision,
                             width: availWidth,
                             onOpen: onOpenPixivision
                         )
-                        .padding(.bottom, 10)
                     }
-                    if columns <= 1 {
-                        LazyVStack(spacing: 10) {
-                            if viewModel.items.isEmpty {
-                                ForEach(0..<4, id: \.self) { _ in TileSkeleton() }
-                            } else {
-                                ForEach(Array(items.enumerated()), id: \.offset) { index, illust in
-                                    IllustCard(illust: illust) { onOpenDetail(illust) }
-                                        .onAppear {
-                                            if index >= items.count - 3 {
-                                                viewModel.loadMore()
-                                            }
-                                        }
-                                }
-                                RecommendFooter(
-                                    loadingMore: viewModel.loadingMore,
-                                    endReached: viewModel.endReached
-                                )
-                            }
-                        }
+
+                    if let error = currentError, currentEmpty {
+                        errorState(error)
+                    } else if currentEmpty && currentLoaded {
+                        StateCard(text: emptyText)
+                    } else if tab == 2 {
+                        novelList
                     } else {
-                        if viewModel.items.isEmpty {
-                            SkeletonGrid(columns: columns)
-                        } else {
-                            MasonryGrid(
-                                items: items,
-                                columns: columns,
-                                availableWidth: availWidth,
-                                spacing: 10,
-                                rowScale: settings.gridRowScale
-                            ) { illust in
-                                IllustTile(illust: illust) { onOpenDetail(illust) }
-                                    .onAppear {
-                                        if let index = items.firstIndex(where: { $0.id == illust.id }),
-                                           index >= items.count - columns * 2 {
-                                            viewModel.loadMore()
-                                        }
-                                    }
-                            }
-                            RecommendFooter(
-                                loadingMore: viewModel.loadingMore,
-                                endReached: viewModel.endReached
-                            )
-                        }
+                        illustGrid(
+                            items: tab == 0 ? shownItems : shownManga,
+                            columns: columns,
+                            availWidth: availWidth
+                        )
                     }
                 }
                 .padding(.horizontal, horizontal)
@@ -145,8 +180,90 @@ struct RecommendScreen: View {
             }
         }
         .trackScrollOffset { onScrollOffset($0) }
-        .refreshable {
-            await viewModel.refreshAsync()
+        .refreshable { await viewModel.refreshAsync() }
+    }
+
+    @ViewBuilder
+    private func illustGrid(items: [Illust], columns: Int, availWidth: CGFloat) -> some View {
+        if columns <= 1 {
+            LazyVStack(spacing: 10) {
+                if currentLoading && items.isEmpty {
+                    ForEach(0..<4, id: \.self) { _ in TileSkeleton() }
+                } else {
+                    ForEach(Array(items.enumerated()), id: \.offset) { index, illust in
+                        IllustCard(illust: illust) { onOpenDetail(illust) }
+                            .onAppear {
+                                if index >= items.count - 3 { viewModel.loadMore() }
+                            }
+                    }
+                    RecommendFooter(
+                        loadingMore: currentLoadingMore,
+                        endReached: currentEndReached
+                    )
+                }
+            }
+        } else {
+            if currentLoading && items.isEmpty {
+                SkeletonGrid(columns: columns)
+            } else {
+                MasonryGrid(
+                    items: items,
+                    columns: columns,
+                    availableWidth: availWidth,
+                    spacing: 10,
+                    rowScale: settings.gridRowScale
+                ) { illust in
+                    IllustTile(illust: illust) { onOpenDetail(illust) }
+                        .onAppear {
+                            if let index = items.firstIndex(where: { $0.id == illust.id }),
+                               index >= items.count - columns * 2 {
+                                viewModel.loadMore()
+                            }
+                        }
+                }
+                RecommendFooter(
+                    loadingMore: currentLoadingMore,
+                    endReached: currentEndReached
+                )
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var novelList: some View {
+        LazyVStack(spacing: 10) {
+            if currentLoading && shownNovels.isEmpty {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 48)
+            } else {
+                ForEach(Array(shownNovels.enumerated()), id: \.offset) { index, novel in
+                    NovelCard(novel: novel) { onOpenNovel(novel) }
+                        .onAppear {
+                            if index >= shownNovels.count - 3 { viewModel.loadMore() }
+                        }
+                }
+                RecommendFooter(
+                    loadingMore: currentLoadingMore,
+                    endReached: currentEndReached
+                )
+            }
+        }
+    }
+
+    private var currentLoadingMore: Bool {
+        switch tab {
+        case 1: return viewModel.mangaLoadingMore
+        case 2: return viewModel.novelsLoadingMore
+        default: return viewModel.loadingMore
+        }
+    }
+
+    private var currentEndReached: Bool {
+        switch tab {
+        case 1: return viewModel.mangaEndReached
+        case 2: return viewModel.novelsEndReached
+        default: return viewModel.endReached
         }
     }
 }

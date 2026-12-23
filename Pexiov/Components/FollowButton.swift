@@ -6,6 +6,7 @@ import PexiovCore
 @MainActor
 struct FollowButton: View {
     let userId: Int64
+    var initialFollowing: Bool? = nil
 
     @Environment(\.pexiovColors) private var colors
     @ObservedObject private var auth = AuthManager.shared
@@ -66,10 +67,12 @@ struct FollowButton: View {
         }
         .animation(.easeInOut(duration: 0.18), value: hint)
         .task(id: "\(userId)-\(auth.isLoggedIn)") {
-            if auth.isLoggedIn {
-                following = await repository.isFollowing(userId: userId)
-            } else {
+            if !auth.isLoggedIn {
                 following = nil
+            } else if let initialFollowing, following == nil {
+                following = initialFollowing
+            } else {
+                following = await repository.isFollowing(userId: userId)
             }
         }
         .accessibilityLabel(label)

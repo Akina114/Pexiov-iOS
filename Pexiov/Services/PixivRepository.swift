@@ -21,6 +21,8 @@ actor PixivRepository {
     }()
 
     private var warmUpTask: Task<Void, Never>?
+    private var warmUpStarted = false
+    private var tagInfoCache: [String: (TagInfo, Date)] = [:]
 
     private static let webUA = AuthCore.userAgentsDesktop
     private static let appUA = AuthCore.appUA
@@ -168,6 +170,64 @@ actor PixivRepository {
         return PixivParsers.parseRecommendBatch(String(data: data, encoding: .utf8) ?? "")
     }
 
+    /// 推荐页 · 漫画。
+    func recommendedManga(nextUrl: String? = nil) async throws -> RecommendBatch {
+        PixivParsers.parseRecommendBatch(try await appGet(PixivUrls.recommendedManga(nextUrl)))
+    }
+
+    /// 推荐页 · 小说。
+    func recommendedNovels(nextUrl: String? = nil) async throws -> NovelBatch {
+        NovelParsers.parseAppNovels(try await appGet(PixivUrls.recommendedNovels(nextUrl)))
+    }
+
+    /// 推荐用户（登录后按账号口味）。
+    func recommendedUsers(nextUrl: String? = nil) async throws -> UserBatch {
+        PixivParsers.parseRecommendedUsers(try await appGet(PixivUrls.recommendedUsers(nextUrl)))
+    }
+
+    /// 好P友 · 插画漫画。
+    func mypixivIllusts(nextUrl: String? = nil) async throws -> RecommendBatch {
+        PixivParsers.parseRecommendBatch(try await appGet(PixivUrls.mypixivIllusts(nextUrl)))
+    }
+
+    /// 好P友 · 小说。
+    func mypixivNovels(nextUrl: String? = nil) async throws -> NovelBatch {
+        NovelParsers.parseAppNovels(try await appGet(PixivUrls.mypixivNovels(nextUrl)))
+    }
+
+    /// 最新 · 插画 / 漫画。
+    func newIllusts(contentType: String, maxId: Int64? = nil) async throws -> RecommendBatch {
+        PixivParsers.parseRecommendBatch(try await appGet(PixivUrls.newIllusts(contentType: contentType, maxId: maxId)))
+    }
+
+    /// 最新 · 小说。
+    func newNovels(maxId: Int64? = nil) async throws -> NovelBatch {
+        NovelParsers.parseAppNovels(try await appGet(PixivUrls.newNovels(maxId: maxId)))
+    }
+
+    /// app-api GET：自动补 UA / 语言 / Bearer；没有登录态直接 401。
+    private func appGet(_ urlString: String) async throws -> String {
+        guard let token = await AuthManager.shared.accessToken() else {
+            throw PixivError.http(401)
+        }
+        await warmUp()
+        var request = URLRequest(url: try url(urlString))
+        request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
+        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        for attempt in 0..<2 {
+            let (data, response) = try await session.data(for: request)
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 429, attempt == 0 {
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                continue
+            }
+            guard (200..<300).contains(code) else { throw PixivError.http(code) }
+            return String(data: data, encoding: .utf8) ?? ""
+        }
+        throw PixivError.http(429)
+    }
+
     /// 热门标签用的固定种子（按 pixiv 长期热度挑的，不含 R-18）；trending 不足时补齐一屏。
     static let tagSeeds = [
         "初音ミク", "オリジナル", "ブルーアーカイブ", "原神", "Fate/GrandOrder",
@@ -176,41 +236,63 @@ actor PixivRepository {
         "創作", "百合", "少女",
     ]
 
-    /// 推荐标签：trending-tags 拿当前热门标签，不足用固定种子补齐到一屏（至少 18 个），
-    /// 再并发（最多 4 路）为每个标签取热度最高作品当缩略图；封面命中 10 分钟进程内缓存。
-    func recommendedTags(limit: Int = 60) async -> [RecommendedTag] {
+    static let novelTagSeeds = [
+        "オリジナル小説", "短編", "恋愛", "異世界", "ファンタジー",
+        "日常", "猫", "百合", "青春", "ホラー", "ミステリー", "SF",
+    ]
+
+    /// 推荐标签：trending-tags 拿当前热门标签与预览图，不足用固定种子补齐到一屏（至少 18 个）。
+    /// 缺图的标签由页面延迟调用 `fillTagCovers` 补，避免首屏等图。
+    func recommendedTags(limit: Int = 60, novel: Bool = false) async -> [RecommendedTag] {
         guard let token = await AuthManager.shared.accessToken() else {
-            return await fallbackTags(limit: limit)
+            return await fallbackTags(limit: limit, novel: novel)
         }
         var trending: [String] = []
+        var covers: [String: String] = [:]
         do {
-            var request = URLRequest(url: try url(PixivUrls.trendingTags()))
+            var request = URLRequest(url: try url(PixivUrls.trendingTags(kind: novel ? "novel" : "illust")))
             request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
             let (data, response) = try await session.data(for: request)
             if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) {
-                trending = PixivParsers.parseTrendingTags(String(data: data, encoding: .utf8) ?? "")
+                let previews = PixivParsers.parseTrendingTagPreviews(String(data: data, encoding: .utf8) ?? "")
+                let settings = await MainActor.run {
+                    (SettingsStore.shared.r18Enabled, SettingsStore.shared.r18gEnabled)
+                }
+                trending = previews.map(\.tag)
+                for preview in previews where Self.ratingAllowed(preview.rating, r18: settings.0, r18g: settings.1) {
+                    if !preview.thumbUrl.isEmpty { covers[preview.tag] = preview.thumbUrl }
+                }
             }
         } catch {
             trending = []
         }
         var merged: [String] = []
         var seen = Set<String>()
-        for tag in trending + Self.tagSeeds where seen.insert(tag).inserted {
+        for tag in trending + (novel ? Self.novelTagSeeds : Self.tagSeeds) where seen.insert(tag).inserted {
             merged.append(tag)
         }
         let finalTags = Array(merged.prefix(max(limit, 18)))
-        guard !finalTags.isEmpty else { return [] }
-        let covers = await fetchTagCovers(finalTags, maxConcurrent: 4)
+        // 首屏优先用 trending 接口自带的图；缺图的标签由页面延迟补，避免白屏十几秒。
         return finalTags.map { RecommendedTag(tag: $0, thumbUrl: covers[$0] ?? "", bookmarkCount: 0) }
     }
 
+    /// 单个标签封面（缓存命中直接返回）；供标签墙逐张渐进补图。
+    func tagCover(tag: String, novel: Bool = false) async -> String {
+        let key = "\(novel ? "n" : "i"):\(tag)"
+        let now = Date()
+        if let cached = TagCoverCache.shared.peek(key, now: now) { return cached }
+        let cover = await resolveTagCover(tag: tag, novel: novel)
+        if !cover.isEmpty { TagCoverCache.shared.put(key, url: cover, now: Date()) }
+        return cover
+    }
+
     /// 给已有标签列表里缺封面的那几项补图（低并发 2 路；供标签墙首屏后延迟补一轮）。
-    func fillTagCovers(_ tags: [RecommendedTag]) async -> [RecommendedTag] {
+    func fillTagCovers(_ tags: [RecommendedTag], novel: Bool = false) async -> [RecommendedTag] {
         let missing = tags.filter { $0.thumbUrl.isEmpty }
         guard !missing.isEmpty else { return tags }
-        let covers = await fetchTagCovers(missing.map(\.tag), maxConcurrent: 2)
+        let covers = await fetchTagCovers(missing.map(\.tag), maxConcurrent: 2, novel: novel)
         return tags.map { tag in
             guard tag.thumbUrl.isEmpty, let cover = covers[tag.tag], !cover.isEmpty else { return tag }
             var copy = tag
@@ -220,7 +302,7 @@ actor PixivRepository {
     }
 
     /// 并发拉取标签封面（滑动窗口 maxConcurrent 路）；命中 `TagCoverCache` 直接返回。
-    private func fetchTagCovers(_ tags: [String], maxConcurrent: Int) async -> [String: String] {
+    private func fetchTagCovers(_ tags: [String], maxConcurrent: Int, novel: Bool) async -> [String: String] {
         guard !tags.isEmpty else { return [:] }
         var out: [String: String] = [:]
         let workers = max(1, min(maxConcurrent, tags.count))
@@ -232,11 +314,12 @@ actor PixivRepository {
                 next += 1
                 group.addTask { [self] in
                     let now = Date()
-                    if let cached = TagCoverCache.shared.peek(tag, now: now) {
+                    let key = "\(novel ? "n" : "i"):\(tag)"
+                    if let cached = TagCoverCache.shared.peek(key, now: now) {
                         return (tag, cached)
                     }
-                    let cover = await self.resolveTagCover(tag: tag)
-                    if !cover.isEmpty { TagCoverCache.shared.put(tag, url: cover, now: Date()) }
+                    let cover = await self.resolveTagCover(tag: tag, novel: novel)
+                    if !cover.isEmpty { TagCoverCache.shared.put(key, url: cover, now: Date()) }
                     return (tag, cover)
                 }
             }
@@ -249,22 +332,65 @@ actor PixivRepository {
         return out
     }
 
-    /// 标签封面：用该标签搜索结果的第一张作品缩略图（540px）；失败重试一次（间隔 400ms）。
-    private func resolveTagCover(tag: String) async -> String {
-        for attempt in 0..<2 {
-            do {
-                let list = try await searchWeb(query: SearchQuery.tagToken(tag), page: 1)
-                if let cover = list.first?.coverUrl, !cover.isEmpty {
-                    return cover
-                }
-            } catch {
-                // 失败重试或放弃
-            }
-            if attempt == 0 {
-                try? await Task.sleep(nanoseconds: 400_000_000)
+    /// 标签封面：热门排序第一，且通过当前 R-18 / R-18G 过滤；失败重试一次。
+    private func resolveTagCover(tag: String, novel: Bool = false) async -> String {
+        let settings = await MainActor.run {
+            (SettingsStore.shared.r18Enabled, SettingsStore.shared.r18gEnabled)
+        }
+        if novel {
+            return await novelPopularCover(tag: tag, r18: settings.0, r18g: settings.1) ?? ""
+        }
+        return await illustPopularCover(tag: tag, r18: settings.0, r18g: settings.1) ?? ""
+    }
+
+    private func illustPopularCover(tag: String, r18: Bool, r18g: Bool) async -> String? {
+        if await AuthManager.shared.isLoggedIn {
+            if let batch = try? await searchFiltered(
+                query: SearchQuery.tagToken(tag),
+                startPage: 1,
+                sort: 0,
+                minBookmarks: 0,
+                minViews: 0,
+                target: 30,
+                pageBudget: 1
+            ) {
+                return batch.items.first { Self.ratingAllowed(Self.ratingOf($0), r18: r18, r18g: r18g) }?.coverUrl
             }
         }
-        return ""
+        if let list = try? await searchWeb(query: SearchQuery.tagToken(tag), page: 1, sort: 0) {
+            return list.first { Self.ratingAllowed(Self.ratingOf($0), r18: r18, r18g: r18g) }?.coverUrl
+        }
+        return nil
+    }
+
+    private func novelPopularCover(tag: String, r18: Bool, r18g: Bool) async -> String? {
+        if let body = try? await appGet(PixivUrls.popularPreviewNovel(SearchQuery.tagToken(tag))) {
+            let items = NovelParsers.parseAppNovels(body).items
+            if let novel = items.first(where: { Self.ratingAllowed(Self.ratingOfTags($0.tags), r18: r18, r18g: r18g) }) {
+                return novel.coverUrl
+            }
+        }
+        if let list = try? await searchNovels(query: SearchQuery.tagToken(tag), page: 1) {
+            return list.first { Self.ratingAllowed(Self.ratingOfTags($0.tags), r18: r18, r18g: r18g) }?.coverUrl
+        }
+        return nil
+    }
+
+    nonisolated private static func ratingAllowed(_ rating: Int, r18: Bool, r18g: Bool) -> Bool {
+        rating < 1 || (r18 && (rating < 2 || r18g))
+    }
+
+    nonisolated private static func ratingOf(_ illust: Illust) -> Int {
+        if illust.xRestrict > 0 { return illust.xRestrict }
+        if illust.tags.contains(where: { $0.caseInsensitiveCompare("R-18G") == .orderedSame }) { return 2 }
+        if illust.tags.contains(where: { $0.caseInsensitiveCompare("R-18") == .orderedSame }) { return 1 }
+        return 0
+    }
+
+    nonisolated private static func ratingOfTags(_ tags: [String]) -> Int {
+        if tags.contains(where: { $0.caseInsensitiveCompare("R-18G") == .orderedSame }) { return 2 }
+        if tags.contains(where: { $0.caseInsensitiveCompare("R-18") == .orderedSame }) { return 1 }
+        return 0
     }
 
     /// 相关推荐：v2/illust/related，无需登录。
@@ -353,13 +479,20 @@ actor PixivRepository {
         request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
         request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        let (data, response) = try await session.data(for: request)
-        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-        guard (200..<300).contains(code) else {
-            if page > 1 { return RecommendBatch(items: [], nextUrl: nil) }
-            throw PixivError.message(I18n.f("搜索失败 HTTP {0}", String(describing: code)))
+        for attempt in 0..<2 {
+            let (data, response) = try await session.data(for: request)
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 429, attempt == 0 {
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                continue
+            }
+            guard (200..<300).contains(code) else {
+                if page > 1 { return RecommendBatch(items: [], nextUrl: nil) }
+                throw PixivError.http(code)
+            }
+            return PixivParsers.parseRecommendBatch(String(data: data, encoding: .utf8) ?? "")
         }
-        return PixivParsers.parseRecommendBatch(String(data: data, encoding: .utf8) ?? "")
+        throw PixivError.http(429)
     }
 
     /// 搜索排序 + 本地收藏数 / 浏览量 / 标签过滤；一页凑不够 target 条就继续往后翻（最多 pageBudget 页）。
@@ -444,11 +577,9 @@ actor PixivRepository {
     // MARK: - 网页接口（未登录可用）
 
     private func warmUp() async {
-        // 单飞：并发调用都等同一次首页请求结束，保证拿到 Cookie 后再发正式请求。
-        if let task = warmUpTask {
-            await task.value
-            return
-        }
+        // 单飞：并发调用只等一次首页请求，最多等 700ms；拿到 Cookie 后后续请求直接复用。
+        if warmUpStarted { return }
+        warmUpStarted = true
         let session = webSession
         let task = Task<Void, Never> {
             guard let target = URL(string: "https://www.pixiv.net/") else { return }
@@ -458,7 +589,8 @@ actor PixivRepository {
             _ = try? await session.data(for: request)
         }
         warmUpTask = task
-        await task.value
+        // 最多等 700ms，不等待首页请求真正结束；后面拿不到 Cookie 时正式请求自己重连。
+        try? await Task.sleep(nanoseconds: 700_000_000)
     }
 
     private func webGet(_ urlString: String, language: String = "zh-CN") async throws -> String {
@@ -468,15 +600,26 @@ actor PixivRepository {
         request.setValue("https://www.pixiv.net/", forHTTPHeaderField: "Referer")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue(language, forHTTPHeaderField: "Accept-Language")
-        let (data, response) = try await webSession.data(for: request)
-        try checkOK(response)
-        return String(data: data, encoding: .utf8) ?? ""
+        for attempt in 0..<2 {
+            let (data, response) = try await webSession.data(for: request)
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 429, attempt == 0 {
+                try? await Task.sleep(nanoseconds: 1_200_000_000)
+                continue
+            }
+            try checkOK(response)
+            return String(data: data, encoding: .utf8) ?? ""
+        }
+        throw PixivError.http(429)
     }
 
     /// 标签元信息（pixpedia 词条）+ 作品总数（网页搜索首屏 total）；封面缺图时退回搜索结果首图。
     func tagInfo(tag: String) async -> TagInfo? {
         let name = tag.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return nil }
+        if let cached = tagInfoCache[name], Date().timeIntervalSince(cached.1) < 600 {
+            return cached.0
+        }
         let language = I18n.webAcceptLanguage()
         let info: TagInfo?
         do {
@@ -493,11 +636,19 @@ actor PixivRepository {
             language: language
         )
         result.workCount = web.map { PixivParsers.parseWebSearchTotal($0) } ?? 0
-        if !(await Self.isRealCover(result.coverUrl)) {
-            // pixpedia 缺图时给「転送/Redirect」占位图（URL 看不出异常）：退到搜索结果首图
-            let fallback = web.map { PixivParsers.parseWebSearch($0).first?.coverUrl ?? "" } ?? ""
-            result.coverUrl = fallback
+        // 标签词条卡不再为封面额外发搜索请求：优先用标签墙已经缓存的封面，其次复用这次
+        // 网页搜索首图，避免点进标签时和搜索结果并发把接口打到 429。
+        let cacheKey = "i:\(name)"
+        if let cached = TagCoverCache.shared.peek(cacheKey, now: Date()) {
+            result.coverUrl = cached
+        } else if let web {
+            let fallback = PixivParsers.parseWebSearch(web).first {
+                Self.ratingAllowed(Self.ratingOf($0), r18: true, r18g: true)
+            }?.coverUrl ?? ""
+            if !fallback.isEmpty { result.coverUrl = fallback }
         }
+        if tagInfoCache.count >= 80 { tagInfoCache.removeAll() }
+        tagInfoCache[name] = (result, Date())
         return result
     }
 
@@ -578,11 +729,29 @@ actor PixivRepository {
 
     /// 小说详情 + 正文（网页，未登录可用）。
     func novelDetail(id: Int64) async -> Novel? {
+        var web: Novel?
         do {
-            return NovelParsers.parseDetail(try await webGet(PixivUrls.novelDetail(id)))
+            let html = try await webGet(PixivUrls.novelDetail(id))
+            web = NovelParsers.parseDetail(html)
         } catch {
-            return nil
+            web = nil
         }
+        if let web, !web.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return web
+        }
+        // 网页版对 R-18 小说返回 content: null；用登录态走 App 内嵌 webview 补正文。
+        if await AuthManager.shared.accessToken() != nil {
+            do {
+                let html = try await appGet(PixivUrls.appNovelWebview(id))
+                if let appNovel = NovelParsers.parseWebviewNovel(html, base: web),
+                   !appNovel.content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                    return appNovel
+                }
+            } catch {
+                // 未登录 / 账号未开 R-18 时退回网页版结果。
+            }
+        }
+        return web
     }
 
     /// 作品详情（网页，未登录可用）。
@@ -681,16 +850,50 @@ actor PixivRepository {
 
     /// 画师的作品列表（app-api，需登录；未登录返回空）。
     func userIllusts(userId: Int64) async -> [Illust] {
-        guard let token = await AuthManager.shared.accessToken() else { return [] }
+        (try? await userIllustsBatch(userId: userId))?.items ?? []
+    }
+
+    /// 画师的作品批次：`next_url` 续页，登录后才有。
+    func userIllustsBatch(userId: Int64, nextUrl: String? = nil) async throws -> RecommendBatch {
+        guard let token = await AuthManager.shared.accessToken() else {
+            throw PixivError.http(401)
+        }
+        var request = URLRequest(url: try url(PixivUrls.userIllusts(userId, nextUrl: nextUrl)))
+        request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        let (data, response) = try await session.data(for: request)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw PixivError.http(code) }
+        return PixivParsers.parseRecommendBatch(String(data: data, encoding: .utf8) ?? "")
+    }
+
+    /// 画师小说 id（网页 profile/all，未登录可用）。
+    func userNovelIds(userId: Int64) async -> [Int64] {
+        guard userId > 0 else { return [] }
         do {
-            var request = URLRequest(url: try url(PixivUrls.userIllusts(userId)))
-            request.setValue(Self.webUA, forHTTPHeaderField: "User-Agent")
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-            let (data, response) = try await session.data(for: request)
-            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-                return []
+            return NovelParsers.parseUserNovelIds(
+                try await webGet(PixivUrls.userWorkIds(userId), language: I18n.webAcceptLanguage())
+            )
+        } catch {
+            return []
+        }
+    }
+
+    /// 画师小说批量详情（网页，未登录可用），保持传入 id 顺序。
+    func userNovels(userId: Int64, ids: [Int64]) async -> [Novel] {
+        guard userId > 0, !ids.isEmpty else { return [] }
+        do {
+            let body = try await webGet(
+                PixivUrls.userNovels(userId, ids: ids),
+                language: I18n.webAcceptLanguage()
+            )
+            return NovelParsers.parseUserNovels(body, ids: ids).map { novel in
+                guard novel.userId == 0 else { return novel }
+                var copy = novel
+                copy.userId = userId
+                return copy
             }
-            return PixivParsers.parseAppRanking(String(data: data, encoding: .utf8) ?? "")
         } catch {
             return []
         }
@@ -753,36 +956,10 @@ actor PixivRepository {
         }
     }
 
-    /// 未登录也能用的标签墙：固定一批热门标签，并发（最多 4 路）取搜索结果首图当缩略图。
-    func fallbackTags(limit: Int) async -> [RecommendedTag] {
-        let seeds = Array(Self.tagSeeds.prefix(max(limit, 0)))
-        guard !seeds.isEmpty else { return [] }
-        return await withTaskGroup(of: (Int, RecommendedTag).self) { group in
-            var next = 0
-            let workers = min(4, seeds.count)
-            func addNext() {
-                guard next < seeds.count else { return }
-                let index = next
-                let tag = seeds[index]
-                next += 1
-                group.addTask { [self] in
-                    let cover: Illust?
-                    do {
-                        cover = try await self.searchWeb(query: SearchQuery.tagToken(tag), page: 1).first
-                    } catch {
-                        cover = nil
-                    }
-                    return (index, RecommendedTag(tag: tag, thumbUrl: cover?.thumbUrl ?? "", bookmarkCount: cover?.bookmarkCount ?? 0))
-                }
-            }
-            for _ in 0..<workers { addNext() }
-            var out = [RecommendedTag?](repeating: nil, count: seeds.count)
-            while let (index, item) = await group.next() {
-                out[index] = item
-                addNext()
-            }
-            return out.compactMap { $0 }
-        }
+    /// 未登录也能用的标签墙：只返回固定热门标签名，封面由页面延迟补。
+    func fallbackTags(limit: Int, novel: Bool = false) async -> [RecommendedTag] {
+        let seeds = (novel ? Self.novelTagSeeds : Self.tagSeeds).prefix(max(limit, 0))
+        return seeds.map { RecommendedTag(tag: $0, thumbUrl: "", bookmarkCount: 0) }
     }
 
     // MARK: - 工具

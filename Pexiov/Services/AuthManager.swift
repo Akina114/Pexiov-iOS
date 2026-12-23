@@ -22,6 +22,7 @@ final class AuthManager: ObservableObject {
     private var codeVerifier = ""
     private var webAuthSession: ASWebAuthenticationSession?
     private var refreshTask: Task<String?, Never>?
+    private var premiumRefreshAt: Date?
     private let presenter = WebAuthPresenter()
 
     private init() {
@@ -109,8 +110,10 @@ final class AuthManager: ObservableObject {
     }
 
     /// 读取当前账号最新会员状态，不把本地缓存当作权限真相（对齐原版 refreshPremiumStatus）。
+    /// 60 秒内复用刚拉到的结果，避免每次搜索都额外打一次 user/detail。
     func refreshPremiumStatus() async -> Bool? {
         guard isLoggedIn, let token = await accessToken(), userId > 0 else { return nil }
+        if let at = premiumRefreshAt, Date().timeIntervalSince(at) < 60 { return isPremium }
         guard let url = URL(string: "https://app-api.pixiv.net/v1/user/detail?user_id=\(userId)&filter=for_android") else {
             return nil
         }
@@ -137,6 +140,7 @@ final class AuthManager: ObservableObject {
                 return nil
             }
             isPremium = premium
+            premiumRefreshAt = Date()
             defaults.set(premium, forKey: PrefsKeys.isPremium)
             var updated = accountInfo
             updated.premium = premium
@@ -242,6 +246,7 @@ final class AuthManager: ObservableObject {
         userName = ""
         userId = 0
         isPremium = false
+        premiumRefreshAt = nil
         accountInfo = AccountInfo()
         userAvatar = ""
     }
@@ -323,6 +328,7 @@ final class AuthManager: ObservableObject {
         userName = token.userName
         userId = token.userId
         isPremium = token.isPremium
+        premiumRefreshAt = Date()
         accountInfo = info
         userAvatar = avatar
     }
