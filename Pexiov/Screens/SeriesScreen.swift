@@ -125,7 +125,13 @@ struct SeriesScreen: View {
             } else if let problem {
                 SeriesCaption(text: problem)
                 FlatTextButton(text: I18n.t("重试"), fullWidth: true) {
-                    Task { await loadMore() }
+                    Task {
+                        if page == nil {
+                            await reload()
+                        } else {
+                            await loadMore()
+                        }
+                    }
                 }
             } else if page?.nextUrl != nil {
                 if rows.isEmpty {
