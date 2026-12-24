@@ -164,6 +164,40 @@ public enum PixivisionParsers {
     }
 }
 
+/// 特辑正文里的 pixiv 作品块（`am__work`）：标题 + 画师 + 作品图，渲染成作品卡。
+public struct ArticleWork: Hashable, Sendable {
+    public var artworkId: Int64
+    public var title: String
+    public var artistId: Int64
+    public var artistName: String
+    public var imageUrl: String
+    public var avatarUrl: String
+
+    public init(
+        artworkId: Int64,
+        title: String,
+        artistId: Int64,
+        artistName: String,
+        imageUrl: String,
+        avatarUrl: String = ""
+    ) {
+        self.artworkId = artworkId
+        self.title = title
+        self.artistId = artistId
+        self.artistName = artistName
+        self.imageUrl = imageUrl
+        self.avatarUrl = avatarUrl
+    }
+
+    public var artworkUrl: String {
+        "https://www.pixiv.net/artworks/\(artworkId)"
+    }
+
+    public var artistUrl: String {
+        artistId > 0 ? "https://www.pixiv.net/users/\(artistId)" : ""
+    }
+}
+
 /// 正文节点：只保留排版需要的语义，站点换样式也不影响渲染。
 public enum ArticleNode: Hashable, Sendable {
     case heading(level: Int, text: String)
@@ -172,20 +206,29 @@ public enum ArticleNode: Hashable, Sendable {
     case bullet(String)
     case image(url: String)
     case link(text: String, url: String)
+    case work(ArticleWork)
 }
 
-/// 抓下来的文章：标题 + 按顺序的节点 + 本文标签。
+/// 抓下来的文章：标题 + 按顺序的节点 + 本文标签 + 底部相关特辑。
 public struct ArticleContent: Hashable, Sendable {
     public var title: String
     public var url: String
     public var nodes: [ArticleNode]
     public var tags: [String]
+    public var related: [PixivisionItem]
 
-    public init(title: String, url: String, nodes: [ArticleNode], tags: [String] = []) {
+    public init(
+        title: String,
+        url: String,
+        nodes: [ArticleNode],
+        tags: [String] = [],
+        related: [PixivisionItem] = []
+    ) {
         self.title = title
         self.url = url
         self.nodes = nodes
         self.tags = tags
+        self.related = related
     }
 }
 
@@ -201,6 +244,31 @@ public enum ArticleHtmlParser {
     private static let tagAnchorRegex = try! NSRegularExpression(pattern: "<a[^>]*href=\"([^\"]+)\"[^>]*>(.*?)</a>", options: [.dotMatchesLineSeparators])
     private static let scriptRegex = try! NSRegularExpression(pattern: "<script[\\s\\S]*?</script>", options: [.caseInsensitive])
     private static let styleRegex = try! NSRegularExpression(pattern: "<style[\\s\\S]*?</style>", options: [.caseInsensitive])
+    private static let articleItemRegex = try! NSRegularExpression(
+        pattern: "<div[^>]*class=\"[^\"]*article-item _feature-article-body__([a-z_]+)[^\"]*\"[^>]*>",
+        options: [.caseInsensitive]
+    )
+    private static let imgTagRegex = try! NSRegularExpression(pattern: "<img[^>]+>", options: [.caseInsensitive])
+    private static let workTitleRegex = try! NSRegularExpression(
+        pattern: "<h3[^>]*class=\"[^\"]*am__work__title[^\"]*\"[^>]*>.*?<a[^>]*>(.*?)</a>",
+        options: [.dotMatchesLineSeparators, .caseInsensitive]
+    )
+    private static let workArtistRegex = try! NSRegularExpression(
+        pattern: "<p[^>]*class=\"[^\"]*am__work__user-name[^\"]*\"[^>]*>.*?<a[^>]*>(.*?)</a>",
+        options: [.dotMatchesLineSeparators, .caseInsensitive]
+    )
+    private static let artworkIdRegex = try! NSRegularExpression(pattern: "/artworks/(\\d+)")
+    private static let userIdRegex = try! NSRegularExpression(pattern: "/users/(\\d+)")
+    private static let articleIdRegex = try! NSRegularExpression(pattern: "/a/(\\d+)")
+    private static let relatedCardRegex = try! NSRegularExpression(
+        pattern: "<article class=\"_article-related-card-test\">(.*?)</article>",
+        options: [.dotMatchesLineSeparators, .caseInsensitive]
+    )
+    private static let relatedTitleRegex = try! NSRegularExpression(
+        pattern: "<h4[^>]*class=\"[^\"]*arrct__title[^\"]*\"[^>]*>.*?<a[^>]*>(.*?)</a>",
+        options: [.dotMatchesLineSeparators, .caseInsensitive]
+    )
+    private static let relatedHrefRegex = try! NSRegularExpression(pattern: "href=\"([^\"]+)\"")
 
     private static let decorativeMarks = ["mark", "logo", "icon", "effect", "placeholder", "loading", "avatar"]
     private static let blockTags: Set<String> = [
@@ -216,7 +284,13 @@ public enum ArticleHtmlParser {
         } else {
             title = ""
         }
-        return ArticleContent(title: title, url: url, nodes: parse(html: html, baseUrl: url), tags: parseTags(html))
+        return ArticleContent(
+            title: title,
+            url: url,
+            nodes: parse(html: html, baseUrl: url),
+            tags: parseTags(html),
+            related: parseRelated(html, baseUrl: url)
+        )
     }
 
     public static func parseTags(_ html: String) -> [String] {
@@ -255,9 +329,87 @@ public enum ArticleHtmlParser {
     }
 
     public static func parse(html: String, baseUrl: String) -> [ArticleNode] {
-        let region = articleRegion(html)
-        var body = region
-        // script / style 块整块去掉
+        let body = stripScriptsAndStyles(articleRegion(html))
+        let ns = body as NSString
+        let items = articleItemRegex.matches(in: body, range: NSRange(location: 0, length: ns.length))
+        var out: [ArticleNode] = []
+        var cursor = 0
+        for (offset, item) in items.enumerated() {
+            let start = item.range.location
+            if start > cursor {
+                let fragment = ns.substring(with: NSRange(location: cursor, length: start - cursor))
+                out.append(contentsOf: parseFragment(fragment, baseUrl: baseUrl))
+            }
+            let end = offset + 1 < items.count ? items[offset + 1].range.location : ns.length
+            let block = ns.substring(with: NSRange(location: start, length: end - start))
+            let kind = ns.substring(with: item.range(at: 1)).lowercased()
+            switch kind {
+            case "article_thumbnail":
+                // 封面已在页面顶部展示，正文里的 eyecatch 不再重复渲染。
+                break
+            case "pixiv_illust":
+                if let work = parseWork(block, baseUrl: baseUrl) {
+                    out.append(.work(work))
+                } else {
+                    out.append(contentsOf: parseFragment(block, baseUrl: baseUrl))
+                }
+            default:
+                out.append(contentsOf: parseFragment(block, baseUrl: baseUrl))
+            }
+            cursor = end
+        }
+        if cursor < ns.length {
+            let tail = ns.substring(with: NSRange(location: cursor, length: ns.length - cursor))
+            out.append(contentsOf: parseFragment(tail, baseUrl: baseUrl))
+        }
+        var distinct: [ArticleNode] = []
+        for node in out where distinct.last != node {
+            distinct.append(node)
+        }
+        return stripSignupPromo(distinct)
+    }
+
+    /// 去掉 Pixivision 正文末尾自带的 pixiv 注册推广块（标题 + logo 图 + 文案 + 注册链接）。
+    private static func stripSignupPromo(_ nodes: [ArticleNode]) -> [ArticleNode] {
+        var result = nodes
+        var index = result.count - 1
+        while index >= 0 {
+            guard case .link(_, let url) = result[index], url.contains("accounts.pixiv.net/signup") else {
+                index -= 1
+                continue
+            }
+            var start = index
+            let lower = max(0, index - 6)
+            if index > lower {
+                for candidate in stride(from: index - 1, through: lower, by: -1) {
+                    if case .heading(_, let text) = result[candidate], text.lowercased().contains("pixiv") {
+                        start = candidate
+                        break
+                    }
+                }
+            }
+            if start == index {
+                var cursor = index
+                backward: while cursor > 0 {
+                    switch result[cursor - 1] {
+                    case .image(let imageUrl) where imageUrl.contains("798978602.png"):
+                        cursor -= 1
+                    case .text(let text) where text.lowercased().contains("pixiv") || text.contains("注册"):
+                        cursor -= 1
+                    default:
+                        break backward
+                    }
+                }
+                start = cursor
+            }
+            result.removeSubrange(start...index)
+            index = start - 1
+        }
+        return result
+    }
+
+    private static func stripScriptsAndStyles(_ html: String) -> String {
+        var body = html
         let mutable = NSMutableString(string: body)
         for regex in [scriptRegex, styleRegex] {
             let matches = regex.matches(in: body, range: NSRange(location: 0, length: (body as NSString).length))
@@ -266,6 +418,10 @@ public enum ArticleHtmlParser {
             }
             body = mutable as String
         }
+        return body
+    }
+
+    private static func parseFragment(_ body: String, baseUrl: String) -> [ArticleNode] {
         let ns = body as NSString
         var out: [ArticleNode] = []
         let buffer = NSMutableString()
@@ -349,11 +505,86 @@ public enum ArticleHtmlParser {
             }
         }
         flushText(buffer, into: &out)
-        var distinct: [ArticleNode] = []
-        for node in out where distinct.last != node {
-            distinct.append(node)
+        return out
+    }
+
+    /// 解析 `am__work` 作品块；字段不全时返回 nil，由调用方回退到通用解析。
+    private static func parseWork(_ block: String, baseUrl: String) -> ArticleWork? {
+        guard let artworkId = firstIntCapture(artworkIdRegex, in: block), artworkId > 0,
+              let titleRaw = firstCapture(workTitleRegex, in: block),
+              let workImage = imageSrc(in: block, className: "am__work__illust"),
+              !workImage.isEmpty else {
+            return nil
         }
-        return distinct
+        let title = PixivisionParsers.clean(titleRaw)
+        guard !title.isEmpty else { return nil }
+        let artistName = firstCapture(workArtistRegex, in: block).map { PixivisionParsers.clean($0) } ?? ""
+        let artistId = firstIntCapture(userIdRegex, in: block) ?? 0
+        let avatar = imageSrc(in: block, className: "am__work__uesr-icon") ?? ""
+        return ArticleWork(
+            artworkId: artworkId,
+            title: title,
+            artistId: artistId,
+            artistName: artistName,
+            imageUrl: absolute(workImage, base: baseUrl),
+            avatarUrl: avatar.isEmpty ? "" : absolute(avatar, base: baseUrl)
+        )
+    }
+
+    /// 解析正文底部的 `_related-articles` 卡片列表；按 id 去重，最多 12 条。
+    private static func parseRelated(_ html: String, baseUrl: String) -> [PixivisionItem] {
+        guard let marker = html.range(of: "class=\"_related-articles\"")?.lowerBound else { return [] }
+        let region = String(html[marker...])
+        let ns = region as NSString
+        var items: [PixivisionItem] = []
+        var seen = Set<Int64>()
+        for match in relatedCardRegex.matches(in: region, range: NSRange(location: 0, length: ns.length)) {
+            guard match.numberOfRanges > 1 else { continue }
+            let block = ns.substring(with: match.range(at: 1))
+            let blockNs = block as NSString
+            let full = NSRange(location: 0, length: blockNs.length)
+            guard let idMatch = articleIdRegex.firstMatch(in: block, range: full),
+                  idMatch.numberOfRanges > 1,
+                  let id = Int64(blockNs.substring(with: idMatch.range(at: 1))),
+                  seen.insert(id).inserted else { continue }
+            guard let titleRaw = firstCapture(relatedTitleRegex, in: block) else { continue }
+            let title = PixivisionParsers.clean(titleRaw)
+            guard !title.isEmpty else { continue }
+            let href = firstCapture(relatedHrefRegex, in: block).map { absolute($0, base: baseUrl) } ?? ""
+            let url = href.contains("/a/\(id)") ? href : "\(pixivisionRoot(baseUrl))/a/\(id)"
+            let cover = imageSrc(in: block, className: "thm__image").map { absolute($0, base: baseUrl) } ?? ""
+            items.append(PixivisionItem(id: id, title: title, category: "", coverUrl: cover, url: url))
+            if items.count >= 12 { break }
+        }
+        return items
+    }
+
+    private static func pixivisionRoot(_ baseUrl: String) -> String {
+        if let range = baseUrl.range(of: "^(https?://[^/]+/[a-z]{2}(?:-[a-z]{2,4})?)", options: .regularExpression) {
+            return String(baseUrl[range])
+        }
+        if let range = baseUrl.range(of: "^(https?://[^/]+)", options: .regularExpression) {
+            return String(baseUrl[range])
+        }
+        return "https://www.pixivision.net/zh"
+    }
+
+    private static func imageSrc(in block: String, className: String) -> String? {
+        let ns = block as NSString
+        for match in imgTagRegex.matches(in: block, range: NSRange(location: 0, length: ns.length)) {
+            let tag = ns.substring(with: match.range)
+            let cls = firstCapture(classRegex, in: tag)?.lowercased() ?? ""
+            guard cls.contains(className) else { continue }
+            if let src = firstCapture(imgSrcRegex, in: tag) {
+                return src.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        return nil
+    }
+
+    private static func firstIntCapture(_ regex: NSRegularExpression, in text: String) -> Int64? {
+        guard let raw = firstCapture(regex, in: text) else { return nil }
+        return Int64(raw)
     }
 
     // MARK: - 内部
@@ -389,7 +620,7 @@ public enum ArticleHtmlParser {
             let start = before.range(of: "<", options: .backwards)?.lowerBound ?? html.startIndex
             let after = html[start...]
             var end = html.endIndex
-            for closer in ["</main>", "<footer", "</article>"] {
+            for closer in ["class=\"_related-articles\"", "</main>", "<footer", "</article>"] {
                 if let range = after.range(of: closer), range.lowerBound > start, range.lowerBound < end {
                     end = range.lowerBound
                 }
@@ -399,7 +630,7 @@ public enum ArticleHtmlParser {
         guard let bodyRange = html.range(of: "<body", options: .caseInsensitive) else { return html }
         let after = html[bodyRange.lowerBound...]
         var end = html.endIndex
-        for closer in ["</main>", "<footer", "</article>"] {
+        for closer in ["class=\"_related-articles\"", "</main>", "<footer", "</article>"] {
             if let range = after.range(of: closer), range.lowerBound < end {
                 end = range.lowerBound
             }

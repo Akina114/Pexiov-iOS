@@ -13,10 +13,12 @@ struct PixivisionDetailScreen: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.pexMetrics) private var metrics
+    @Environment(\.displayScale) private var displayScale
     @State private var content: ArticleContent?
     @State private var loading = true
     @State private var scrollOffset: CGFloat = 0
-    @State private var openingIllust = false
+    @State private var openingArtworkId: Int64?
+    @StateObject private var toast = ToastPresenter()
 
     private let repository = PixivRepository.shared
 
@@ -30,7 +32,17 @@ struct PixivisionDetailScreen: View {
     }
 
     private var tags: [String] { content?.tags ?? [] }
-    private var nodes: [ArticleNode] { content?.nodes ?? [] }
+    private var nodes: [ArticleNode] {
+        let all = content?.nodes ?? []
+        guard !item.coverUrl.isEmpty else { return all }
+        return all.filter { node in
+            if case .image(let url) = node, url == item.coverUrl { return false }
+            return true
+        }
+    }
+    private var related: [PixivisionItem] {
+        (content?.related ?? []).filter { $0.id != item.id }
+    }
     private var mangaFeature: Bool {
         MangaTags.isManga(item.category) || MangaTags.anyManga(tags)
     }
@@ -47,31 +59,45 @@ struct PixivisionDetailScreen: View {
             .ignoresSafeArea(edges: .top)
             .allowsHitTesting(false)
 
-            ScrollView(showsIndicators: false) {
-                LazyVStack(alignment: .leading, spacing: 14) {
-                    ScrollOffsetReporter()
-                    cover
-                    titleSection
-                    if !tags.isEmpty {
-                        tagSection
+            ScrollViewReader { proxy in
+                ScrollView(showsIndicators: false) {
+                    LazyVStack(alignment: .leading, spacing: 14) {
+                        ScrollOffsetReporter()
+                        cover
+                        titleSection
+                        if !tags.isEmpty {
+                            tagSection
+                        }
+                        if loading {
+                            articleSkeleton
+                        } else if nodes.isEmpty {
+                            failedSection
+                        }
+                        ForEach(Array(nodes.enumerated()), id: \.offset) { _, node in
+                            nodeView(node)
+                        }
+                        if !nodes.isEmpty {
+                            sourceButton
+                        }
+                        if !related.isEmpty {
+                            relatedSection
+                                .id("pixivision-related")
+                        }
+                        Spacer().frame(height: 20)
                     }
-                    if loading {
-                        articleSkeleton
-                    } else if nodes.isEmpty {
-                        failedSection
-                    }
-                    ForEach(Array(nodes.enumerated()), id: \.offset) { _, node in
-                        nodeView(node)
-                    }
-                    if !nodes.isEmpty {
-                        sourceButton
-                    }
-                    Spacer().frame(height: 20)
+                    .padding(.horizontal, 16)
+                    .padding(.top, DetailLayout.contentTopPadding(showLargeTitle: false, hasOverlayBar: true))
                 }
-                .padding(.horizontal, 16)
-                .padding(.top, DetailLayout.contentTopPadding(showLargeTitle: false, hasOverlayBar: true))
+                .trackScrollOffset { scrollOffset = $0 }
+                .task(id: content?.related.count) {
+                    #if DEBUG
+                    guard UserDefaults.standard.bool(forKey: "pexiovPixivisionBottom"),
+                          content?.related.isEmpty == false else { return }
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                    proxy.scrollTo("pixivision-related", anchor: .bottom)
+                    #endif
+                }
             }
-            .trackScrollOffset { scrollOffset = $0 }
 
             DetailTopBar(
                 title: title,
@@ -79,20 +105,36 @@ struct PixivisionDetailScreen: View {
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() },
                 trailing: AnyView(
-                    ShareLink(item: "\(title)\n\(url)") {
+                    Menu {
+                        ShareLink(item: "\(title)\n\(url)") {
+                            Label(I18n.t("分享"), systemImage: "square.and.arrow.up")
+                        }
+                        Button {
+                            UIPasteboard.general.string = url
+                            Haptics.shared.impact(.light)
+                            toast.show(I18n.t("已复制链接"))
+                        } label: {
+                            Label(I18n.t("复制链接"), systemImage: "link")
+                        }
+                        if let target = URL(string: url) {
+                            Link(destination: target) {
+                                Label(I18n.t("在浏览器打开"), systemImage: "safari")
+                            }
+                        }
+                    } label: {
                         Image(systemName: "square.and.arrow.up")
                             .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(colors.onSurface)
                             .frame(width: 40, height: 40)
                             .contentShape(Circle())
                     }
-                    .buttonStyle(.plain)
                     .pexiovGlass(Circle())
                     .accessibilityLabel(I18n.t("分享特辑"))
                 )
             )
             .frame(maxWidth: .infinity, alignment: .top)
         }
+        .modifier(ToastOverlay(presenter: toast))
         .task(id: url) {
             loading = true
             content = await PixivisionService.shared.fetchArticle(url: url)
@@ -107,13 +149,13 @@ struct PixivisionDetailScreen: View {
 
     private var cover: some View {
         let coverWidth = max(1, metrics.contentWidth - 32)
-        return RemoteImage(url: item.coverUrl, contentMode: .fill) {
+        return RemoteImage(url: item.coverUrl, contentMode: .fill, maxPixel: Int(coverWidth * displayScale)) {
             ZStack {
                 colors.surfaceVariant
                 TilePulseOverlay(isDark: colorScheme == .dark)
             }
         }
-        .frame(width: coverWidth, height: coverWidth * 10 / 16)
+        .frame(width: coverWidth, height: coverWidth * 9 / 16)
         .clipped()
         .overlay(alignment: .top) {
             LinearGradient(
@@ -249,16 +291,43 @@ struct PixivisionDetailScreen: View {
     }
 
     private var articleSkeleton: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            ForEach(Array([18, 13, 13, 13, 13].enumerated()), id: \.offset) { index, height in
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(colors.surfaceVariant.opacity(0.72))
-                    .frame(height: height)
-                    .frame(maxWidth: index == 4 ? 220 : .infinity, alignment: .leading)
-                    .overlay(alignment: .leading) {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(Array([18, 13, 13, 13, 13].enumerated()), id: \.offset) { index, height in
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(colors.surfaceVariant.opacity(0.72))
+                        .frame(height: height)
+                        .frame(maxWidth: index == 4 ? 220 : .infinity, alignment: .leading)
+                        .overlay(alignment: .leading) {
+                            TilePulseOverlay(isDark: colorScheme == .dark)
+                                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        }
+                }
+            }
+            ForEach(0..<2, id: \.self) { _ in
+                VStack(spacing: 0) {
+                    ZStack {
+                        colors.surfaceVariant.opacity(0.72)
                         TilePulseOverlay(isDark: colorScheme == .dark)
-                            .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                     }
+                    .frame(height: 240)
+                    VStack(alignment: .leading, spacing: 8) {
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(colors.surfaceVariant.opacity(0.72))
+                            .frame(width: 180, height: 14)
+                        RoundedRectangle(cornerRadius: 4, style: .continuous)
+                            .fill(colors.surfaceVariant.opacity(0.72))
+                            .frame(width: 110, height: 11)
+                    }
+                    .padding(12)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .background(colors.card)
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 20, style: .continuous)
+                        .stroke(colors.outline.opacity(colorScheme == .dark ? 0.20 : 0.08), lineWidth: 0.8)
+                )
             }
         }
         .padding(.vertical, 4)
@@ -285,31 +354,57 @@ struct PixivisionDetailScreen: View {
 
     private var sourceButton: some View {
         Button {
+            Haptics.shared.impact(.light)
             if let target = URL(string: url) { openURL(target) }
         } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "safari")
-                    .font(.system(size: 14, weight: .medium))
-                Text(I18n.t("原文：pixivision"))
-                    .font(.system(size: 13, weight: .medium))
-                Spacer(minLength: 0)
-                Image(systemName: "arrow.up.right")
-                    .font(.system(size: 12, weight: .semibold))
+            NexioCard(cornerRadius: 20, padding: 14) {
+                HStack(spacing: 8) {
+                    Image(systemName: "safari")
+                        .font(.system(size: 14, weight: .medium))
+                    Text(I18n.t("原文：pixivision"))
+                        .font(.system(size: 13, weight: .medium))
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 12, weight: .semibold))
+                }
+                .foregroundStyle(colors.primary)
             }
-            .foregroundStyle(colors.primary)
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(colors.card)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .stroke(colors.outline.opacity(0.12), lineWidth: 0.8)
-            )
         }
         .buttonStyle(.plain)
         .padding(.top, 4)
+    }
+
+    private var relatedSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 7) {
+                Image(systemName: "sparkles")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(colors.primary)
+                Text(I18n.t("相关特辑"))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(colors.onSurface)
+                Spacer(minLength: 0)
+                Text("\(related.count)")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(colors.onSurfaceVariant)
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(Capsule().fill(colors.surfaceVariant.opacity(0.8)))
+            }
+            .padding(.horizontal, 4)
+            .padding(.top, 4)
+            ScrollView(.horizontal, showsIndicators: false) {
+                LazyHStack(spacing: 10) {
+                    ForEach(related) { item in
+                        RelatedFeatureCard(item: item) {
+                            router.push(.pixivision(item))
+                        }
+                    }
+                }
+                .padding(.horizontal, 2)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
@@ -319,10 +414,10 @@ struct PixivisionDetailScreen: View {
             HStack(alignment: .top, spacing: 10) {
                 RoundedRectangle(cornerRadius: 2, style: .continuous)
                     .fill(colors.primary)
-                    .frame(width: 4, height: level <= 2 ? 23 : 19)
+                    .frame(width: 4, height: level <= 2 ? 22 : 18)
                     .padding(.top, 3)
                 Text(text)
-                    .font(.system(size: level <= 2 ? 21 : 17, weight: .bold))
+                    .font(.system(size: level <= 2 ? 20 : 16, weight: .bold))
                     .foregroundStyle(colors.onSurface)
                     .lineSpacing(3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -333,7 +428,7 @@ struct PixivisionDetailScreen: View {
         case .text(let text):
             Text(text)
                 .font(.system(size: 15))
-                .foregroundStyle(colors.onSurface.opacity(0.88))
+                .foregroundStyle(colors.onSurface.opacity(0.9))
                 .lineSpacing(6)
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -354,7 +449,7 @@ struct PixivisionDetailScreen: View {
             .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .fill(colors.surfaceVariant.opacity(0.46))
             )
         case .bullet(let text):
@@ -379,57 +474,83 @@ struct PixivisionDetailScreen: View {
                 Haptics.shared.impact(.light)
                 openLink(url)
             } label: {
-                HStack(spacing: 12) {
-                    ZStack {
-                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                            .fill(colors.primaryContainer)
-                        Image(systemName: "arrow.up.right")
-                            .font(.system(size: 13, weight: .semibold))
-                            .foregroundStyle(colors.primary)
+                NexioCard(cornerRadius: 20, padding: 12) {
+                    HStack(spacing: 12) {
+                        ZStack {
+                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                .fill(colors.primaryContainer)
+                            Image(systemName: linkIcon(url))
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(colors.primary)
+                        }
+                        .frame(width: 36, height: 36)
+                        Text(text)
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(colors.onSurface)
+                            .lineLimit(3)
+                            .multilineTextAlignment(.leading)
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 12, weight: .semibold))
+                            .foregroundStyle(colors.onSurfaceVariant)
                     }
-                    .frame(width: 34, height: 34)
-                    Text(text)
-                        .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(colors.onSurface)
-                        .lineLimit(3)
-                        .multilineTextAlignment(.leading)
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(colors.onSurfaceVariant)
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .background(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .fill(colors.card)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(colors.outline.opacity(0.10), lineWidth: 0.8)
-                )
             }
             .buttonStyle(.plain)
+        case .work(let work):
+            ArticleWorkCard(
+                work: work,
+                opening: openingArtworkId == work.artworkId,
+                onOpenArtwork: { openWork(work) },
+                onOpenArtist: { openArtist(work) }
+            )
+        }
+    }
+
+    private func linkIcon(_ raw: String) -> String {
+        switch PixivLink.parse(raw) {
+        case .artwork: return "photo"
+        case .user: return "person"
+        case .tag: return "number"
+        case .pixivision: return "sparkles"
+        default: return "arrow.up.right"
         }
     }
 
     private func openLink(_ raw: String) {
         switch PixivLink.parse(raw) {
         case .artwork(let id):
-            guard !openingIllust else { return }
-            openingIllust = true
-            Task {
-                let illust = await repository.illustDetail(id: id)
-                openingIllust = false
-                if let illust {
-                    router.pushDetail(illust)
-                } else if let target = URL(string: raw) {
-                    openURL(target)
-                }
-            }
+            openWork(id: id, fallback: raw)
+        case .user(let id):
+            router.push(.user(id))
+        case .tag(let tag):
+            openTag(tag)
         default:
             if let target = URL(string: raw) { openURL(target) }
         }
+    }
+
+    private func openWork(_ work: ArticleWork) {
+        openWork(id: work.artworkId, fallback: work.artworkUrl)
+    }
+
+    private func openWork(id: Int64, fallback: String) {
+        guard openingArtworkId == nil else { return }
+        openingArtworkId = id
+        Task {
+            let illust = await repository.illustDetail(id: id)
+            openingArtworkId = nil
+            if let illust {
+                router.pushDetail(illust)
+            } else if let target = URL(string: fallback) {
+                openURL(target)
+            }
+        }
+    }
+
+    private func openArtist(_ work: ArticleWork) {
+        guard work.artistId > 0 else { return }
+        router.push(.user(work.artistId))
     }
 
     private func openTag(_ tag: String) {
@@ -445,7 +566,13 @@ private struct ArticleImageView: View {
     let url: String
     @Environment(\.pexiovColors) private var colors
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.pexMetrics) private var metrics
+    @Environment(\.displayScale) private var displayScale
     @State private var image: UIImage?
+
+    private var maxPixel: Int {
+        min(1200, max(360, Int(metrics.contentWidth * displayScale)))
+    }
 
     var body: some View {
         Group {
@@ -458,9 +585,9 @@ private struct ArticleImageView: View {
                     .aspectRatio(ratio, contentMode: .fit)
                     .frame(maxWidth: .infinity)
                     .frame(maxHeight: 560)
-                    .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .overlay(
-                        RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        RoundedRectangle(cornerRadius: 20, style: .continuous)
                             .stroke(colors.onSurface.opacity(colorScheme == .dark ? 0.12 : 0.06), lineWidth: 0.8)
                     )
                     .shadow(
@@ -476,17 +603,237 @@ private struct ArticleImageView: View {
                 }
                 .aspectRatio(16.0 / 9.0, contentMode: .fit)
                 .frame(maxWidth: .infinity)
-                .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
         }
-        .task(id: url) {
-            if let cached = ImageLoader.cachedImage(for: url) {
+        .task(id: "\(url)#\(maxPixel)") {
+            if let cached = ImageLoader.cachedImage(for: url, maxPixel: maxPixel) {
                 image = cached
                 return
             }
-            if let loaded = await ImageLoader.shared.image(for: url)?.value, !Task.isCancelled {
+            if let loaded = await ImageLoader.shared.image(for: url, maxPixel: maxPixel)?.value, !Task.isCancelled {
                 image = loaded
             }
+        }
+    }
+}
+
+/// 底部相关特辑卡片：16:9 封面 + 标题，点击进入另一篇特辑。
+@MainActor
+private struct RelatedFeatureCard: View {
+    let item: PixivisionItem
+    let onOpen: () -> Void
+
+    @Environment(\.pexiovColors) private var colors
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
+
+    private let cardWidth: CGFloat = 248
+
+    var body: some View {
+        Button {
+            Haptics.shared.impact(.light)
+            onOpen()
+        } label: {
+            NexioCard(cornerRadius: 20, padding: 0) {
+                VStack(spacing: 0) {
+                    RemoteImage(
+                        url: item.coverUrl,
+                        contentMode: .fill,
+                        maxPixel: Int(cardWidth * displayScale)
+                    ) {
+                        ZStack {
+                            colors.surfaceVariant
+                            TilePulseOverlay(isDark: colorScheme == .dark)
+                        }
+                    }
+                    .frame(width: cardWidth, height: cardWidth * 9 / 16)
+                    .clipped()
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(item.title)
+                            .font(.system(size: 13.5, weight: .semibold))
+                            .foregroundStyle(colors.onSurface)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                            .frame(height: 34, alignment: .topLeading)
+                        HStack(spacing: 5) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 9, weight: .semibold))
+                            Text("pixivision")
+                                .font(.system(size: 10, weight: .semibold))
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(colors.onSurfaceVariant.opacity(0.7))
+                        }
+                        .foregroundStyle(colors.primary)
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 9)
+                    .frame(width: cardWidth, alignment: .leading)
+                }
+            }
+            .frame(width: cardWidth)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(item.title)
+    }
+}
+
+/// 特辑里的作品卡：完整插画 + 标题 + 画师，点图/标题进作品详情，点画师进画师页。
+@MainActor
+private struct ArticleWorkCard: View {
+    let work: ArticleWork
+    let opening: Bool
+    let onOpenArtwork: () -> Void
+    let onOpenArtist: () -> Void
+
+    @Environment(\.pexiovColors) private var colors
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
+    @Environment(\.pexMetrics) private var metrics
+    @State private var image: UIImage?
+
+    private var maxPixel: Int {
+        min(1200, max(360, Int(metrics.contentWidth * displayScale)))
+    }
+
+    private var ratio: CGFloat {
+        guard let image, image.size.width > 0, image.size.height > 0 else { return 0.72 }
+        return image.size.width / image.size.height
+    }
+
+    /// 收藏 / 同步到喜欢用的作品壳；点开详情后会按接口返回补全其它字段。
+    private var illust: Illust {
+        Illust(
+            rank: 0,
+            id: work.artworkId,
+            title: work.title,
+            userName: work.artistName,
+            userId: work.artistId,
+            tags: [],
+            width: 0,
+            height: 0,
+            viewCount: 0,
+            thumbUrl: work.imageUrl
+        )
+    }
+
+    var body: some View {
+        NexioCard(cornerRadius: 20, padding: 0) {
+            VStack(spacing: 0) {
+                ZStack(alignment: .topLeading) {
+                    Button {
+                        Haptics.shared.impact(.light)
+                        onOpenArtwork()
+                    } label: {
+                        Group {
+                            if let image {
+                                Image(uiImage: image)
+                                    .resizable()
+                                    .aspectRatio(ratio, contentMode: .fit)
+                                    .frame(maxWidth: .infinity)
+                                    .frame(maxHeight: 560)
+                            } else {
+                                ZStack {
+                                    colors.surfaceVariant
+                                    TilePulseOverlay(isDark: colorScheme == .dark)
+                                }
+                                .aspectRatio(0.72, contentMode: .fit)
+                                .frame(maxWidth: .infinity)
+                            }
+                        }
+                        .frame(maxWidth: .infinity)
+                        .background(image == nil ? colors.surfaceVariant : colors.card)
+                        .clipped()
+                        .overlay(alignment: .topTrailing) {
+                            if opening {
+                                ProgressView()
+                                    .tint(.white)
+                                    .padding(8)
+                                    .background(Circle().fill(Color.black.opacity(0.42)))
+                                    .padding(10)
+                            }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(I18n.t("作品"))：\(work.title)")
+
+                    FavoriteBadge(illust: illust, size: 30, iconSize: 14)
+                        .padding(8)
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Button {
+                        Haptics.shared.impact(.light)
+                        onOpenArtwork()
+                    } label: {
+                        Text(work.title)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(colors.onSurface)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("\(I18n.t("作品"))：\(work.title)")
+
+                    Button {
+                        Haptics.shared.impact(.light)
+                        onOpenArtist()
+                    } label: {
+                        HStack(spacing: 7) {
+                            avatar
+                            Text(work.artistName.isEmpty ? I18n.t("画师") : work.artistName)
+                                .font(.system(size: 11))
+                                .foregroundStyle(colors.onSurfaceVariant)
+                                .lineLimit(1)
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(colors.onSurfaceVariant.opacity(0.7))
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(work.artistId <= 0)
+                    .accessibilityLabel("\(I18n.t("画师"))：\(work.artistName)")
+                }
+                .padding(.horizontal, 12)
+                .padding(.vertical, 10)
+            }
+        }
+        .task(id: "\(work.imageUrl)#\(maxPixel)") {
+            image = nil
+            guard !work.imageUrl.isEmpty else { return }
+            if let cached = ImageLoader.cachedImage(for: work.imageUrl, maxPixel: maxPixel) {
+                image = cached
+                return
+            }
+            guard let loaded = await ImageLoader.shared.image(for: work.imageUrl, maxPixel: maxPixel)?.value,
+                  !Task.isCancelled else { return }
+            withAnimation(.easeOut(duration: 0.2)) {
+                image = loaded
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var avatar: some View {
+        if work.avatarUrl.isEmpty {
+            Image(systemName: "person.crop.circle.fill")
+                .font(.system(size: 20))
+                .foregroundStyle(colors.onSurfaceVariant.opacity(0.6))
+                .frame(width: 22, height: 22)
+        } else {
+            RemoteImage(url: work.avatarUrl, contentMode: .fill, maxPixel: Int(22 * displayScale * 2)) {
+                Circle().fill(colors.surfaceVariant)
+            }
+            .frame(width: 22, height: 22)
+            .clipShape(Circle())
         }
     }
 }

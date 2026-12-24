@@ -139,7 +139,7 @@ struct RootView: View {
         showUpdateAlert = true
     }
 
-    /// 仅 DEBUG：UI 验收可通过启动参数直达页面（`-pexiovInitialRoute search|about|ai|settings|account|following|login|user:<id>|detail:<id>|novel:<id>`）。
+    /// 仅 DEBUG：UI 验收可通过启动参数直达页面（`-pexiovInitialRoute search|about|ai|settings|account|following|login|user:<id>|detail:<id>|novel:<id>|pixivision:<id>`）。
     private func applyLaunchRouteIfNeeded() async {
         #if DEBUG
         if didApplyLaunchRoute { return }
@@ -175,6 +175,22 @@ struct RootView: View {
         case "novel":
             if let id = Int64(arg), let novel = await PixivRepository.shared.novelDetail(id: id) {
                 router.push(.novel(novel))
+            }
+        case "pixivision":
+            if let id = Int64(arg) {
+                let lang = PixivisionService.langCode()
+                let items = await PixivisionService.shared.list(limit: 30)
+                if let item = items.first(where: { $0.id == id }) {
+                    router.push(.pixivision(item))
+                } else {
+                    router.push(.pixivision(PixivisionItem(
+                        id: id,
+                        title: "",
+                        category: "",
+                        coverUrl: "https://embed.pixiv.net/pixivision/\(lang)/a/\(id)/ogimage.jpg",
+                        url: "https://www.pixivision.net/\(lang)/a/\(id)"
+                    )))
+                }
             }
         case "reader":
             if let id = Int64(arg), let novel = await PixivRepository.shared.novelDetail(id: id) {
