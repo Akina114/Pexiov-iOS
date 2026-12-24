@@ -46,7 +46,12 @@ enum PrefsKeys {
     // ── pixiv_favorites / search_history ──────────────────────
     static let favoritesItems = "pixiv_favorites_items"
     static let bookmarkCopies = "pixiv_bookmark_copies"
+    static let privateBookmarkCopies = "pixiv_private_bookmark_copies"
     static let bookmarkUnconfirmed = "pixiv_bookmark_unconfirmed"
+    /// 登录后自动把本地星标补存为 pixiv 私密收藏。
+    static let autoSyncFavorites = "auto_sync_favorites"
+    /// 尚未同步到 pixiv 的本地星标 id 列表。
+    static let favoritesPendingUpload = "pixiv_favorites_pending_upload"
     static let searchHistoryItems = "search_history_items"
     static let seriesEntries = "series_entries_v1"
     /// 标签词条简介的译文缓存（键为 语言 + 原文 的摘要）。

@@ -65,13 +65,20 @@ struct RootView: View {
             .preferredColorScheme(isDark ? .dark : .light)
             .background { palette.pageBackground.ignoresSafeArea() }
             .overlay { BookmarkEditorHost() }
-            .onChange(of: auth.isLoggedIn) { _, _ in FavoritesStore.shared.resetAccount() }
-            .onChange(of: auth.userId) { _, _ in FavoritesStore.shared.resetAccount() }
+            .onChange(of: auth.isLoggedIn) { _, _ in
+                FavoritesStore.shared.resetAccount()
+                FavoritesStore.shared.syncLocalStarsIfNeeded()
+            }
+            .onChange(of: auth.userId) { _, _ in
+                FavoritesStore.shared.resetAccount()
+                FavoritesStore.shared.syncLocalStarsIfNeeded()
+            }
             .task {
                 evaluateGuideIfNeeded()
                 #if DEBUG
                 await applyLaunchRouteIfNeeded()
                 #endif
+                FavoritesStore.shared.syncLocalStarsIfNeeded()
                 await checkAutoUpdateIfNeeded()
             }
             .fullScreenCover(isPresented: $showOnboarding) {

@@ -47,6 +47,8 @@ final class SettingsStore: ObservableObject {
     @Published private(set) var haptic: Bool = true
     /// 打开应用时自动检查更新（GitHub Releases）。
     @Published private(set) var autoUpdateCheck: Bool = true
+    /// 登录后自动把本地星标补存为 pixiv 私密收藏。
+    @Published private(set) var autoSyncFavorites: Bool = true
     /// 默认启动页（下次启动生效）。
     @Published private(set) var startTab: HomeTab = .recommend
     @Published private(set) var r18Enabled: Bool = false
@@ -93,6 +95,11 @@ final class SettingsStore: ObservableObject {
             autoUpdateCheck = defaults.bool(forKey: PrefsKeys.autoUpdateCheck)
         } else {
             autoUpdateCheck = true
+        }
+        if defaults.object(forKey: PrefsKeys.autoSyncFavorites) != nil {
+            autoSyncFavorites = defaults.bool(forKey: PrefsKeys.autoSyncFavorites)
+        } else {
+            autoSyncFavorites = true
         }
         startTab = HomeTab.fromId(defaults.string(forKey: PrefsKeys.startTab))
         r18Enabled = defaults.bool(forKey: PrefsKeys.r18Enabled)
@@ -152,6 +159,11 @@ final class SettingsStore: ObservableObject {
     func updateAutoUpdateCheck(_ value: Bool) {
         autoUpdateCheck = value
         defaults.set(value, forKey: PrefsKeys.autoUpdateCheck)
+    }
+
+    func updateAutoSyncFavorites(_ value: Bool) {
+        autoSyncFavorites = value
+        defaults.set(value, forKey: PrefsKeys.autoSyncFavorites)
     }
 
     func updateStartTab(_ value: HomeTab) {

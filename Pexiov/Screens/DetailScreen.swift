@@ -267,6 +267,7 @@ struct DetailScreen: View {
                 updated.seriesPrevId = loaded.seriesPrevId > 0 ? loaded.seriesPrevId : illust.seriesPrevId
                 updated.seriesNextId = loaded.seriesNextId > 0 ? loaded.seriesNextId : illust.seriesNextId
                 detail = updated
+                favorites.update(updated)
             }
             if recordHistory, detail.seriesId > 0, !isMuted {
                 SeriesStore.shared.markRead(

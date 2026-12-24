@@ -16,12 +16,19 @@ final class FavoritesStore: ObservableObject {
 
     @Published private(set) var device: [Illust]
     @Published private(set) var copies: [Int64: [Illust]]
+    @Published private(set) var privateCopies: [Int64: [Illust]]
     @Published private(set) var unconfirmed: Set<String>
     @Published private(set) var accountRevision: Int64 = 0
     @Published private(set) var editor: BookmarkEdit?
     @Published private(set) var pendingIDs: Set<Int64> = []
     @Published private(set) var noticeText: String?
     @Published private(set) var accountEpoch: Int = 0
+    /// 本次会话里已从云端列表 / 收藏详情确认存在的作品 id（按账号隔离，不落盘）。
+    @Published private(set) var cloudKnown: [Int64: Set<Int64>] = [:]
+    /// 尚未同步到 pixiv 的本地星标 id（登录前收藏 / 首次迁移遗留）。
+    @Published private(set) var pendingLocalUpload: Set<Int64> = []
+    @Published private(set) var localStarsSyncing = false
+    private var localSyncTask: Task<Void, Never>?
 
     private let defaults = UserDefaults.standard
     private var pendingTasks: [Int64: Task<Void, Never>] = [:]
@@ -33,6 +40,7 @@ final class FavoritesStore: ObservableObject {
     private init() {
         device = []
         copies = [:]
+        privateCopies = [:]
         unconfirmed = []
         load()
     }
@@ -45,19 +53,26 @@ final class FavoritesStore: ObservableObject {
         return auth.isLoggedIn && auth.userId > 0 ? auth.userId : 0
     }
 
-    /// 当前账号的公开收藏快照 + 本地星标（按 id 去重，快照在前）。
+    /// 当前账号的公开快照 + 私密快照 + 本地星标（按 id 去重，云端快照在前）。
     var items: [Illust] {
         let owner = currentOwner
         guard owner > 0 else { return device }
         var seen = Set<Int64>()
-        return ((copies[owner] ?? []) + device).filter { seen.insert($0.id).inserted }
+        return ((copies[owner] ?? []) + (privateCopies[owner] ?? []) + device).filter { seen.insert($0.id).inserted }
     }
 
     func contains(_ id: Int64) -> Bool {
         if device.contains(where: { $0.id == id }) { return true }
         let owner = currentOwner
         guard owner > 0 else { return false }
-        return copies[owner]?.contains(where: { $0.id == id }) == true
+        if copies[owner]?.contains(where: { $0.id == id }) == true { return true }
+        if privateCopies[owner]?.contains(where: { $0.id == id }) == true { return true }
+        return cloudKnown[owner]?.contains(id) == true
+    }
+
+    /// 云端收藏列表/详情读到作品时同步给爱心状态。
+    func noteCloudBookmarks(owner: Int64, ids: [Int64]) {
+        addCloudKnown(owner: owner, ids: ids)
     }
 
     func syncing(_ id: Int64) -> Bool {
@@ -78,6 +93,9 @@ final class FavoritesStore: ObservableObject {
             pendingTasks.values.forEach { $0.cancel() }
             pendingTasks.removeAll()
             pendingIDs.removeAll()
+            localSyncTask?.cancel()
+            localSyncTask = nil
+            localStarsSyncing = false
             seenOwner = target
             accountEpoch += 1
             revision += 1
@@ -95,17 +113,94 @@ final class FavoritesStore: ObservableObject {
             return
         }
         if contains(illust.id) {
-            removeLocal(owner: owner, id: illust.id)
-            if owner > 0 { notify(I18n.t("已移除本地星标，pixiv 收藏不变")) }
+            if owner > 0 {
+                syncRemove(owner: owner, id: illust.id)
+            } else {
+                removeLocal(owner: owner, id: illust.id)
+            }
             return
         }
         saveDevice([illust] + device.filter { $0.id != illust.id })
-        if owner > 0 { syncOne(owner: owner, id: illust.id) }
+        if owner > 0 {
+            syncOne(owner: owner, id: illust.id)
+        } else {
+            pendingLocalUpload.insert(illust.id)
+            persistPending()
+        }
+        refreshMetadataIfNeeded(illust)
     }
 
     func retry(owner: Int64, id: Int64) {
         guard owner == currentOwner, needsRetry(id), contains(id), editor == nil else { return }
         syncOne(owner: owner, id: id)
+    }
+
+    /// 登录后把本地星标（登录前收藏 / 首次迁移遗留）补存为 pixiv 私密收藏；已有收藏保持原样和标签。
+    func syncLocalStarsIfNeeded() {
+        guard SettingsStore.shared.autoSyncFavorites else { return }
+        let owner = currentOwner
+        guard owner > 0, !localStarsSyncing else { return }
+        let live = Set(device.map(\.id))
+        let stale = pendingLocalUpload.subtracting(live)
+        if !stale.isEmpty {
+            pendingLocalUpload.subtract(stale)
+            persistPending()
+        }
+        let ids = pendingLocalUpload.intersection(live).sorted()
+        guard !ids.isEmpty else { return }
+        localStarsSyncing = true
+        localSyncTask?.cancel()
+        localSyncTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            var synced = 0
+            var failed = 0
+            for (offset, id) in ids.enumerated() {
+                guard !Task.isCancelled,
+                      owner == self.currentOwner,
+                      SettingsStore.shared.autoSyncFavorites,
+                      self.device.contains(where: { $0.id == id }) else { break }
+                do {
+                    let detail = try await BookmarkService.shared.detail(account: owner, id: id)
+                    if detail.saved == nil {
+                        try await BookmarkService.shared.change(
+                            account: owner,
+                            id: id,
+                            original: nil,
+                            target: BookmarkSelection(visibility: .private, tags: [])
+                        )
+                    }
+                    self.addCloudKnown(owner: owner, id: id)
+                    self.pendingLocalUpload.remove(id)
+                    self.persistPending()
+                    synced += 1
+                } catch is CancellationError {
+                    break
+                } catch {
+                    failed += 1
+                }
+                if offset < ids.count - 1 {
+                    try? await Task.sleep(nanoseconds: 120_000_000)
+                }
+            }
+            guard owner == self.currentOwner else { return }
+            self.localStarsSyncing = false
+            self.localSyncTask = nil
+            if synced > 0 {
+                self.accountRevision += 1
+                self.revision += 1
+            }
+            if failed > 0 {
+                self.notify(I18n.f("有 {0} 个本地星标同步失败，稍后会再试", String(describing: failed)))
+            } else if synced > 0 {
+                self.notify(I18n.f("已同步 {0} 个本地星标到 pixiv", String(describing: synced)))
+            }
+        }
+    }
+
+    func cancelLocalStarsSync() {
+        localSyncTask?.cancel()
+        localSyncTask = nil
+        localStarsSyncing = false
     }
 
     private func syncOne(owner: Int64, id: Int64) {
@@ -128,10 +223,16 @@ final class FavoritesStore: ObservableObject {
                         target: BookmarkSelection(visibility: .private, tags: [])
                     )
                     if owner == self.currentOwner {
+                        self.addCloudKnown(owner: owner, id: id)
+                        self.pendingLocalUpload.remove(id)
+                        self.persistPending()
                         self.rememberUnconfirmed(self.unconfirmed.subtracting([key]))
                         self.notify(I18n.t("已存到本地和 pixiv 私密收藏"))
                     }
                 } else if owner == self.currentOwner {
+                    self.addCloudKnown(owner: owner, id: id)
+                    self.pendingLocalUpload.remove(id)
+                    self.persistPending()
                     self.rememberUnconfirmed(self.unconfirmed.subtracting([key]))
                     self.notify(I18n.t("已存到本地，原收藏和标签不变"))
                 }
@@ -152,11 +253,56 @@ final class FavoritesStore: ObservableObject {
         pendingTasks[id] = task
     }
 
+    /// 取消收藏：登录状态下先在 pixiv 删除 bookmark，确认成功后再退本地；失败保留本地并提示。
+    private func syncRemove(owner: Int64, id: Int64) {
+        guard owner > 0, owner == currentOwner, !syncing(id) else { return }
+        pendingIDs.insert(id)
+        revision += 1
+        let key = "\(owner)/\(id)"
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            var removed = false
+            do {
+                let detail = try await BookmarkService.shared.detail(account: owner, id: id)
+                if let saved = detail.saved {
+                    try await BookmarkService.shared.change(
+                        account: owner,
+                        id: id,
+                        original: saved,
+                        target: nil
+                    )
+                }
+                removed = true
+            } catch is CancellationError {
+            } catch {
+                if owner == self.currentOwner {
+                    self.notify(I18n.t("同步失败，已保留原有收藏"))
+                }
+            }
+            if self.pendingTasks[id] != nil {
+                self.pendingTasks.removeValue(forKey: id)
+                self.pendingIDs.remove(id)
+                if removed, owner == self.currentOwner {
+                    self.rememberUnconfirmed(self.unconfirmed.subtracting([key]))
+                    self.removeLocal(owner: owner, id: id)
+                    self.notify(I18n.t("已取消收藏"))
+                    self.accountRevision += 1
+                }
+                self.revision += 1
+            }
+        }
+        pendingTasks[id] = task
+    }
+
     private func removeLocal(owner: Int64, id: Int64) {
         guard owner == currentOwner, !syncing(id) else { return }
         rememberUnconfirmed(unconfirmed.filter { !$0.hasSuffix("/\(id)") })
         revision += 1
+        removeCloudKnown(owner: owner, id: id)
+        pendingLocalUpload.remove(id)
+        persistPending()
         dropCopy(owner: owner, id: id)
+        dropPrivateCopy(owner: owner, id: id)
         if device.contains(where: { $0.id == id }) {
             saveDevice(device.filter { $0.id != id })
         }
@@ -201,6 +347,7 @@ final class FavoritesStore: ObservableObject {
                 target: target
             )
             try record(edit, saved: target)
+            applyLocalBookmark(edit: edit, target: target)
             if target == nil {
                 rememberUnconfirmed(unconfirmed.subtracting(["\(edit.owner)/\(edit.work.id)"]))
             }
@@ -227,11 +374,88 @@ final class FavoritesStore: ObservableObject {
         try checkOwner(edit.owner)
         guard editor?.id == edit.id else { throw PixivError.message(I18n.t("收藏编辑已关闭")) }
         resetAccount(edit.owner)
-        if saved != nil {
+        if let saved {
+            addCloudKnown(owner: edit.owner, id: edit.work.id)
+            if saved.visibility == .public {
+                saveCopy(owner: edit.owner, illust: edit.work)
+                dropPrivateCopy(owner: edit.owner, id: edit.work.id)
+            } else {
+                savePrivateCopy(owner: edit.owner, illust: edit.work)
+                dropCopy(owner: edit.owner, id: edit.work.id)
+            }
             rememberUnconfirmed(unconfirmed.subtracting(["\(edit.owner)/\(edit.work.id)"]))
-        }
-        if saved?.visibility != .public {
+        } else {
+            removeCloudKnown(owner: edit.owner, id: edit.work.id)
             dropCopy(owner: edit.owner, id: edit.work.id)
+            dropPrivateCopy(owner: edit.owner, id: edit.work.id)
+        }
+    }
+
+    /// 编辑器提交成功（或明确删除）后，把本地星标 / 待同步状态同步到目标状态；快照由 record 更新。
+    private func applyLocalBookmark(edit: BookmarkEdit, target: BookmarkSelection?) {
+        guard edit.owner == currentOwner else { return }
+        let id = edit.work.id
+        if target != nil {
+            saveDevice([edit.work] + device.filter { $0.id != id })
+            refreshMetadataIfNeeded(edit.work)
+        } else {
+            saveDevice(device.filter { $0.id != id })
+        }
+        pendingLocalUpload.remove(id)
+        persistPending()
+    }
+
+    private func saveCopy(owner: Int64, illust: Illust) {
+        guard owner > 0, illust.id > 0 else { return }
+        var updated = copies
+        var list = updated[owner] ?? []
+        list.removeAll { $0.id == illust.id }
+        list.insert(illust, at: 0)
+        updated[owner] = list
+        persistCopies(updated)
+        copies = updated
+    }
+
+    private func savePrivateCopy(owner: Int64, illust: Illust) {
+        guard owner > 0, illust.id > 0 else { return }
+        var updated = privateCopies
+        var list = updated[owner] ?? []
+        list.removeAll { $0.id == illust.id }
+        list.insert(illust, at: 0)
+        updated[owner] = list
+        persistPrivateCopies(updated)
+        privateCopies = updated
+    }
+
+    /// Pixivision 等入口只有精简 Illust（没有尺寸/标签/分级）；收藏后异步补全，保证内容过滤和本地列表正确。
+    private func refreshMetadataIfNeeded(_ illust: Illust) {
+        guard illust.width <= 0 || illust.height <= 0 else { return }
+        let id = illust.id
+        guard id > 0 else { return }
+        Task { @MainActor [weak self] in
+            guard let full = await PixivRepository.shared.illustDetail(id: id) else { return }
+            self?.update(full)
+        }
+    }
+
+    /// 用接口返回的完整作品信息替换本地已收藏项（device / 公开 / 私密快照）。
+    func update(_ illust: Illust) {
+        guard illust.id > 0 else { return }
+        if device.contains(where: { $0.id == illust.id }) {
+            saveDevice(device.map { $0.id == illust.id ? illust : $0 })
+        }
+        let owner = currentOwner
+        if owner > 0, let list = copies[owner], list.contains(where: { $0.id == illust.id }) {
+            var updated = copies
+            updated[owner] = list.map { $0.id == illust.id ? illust : $0 }
+            persistCopies(updated)
+            copies = updated
+        }
+        if owner > 0, let list = privateCopies[owner], list.contains(where: { $0.id == illust.id }) {
+            var updated = privateCopies
+            updated[owner] = list.map { $0.id == illust.id ? illust : $0 }
+            persistPrivateCopies(updated)
+            privateCopies = updated
         }
     }
 
@@ -280,6 +504,7 @@ final class FavoritesStore: ObservableObject {
             }
             persistCopies(updated)
             copies = updated
+            addCloudKnown(owner: owner, ids: works.map(\.id))
             if !unconfirmed.isEmpty {
                 let keys = Set(works.map { "\(owner)/\($0.id)" })
                 rememberUnconfirmed(unconfirmed.subtracting(keys))
@@ -293,23 +518,78 @@ final class FavoritesStore: ObservableObject {
         }
     }
 
-    // MARK: - 持久化
+    /// 仅下拉私密收藏（全量分页）。失败/切号/并行编辑/取消时不发布部分结果。
+    func syncPrivate() async -> Result<Int, Error> {
+        guard !syncInProgress else { return .failure(PixivError.message(I18n.t("正在同步收藏"))) }
+        syncInProgress = true
+        defer { syncInProgress = false }
+        let owner = currentOwner
+        guard owner > 0 else { return .failure(PixivError.message(I18n.t("请先登录 pixiv"))) }
+        guard editor == nil else { return .failure(PixivError.message(I18n.t("请先关闭收藏编辑"))) }
+        guard pendingTasks.isEmpty else { return .failure(PixivError.message(I18n.t("有收藏正在同步，稍后再试"))) }
+        let version = revision
+        let before = privateCopies
+        let query = BookmarkQuery(owner: owner, visibility: .private)
+        do {
+            var unique: [Int64: Illust] = [:]
+            var order: [Int64] = []
+            var cursor: BookmarkCursor?
+            var seen = Set<BookmarkCursor>()
+            while true {
+                try Task.checkCancellation()
+                let page = try await BookmarkService.shared.works(account: owner, query: query, cursor: cursor)
+                for item in page.items where unique[item.id] == nil {
+                    unique[item.id] = item
+                    order.append(item.id)
+                }
+                guard let next = page.next else { break }
+                guard seen.insert(next).inserted else {
+                    throw PixivError.message(I18n.t("收藏分页游标重复"))
+                }
+                cursor = next
+            }
+            try Task.checkCancellation()
+            guard owner == currentOwner, version == revision, editor == nil, before == privateCopies else {
+                return .failure(PixivError.message(I18n.t("收藏状态已变化，请重试")))
+            }
+            let works = order.compactMap { unique[$0] }
+            var updated = privateCopies
+            if works.isEmpty {
+                updated.removeValue(forKey: owner)
+            } else {
+                updated[owner] = works
+            }
+            persistPrivateCopies(updated)
+            privateCopies = updated
+            addCloudKnown(owner: owner, ids: works.map(\.id))
+            if !unconfirmed.isEmpty {
+                let keys = Set(works.map { "\(owner)/\($0.id)" })
+                rememberUnconfirmed(unconfirmed.subtracting(keys))
+            }
+            revision += 1
+            return .success(works.count)
+        } catch is CancellationError {
+            return .failure(CancellationError())
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    // MARK: - 下拉同步公开 / 私密收藏
 
     private func load() {
         device = Self.decodeIllustList(defaults.data(forKey: PrefsKeys.favoritesItems))
-        if let data = defaults.data(forKey: PrefsKeys.bookmarkCopies),
-           let raw = try? JSONDecoder().decode([String: [Illust]].self, from: data) {
-            var loaded: [Int64: [Illust]] = [:]
-            for (key, value) in raw {
-                guard let uid = Int64(key), uid > 0 else { continue }
-                var seen = Set<Int64>()
-                loaded[uid] = value.filter { $0.id > 0 && seen.insert($0.id).inserted }
-            }
-            copies = loaded
-        } else {
-            copies = [:]
-        }
+        copies = Self.decodeCopies(defaults.data(forKey: PrefsKeys.bookmarkCopies))
+        privateCopies = Self.decodeCopies(defaults.data(forKey: PrefsKeys.privateBookmarkCopies))
         unconfirmed = Set(defaults.stringArray(forKey: PrefsKeys.bookmarkUnconfirmed) ?? [])
+        if let data = defaults.data(forKey: PrefsKeys.favoritesPendingUpload),
+           let ids = try? JSONDecoder().decode([Int64].self, from: data) {
+            pendingLocalUpload = Set(ids.filter { $0 > 0 })
+        } else {
+            // 旧版本没有待同步记录：把当前本地星标视为待补存，登录后按云端状态逐个核对。
+            pendingLocalUpload = Set(device.map(\.id))
+            persistPending()
+        }
     }
 
     private func saveDevice(_ value: [Illust]) {
@@ -319,11 +599,35 @@ final class FavoritesStore: ObservableObject {
         device = value
     }
 
+    private func persistPending() {
+        if let data = try? JSONEncoder().encode(Array(pendingLocalUpload).sorted()) {
+            defaults.set(data, forKey: PrefsKeys.favoritesPendingUpload)
+        }
+    }
+
     private func persistCopies(_ value: [Int64: [Illust]]) {
         let raw = Dictionary(uniqueKeysWithValues: value.map { (String($0.key), $0.value) })
         if let data = try? JSONEncoder().encode(raw) {
             defaults.set(data, forKey: PrefsKeys.bookmarkCopies)
         }
+    }
+
+    private func persistPrivateCopies(_ value: [Int64: [Illust]]) {
+        let raw = Dictionary(uniqueKeysWithValues: value.map { (String($0.key), $0.value) })
+        if let data = try? JSONEncoder().encode(raw) {
+            defaults.set(data, forKey: PrefsKeys.privateBookmarkCopies)
+        }
+    }
+
+    private static func decodeCopies(_ data: Data?) -> [Int64: [Illust]] {
+        guard let data, let raw = try? JSONDecoder().decode([String: [Illust]].self, from: data) else { return [:] }
+        var loaded: [Int64: [Illust]] = [:]
+        for (key, value) in raw {
+            guard let uid = Int64(key), uid > 0 else { continue }
+            var seen = Set<Int64>()
+            loaded[uid] = value.filter { $0.id > 0 && seen.insert($0.id).inserted }
+        }
+        return loaded
     }
 
     private func rememberUnconfirmed(_ next: Set<String>) {
@@ -338,6 +642,34 @@ final class FavoritesStore: ObservableObject {
         updated[owner] = list.filter { $0.id != id }
         persistCopies(updated)
         copies = updated
+    }
+
+    private func dropPrivateCopy(owner: Int64, id: Int64) {
+        guard let list = privateCopies[owner], list.contains(where: { $0.id == id }) else { return }
+        var updated = privateCopies
+        updated[owner] = list.filter { $0.id != id }
+        persistPrivateCopies(updated)
+        privateCopies = updated
+    }
+
+    private func addCloudKnown(owner: Int64, id: Int64) {
+        guard owner > 0, id > 0 else { return }
+        var set = cloudKnown[owner] ?? []
+        guard set.insert(id).inserted else { return }
+        cloudKnown[owner] = set
+    }
+
+    private func addCloudKnown(owner: Int64, ids: [Int64]) {
+        guard owner > 0, !ids.isEmpty else { return }
+        var set = cloudKnown[owner] ?? []
+        let before = set.count
+        set.formUnion(ids.filter { $0 > 0 })
+        if set.count != before { cloudKnown[owner] = set }
+    }
+
+    private func removeCloudKnown(owner: Int64, id: Int64) {
+        guard owner > 0, var set = cloudKnown[owner], set.remove(id) != nil else { return }
+        cloudKnown[owner] = set.isEmpty ? nil : set
     }
 
     private func notify(_ message: String) {
@@ -418,6 +750,7 @@ final class BookmarkWorksModel: ObservableObject {
                 merged.append(item)
             }
             items = merged
+            FavoritesStore.shared.noteCloudBookmarks(owner: owner, ids: page.items.map(\.id))
             next = page.next
             started = true
             loaded = true

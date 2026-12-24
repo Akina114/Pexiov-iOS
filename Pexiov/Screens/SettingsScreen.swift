@@ -19,6 +19,7 @@ struct SettingsScreen: View {
 
     @ObservedObject private var auth = AuthManager.shared
     @ObservedObject private var favorites = FavoritesStore.shared
+    @ObservedObject private var settings = SettingsStore.shared
     @ObservedObject private var series = SeriesStore.shared
     @ObservedObject private var downloads = DownloadQueue.shared
     @ObservedObject private var mutes = MuteStore.shared
@@ -27,6 +28,7 @@ struct SettingsScreen: View {
     @Environment(\.pexiovColors) private var colors
     @State private var confirmLogout = false
     @State private var syncing = false
+    @State private var syncingPrivate = false
     @State private var myProfile: MyProfile?
     @StateObject private var toast = ToastPresenter()
 
@@ -175,6 +177,28 @@ struct SettingsScreen: View {
                 .preferenceClip(.middle)
 
                 ArrowRow(
+                    title: syncingPrivate ? I18n.t("正在同步私密收藏…") : I18n.t("同步私密收藏"),
+                    summary: I18n.t("拉取全部私密收藏到本地；只读取，不修改 pixiv 收藏")
+                ) {
+                    guard !syncingPrivate else { return }
+                    syncingPrivate = true
+                    Task {
+                        let result = await favorites.syncPrivate()
+                        syncingPrivate = false
+                        switch result {
+                        case .success(let count):
+                            toast.show(I18n.f("已同步私密收藏 · {0}", String(describing: count)))
+                        case .failure:
+                            toast.show(I18n.t("同步失败，已保留原有收藏"))
+                        }
+                    }
+                }
+                .preferenceClip(.middle)
+
+                autoSyncRow
+                    .preferenceClip(.middle)
+
+                ArrowRow(
                     title: I18n.t("关注的作者") + (myProfile?.followingCount.map { " · \($0)" } ?? ""),
                     summary: I18n.t("看看关注的作者最近画了什么喵")
                 ) {
@@ -195,9 +219,32 @@ struct SettingsScreen: View {
                 ArrowRow(title: I18n.t("使用 Refresh Token 登录"), summary: I18n.t("手里有令牌就直接进，不用开网页喵")) {
                     onOpenTokenLogin()
                 }
-                .preferenceClip(.last)
+                .preferenceClip(.middle)
+
+                autoSyncRow
+                    .preferenceClip(.last)
             }
         }
+    }
+
+    private var autoSyncRow: some View {
+        SwitchRow(
+            title: I18n.t("登录后自动同步本地星标"),
+            summary: favorites.localStarsSyncing
+                ? I18n.t("正在把本地星标补存为 pixiv 私密收藏…")
+                : I18n.t("登录时把本地星标补存为 pixiv 私密收藏；已有收藏和标签保持不变"),
+            isOn: Binding(
+                get: { settings.autoSyncFavorites },
+                set: { newValue in
+                    settings.updateAutoSyncFavorites(newValue)
+                    if newValue {
+                        favorites.syncLocalStarsIfNeeded()
+                    } else {
+                        favorites.cancelLocalStarsSync()
+                    }
+                }
+            )
+        )
     }
 
     @ViewBuilder
