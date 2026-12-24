@@ -8,7 +8,8 @@ actor PixivRepository {
     static let shared = PixivRepository()
 
     private let session = AppHTTP.session
-    private let webSession: URLSession = {
+    /// 网页接口共享 Cookie 会话，仍走同一个 `.pixivAPI` 节流通道。
+    private let webSession: ThrottledSession = {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 20
         config.timeoutIntervalForResource = 60
@@ -17,7 +18,7 @@ actor PixivRepository {
         config.httpCookieAcceptPolicy = .always
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.urlCache = nil
-        return URLSession(configuration: config)
+        return ThrottledSession(session: URLSession(configuration: config), lane: .pixivAPI)
     }()
 
     private var warmUpTask: Task<Void, Never>?
@@ -217,17 +218,11 @@ actor PixivRepository {
         request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
         request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        for attempt in 0..<2 {
-            let (data, response) = try await session.data(for: request)
-            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            if code == 429, attempt == 0 {
-                try? await Task.sleep(nanoseconds: 1_200_000_000)
-                continue
-            }
-            guard (200..<300).contains(code) else { throw PixivError.http(code) }
-            return String(data: data, encoding: .utf8) ?? ""
-        }
-        throw PixivError.http(429)
+        // 429 由 ThrottledSession 统一冷却并重试（含 Retry-After）。
+        let (data, response) = try await session.data(for: request)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else { throw PixivError.http(code) }
+        return String(data: data, encoding: .utf8) ?? ""
     }
 
     /// 热门标签用的固定种子（按 pixiv 长期热度挑的，不含 R-18）；trending 不足时补齐一屏。
@@ -481,20 +476,14 @@ actor PixivRepository {
         request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
         request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        for attempt in 0..<2 {
-            let (data, response) = try await session.data(for: request)
-            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            if code == 429, attempt == 0 {
-                try? await Task.sleep(nanoseconds: 1_200_000_000)
-                continue
-            }
-            guard (200..<300).contains(code) else {
-                if page > 1 { return RecommendBatch(items: [], nextUrl: nil) }
-                throw PixivError.http(code)
-            }
-            return PixivParsers.parseRecommendBatch(String(data: data, encoding: .utf8) ?? "")
+        // 429 由 ThrottledSession 统一冷却并重试（含 Retry-After）。
+        let (data, response) = try await session.data(for: request)
+        let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(code) else {
+            if page > 1 { return RecommendBatch(items: [], nextUrl: nil) }
+            throw PixivError.http(code)
         }
-        throw PixivError.http(429)
+        return PixivParsers.parseRecommendBatch(String(data: data, encoding: .utf8) ?? "")
     }
 
     /// 搜索排序 + 本地收藏数 / 浏览量 / 标签过滤；一页凑不够 target 条就继续往后翻（最多 pageBudget 页）。
@@ -602,17 +591,10 @@ actor PixivRepository {
         request.setValue("https://www.pixiv.net/", forHTTPHeaderField: "Referer")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue(language, forHTTPHeaderField: "Accept-Language")
-        for attempt in 0..<2 {
-            let (data, response) = try await webSession.data(for: request)
-            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-            if code == 429, attempt == 0 {
-                try? await Task.sleep(nanoseconds: 1_200_000_000)
-                continue
-            }
-            try checkOK(response)
-            return String(data: data, encoding: .utf8) ?? ""
-        }
-        throw PixivError.http(429)
+        // 429 由 ThrottledSession 统一冷却并重试（含 Retry-After）。
+        let (data, response) = try await webSession.data(for: request)
+        try checkOK(response)
+        return String(data: data, encoding: .utf8) ?? ""
     }
 
     /// 标签元信息（pixpedia 词条）+ 作品总数（网页搜索首屏 total）；封面缺图时退回搜索结果首图。
@@ -939,23 +921,30 @@ actor PixivRepository {
     }
 
     /// 给用户搜索结果补头像，失败就留空让界面用首字母兜底。
+    /// 滑动窗口 2 路：一次只把两张头像排进请求队列，不挡住后续用户操作。
     func fillUserAvatars(_ users: [PixivUser]) async -> [PixivUser] {
-        await withTaskGroup(of: (Int, PixivUser).self) { group in
-            for (index, user) in users.enumerated() {
+        guard !users.isEmpty else { return users }
+        let missing = users.indices.filter { users[$0].avatarUrl.isEmpty && users[$0].userId > 0 }
+        guard !missing.isEmpty else { return users }
+        var out = users
+        var next = 0
+        await withTaskGroup(of: (Int, String).self) { group in
+            func addNext() {
+                guard next < missing.count else { return }
+                let index = missing[next]
+                next += 1
+                let userId = users[index].userId
                 group.addTask { [self] in
-                    if !user.avatarUrl.isEmpty { return (index, user) }
-                    let avatar = await self.userAvatar(userId: user.userId)
-                    var copy = user
-                    copy.avatarUrl = avatar
-                    return (index, copy)
+                    (index, await self.userAvatar(userId: userId))
                 }
             }
-            var out = [PixivUser?](repeating: nil, count: users.count)
-            for await (index, user) in group {
-                out[index] = user
+            for _ in 0..<min(2, missing.count) { addNext() }
+            while let (index, avatar) = await group.next() {
+                if !avatar.isEmpty { out[index].avatarUrl = avatar }
+                addNext()
             }
-            return out.compactMap { $0 }
         }
+        return out
     }
 
     /// 未登录也能用的标签墙：只返回固定热门标签名，封面由页面延迟补。

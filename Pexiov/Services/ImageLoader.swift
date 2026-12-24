@@ -59,13 +59,14 @@ actor ImageLoader {
     }()
 
     /// 纯网络会话：磁盘缓存由 `DiskImageCache` 单独管理，不再叠一层 URLCache 把同一张图存两份。
-    private static let networkSession: URLSession = {
+    /// 走 `.pixivImage` 节流通道：全应用共享图片并发上限，429 时整通道冷却重试。
+    private static let networkSession: ThrottledSession = {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 20
         config.timeoutIntervalForResource = 120
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
         config.urlCache = nil
-        return URLSession(configuration: config)
+        return ThrottledSession(session: URLSession(configuration: config), lane: .pixivImage)
     }()
 
     private var imageTasks: [String: Task<SendableImage?, Never>] = [:]

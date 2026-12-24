@@ -226,7 +226,7 @@ final class AiTranslator {
         engine: TranslationEngine,
         language: String,
         rules: String,
-        session: URLSession
+        session: ThrottledSession
     ) async throws -> [String] {
         if let error = engine.requestError() {
             throw TranslationFailure(.service, message: error)
