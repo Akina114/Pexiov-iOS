@@ -1,140 +1,199 @@
-<p align="center">
-  <img src="assets/app-icon.png" alt="Pexiov app icon" width="160" height="160">
-</p>
+<div align="center">
+  <img src="assets/app-icon.png" alt="Pexiov app icon" width="128" height="128">
 
-# Pexiov for iOS
+  <h1>Pexiov for iOS</h1>
 
-非官方 pixiv 排行 / 推荐 / 搜索 / 收藏 / 小说客户端 —— **Pexiov** 的原生 iOS 复刻版。
+  <p><strong>以 Swift 6 + SwiftUI 原生打造的第三方 pixiv 客户端</strong><br>零第三方依赖 · 直连官方 OAuth PKCE · 原生 Liquid Glass 与流畅动效</p>
 
-> 本项目 fork 自 [Rinrroy/Pexiov](https://github.com/Rinrroy/Pexiov)（Android / Kotlin + Jetpack Compose 原版），按 AGPL-3.0 协议开源。
-> 与 pixiv 官方无关；排行数据来自 pixiv 公开网页接口，登录走官方 OAuth PKCE，不经过任何第三方服务器，也不包含统计 SDK。请遵守 pixiv 服务条款，控制请求频率。
+  <p>
+    <img alt="Platform" src="https://img.shields.io/badge/iOS-17.0%2B-111111?style=flat-square&logo=apple&logoColor=white">
+    <img alt="Swift" src="https://img.shields.io/badge/Swift-6.0-F05138?style=flat-square&logo=swift&logoColor=white">
+    <img alt="Version" src="https://img.shields.io/badge/version-2.1.0-0A84FF?style=flat-square">
+    <img alt="Dependencies" src="https://img.shields.io/badge/dependencies-zero-34C759?style=flat-square">
+    <img alt="License" src="https://img.shields.io/badge/license-AGPL--3.0-blue?style=flat-square">
+  </p>
 
-## 来源与开源规范
+  <p>
+    <a href="#界面预览">界面预览</a> ·
+    <a href="#功能亮点">功能亮点</a> ·
+    <a href="#技术栈">技术栈</a> ·
+    <a href="#工程结构">工程结构</a> ·
+    <a href="#构建与测试">构建与测试</a> ·
+    <a href="#许可与致谢">许可与致谢</a>
+  </p>
+</div>
 
-- **上游项目**：[Rinrroy/Pexiov](https://github.com/Rinrroy/Pexiov)（Android，Kotlin + Jetpack Compose，AGPL-3.0），版权归 Rinrroy 与上游贡献者所有。
-- **本项目**：**Pexiov for iOS**，由 Akina114 与贡献者以 Swift 6 + SwiftUI 独立重写，是面向 iOS 17.0+ 的非官方移植 / fork；不是 pixiv 或上游作者的官方 iOS 客户端。
-- **许可证**：GNU Affero General Public License v3.0（AGPL-3.0）。完整条款见 [LICENSE](LICENSE)，版权与归属声明见 [NOTICE](NOTICE)。再分发或修改本项目时，请保留上游归属、许可证与 NOTICE，并按 AGPL-3.0 的要求提供对应源码。
-- **移植范围**：pixiv 接口口径、URL 规则、解析规则、搜索规则、原图推导、小说解析与 AI 翻译逻辑对照上游实现；界面与交互按原生 iOS 重写（Liquid Glass Dock、原生转场、深色主题等），差异见 [DIFFERENCES.md](DIFFERENCES.md)。
-- **非官方与隐私**：与 pixiv 官方无关；排行数据来自 pixiv 公开接口；登录走官方 OAuth PKCE，不经过第三方中转；不内置任何 API Key / Token，不包含统计 SDK；AI Key 与登录令牌只存本机 Keychain。
-- **上游致谢**：NexioUI、SoftGlass、miuix 等设计参考与依赖归属见应用内「关于」页及上游 README，各自许可证归其作者所有；应用图标沿用上游图标设计（Alittlejelly）。
+---
+
+> [!NOTE]
+> 本项目 fork 自 [Rinrroy/Pexiov](https://github.com/Rinrroy/Pexiov)（Android / Kotlin + Jetpack Compose），基于 **AGPL-3.0** 协议独立以 Swift 6 + SwiftUI 重写。
+>
+> 与 pixiv 官方无关；数据来自 pixiv 公开接口，登录走官方 OAuth PKCE，**不经过任何第三方服务器，不包含统计 SDK，不内置任何 API Key / Token**。AI Key 与登录令牌仅存于本机 Keychain，请遵守 pixiv 服务条款并控制请求频率。
+
+## 界面预览
+
+<table>
+  <tr>
+    <td><img src="assets/screenshots/ranking-light.webp" width="180" alt="日排行（浅色）"></td>
+    <td><img src="assets/screenshots/ranking-dark.webp" width="180" alt="日排行（深色）"></td>
+    <td><img src="assets/screenshots/search.webp" width="180" alt="搜索结果"></td>
+    <td><img src="assets/screenshots/detail.webp" width="180" alt="作品详情"></td>
+    <td><img src="assets/screenshots/pixivision.webp" width="180" alt="Pixivision 特辑"></td>
+  </tr>
+  <tr>
+    <td align="center">排行 · 浅色</td>
+    <td align="center">排行 · 深色</td>
+    <td align="center">搜索</td>
+    <td align="center">作品详情</td>
+    <td align="center">Pixivision 特辑</td>
+  </tr>
+</table>
+
+<p align="center"><sub>截图采自 iPhone 17 模拟器（未登录态，原生 Liquid Glass 底栏）。</sub></p>
+
+## 功能亮点
+
+### 浏览与发现
+- **五大主标签页**：推荐 / 排行 / 动态 / 星标 / 我的，支持自定义默认启动页，各页独立保留顶栏滚动状态
+- **推荐与特辑**：插画 / 漫画 / 小说三栏各自续页与下拉刷新，插画栏顶部内置 Pixivision 特辑轮播
+- **多维排行**：日 / 周 / 月 / 原创切换，按天翻榜与日历选日期（Asia/Tokyo，上限 T-2），登录并开启开关后支持 R-18 排行
+- **动态与关注**：关注者 / 追更列表 / 好P友 / 最新四栏（可按需隐藏），支持 1–4 列调节与画师关注 / 取关
+- **珍藏册与系列**：网页端收藏集按推荐标签筛选与翻页，漫画 / 小说系列目录追更与更新检查
+- **灵活瀑布流**：1–5 列可调（单列大卡 / 2–5 列真瀑布流），行高三档可调，卡片自带底部倒影玻璃模糊带与主色提亮
+
+### 搜索与过滤
+- **多类型检索**：支持插画·漫画 / 小说 / 用户，以及 PID 直开作品详情
+- **标签语法与词条卡**：支持关键词与多个 `#标签` 组合筛选、热度 / 最新 / 最早排序、收藏数 / 浏览量 / 时间范围筛选、标签联想与热门标签墙；标签词条卡展示封面、译名、作品数、相关标签，并支持 AI 自动翻译摘要
+- **推荐用户与本地屏蔽**：未搜索时展示推荐用户预览卡；支持作品 / 小说 / 画师 / 标签本地屏蔽及 R-18 / R-18G / AI 内容开关
+
+### 看图、漫画与小说
+- **作品详情与画师主页**：多页主图与缩略条、完整元数据与带译文标签胶囊、简介链接直开、系列连读、作者其他作品与相关推荐；画师页按发布时间混排插画与小说
+- **全屏看图器**：双击 / 捏合缩放、左右翻页 / 竖读、缩略条跳页、单张 / 全部 / 指定页码下载
+- **漫画 AI 翻译**：基于 **MangaInk** 本机字迹检测 + 视觉模型 + 原位嵌字，支持横竖排与异形气泡、3 路并发、漏字补译与按页缓存，随时切换原文 / 译文
+- **沉浸式小说阅读器**：章节与目录、翻页 / 滚动模式、字号 / 行距 / 段距 / 字体 / 纸面与日夜模式、注音与着重号、断点续读，支持 OpenAI 兼容接口（含 Ollama）的 AI 整篇翻译与单段重试
+
+### 收藏、同步与下载
+- **双向同步收藏**：未登录时记录本地星标；登录后点赞与云端双向同步，支持全量同步公开 / 私密快照，以及登录后自动将本地星标补存为私密收藏
+- **完整收藏编辑器**：支持公开 / 私密切换、标签编辑与删除云端收藏；列表合并公开 / 私密快照与本地星标，支持按标签或未分类筛选
+- **下载队列与导出**：支持暂停 / 继续 / 单项与批量重试 / 重启续跑、按类型分目录与按标题命名；反推原图保存至系统相册（`jpg` → `png` → `gif`），小说支持导出 `.txt`
+
+### 原生体验与系统集成
+- **首次使用引导**：语言选择（简 / 繁 / 英 / 日 / 跟随系统）、使用声明、默认启动页、手势练习与外观设置；升级老用户不强制重看
+- **原生转场与动效**：底栏滑块随分页进度实时跟手并带 `.snappy` 落位；卡片 → 详情、主图 → 看图使用 iOS 18+ 原生 zoom 转场（iOS 17 退回默认 push）；完整尊重 Reduce Motion
+- **iPad / 宽屏适配**：提供可展开 / 收起 / 顶栏模式的左侧 `PexiovNavigationRail`
+- **通知、后台与更新**：分组通知开关、仅 Wi-Fi、夜间静默（23:00–07:00）、`BGAppRefreshTask` 后台刷新，以及优先读取 GitHub 发布页的自动更新检查
 
 ## 技术栈
 
-| Android 原版 | iOS |
-| --- | --- |
-| Kotlin 2.5 + Jetpack Compose | Swift 6 + SwiftUI（Xcode 26，iOS 17.0+） |
-| NavHost + NexioNavStack | `NavigationStack` + `AppRouter` |
-| OkHttp + Gson | `URLSession` + `Foundation` / `Codable` |
-| SharedPreferences | `UserDefaults`（`PrefsKeys` → `SettingsStore`） |
-| Android Keystore / SecurePrefs | Keychain（AI Key 与登录令牌只存本机钥匙串） |
-| WebView + PKCE 登录 | `ASWebAuthenticationSession`（回调 scheme `pixiv`） |
-| MediaStore 存相册 | `PHPhotoLibrary` |
-| Coil | 自写 `ImageLoader`（带 Referer 的内存 + 磁盘缓存） |
-| Palette | 亮度量化直方图取主色（`ImageProcessing.dominantCardColor`） |
-| NexioUI / SoftGlass / Backdrop / miuix | SwiftUI Material + 高光自绘 + Metal shader（`Shaders.metal`）；Dock 使用 iOS 26 原生 Liquid Glass（`.glassEffect`） |
+**零第三方依赖**，全部基于 Apple 原生框架实现。
 
-零第三方依赖。
+| 模块 | Android 原版 | Pexiov for iOS |
+| --- | --- | --- |
+| 语言与 UI | Kotlin + Jetpack Compose | Swift 6.0 + SwiftUI（Xcode 26+，iOS 17.0+） |
+| 路由导航 | NavHost + NexioNavStack | `NavigationStack` + `AppRouter` |
+| 状态管理 | Compose State / ViewModel | Combine `ObservableObject` + 局部 `@Observable` |
+| 网络与解析 | OkHttp + Gson | `URLSession` + `Foundation` / `Codable` + `Network` |
+| 本地配置 | SharedPreferences | `UserDefaults`（`PrefsKeys` → `SettingsStore`） |
+| 安全存储 | Keystore / SecurePrefs | `Security` Keychain（令牌与 AI Key 仅存本机） |
+| 登录认证 | WebView + PKCE | `ASWebAuthenticationSession`（PKCE，回调 `pixiv://`） |
+| 图片加载 | Coil | 自研 `ImageLoader`（带 `Referer` 的内存 + 磁盘缓存） |
+| 主色提取 | Palette | 亮度量化直方图取主色 |
+| 相册与文件 | MediaStore | `PHPhotoLibrary` + App 文件共享（小说 `.txt`） |
+| 材质与动效 | NexioUI / SoftGlass / miuix | SwiftUI `Material` + Metal `Shaders.metal`；Dock 在 iOS 26+ 使用原生 Liquid Glass（`.glassEffect`） |
+
+> 与 Android 原版的实现差异（材质取舍、登录方式、相册策略、瀑布流与节流策略等）详见 [DIFFERENCES.md](DIFFERENCES.md)。
 
 ## 工程结构
 
+项目采用「**UI 应用层 + 纯 Swift 核心包**」双层架构：
+
+```text
+Pexiov-iOS/
+├── project.yml                  # XcodeGen 工程描述（生成 Pexiov.xcodeproj）
+├── Config/
+│   ├── Version.xcconfig         # 唯一版本来源（SemVer + 日期构建号）
+│   ├── Info.plist               # 应用配置
+│   └── Pexiov.entitlements      # Keychain 访问组等权限
+├── Pexiov/                      # SwiftUI 应用层
+│   ├── App/                     # PexiovApp 入口与 RootView 路由宿主
+│   ├── Screens/                 # 推荐、排行、动态、搜索、详情、看图、小说、设置等页面
+│   ├── Components/              # 玻璃材质、底栏/侧栏、瀑布流、卡片、倒影、Ugoira 播放器
+│   ├── Services/                # 认证、网络仓储、图片缓存、下载队列、AI/漫画翻译、通知与后台刷新
+│   ├── Theme/                   # 配色、字体、Haptics、SVG 路径与转场
+│   └── Resources/               # Assets.xcassets、AppIcon base64、Shaders.metal
+├── Packages/PexiovCore/         # 纯 Swift 核心库（无 UIKit 依赖，支持 macOS 单测）
+│   ├── Sources/PexiovCore/      # 模型、URL/解析器、搜索规则、原图推导、小说排版、
+│   │                            # AuthCore、AiCore、MangaInk、Pixivision、I18n JSON 等
+│   └── Tests/PexiovCoreTests/   # Swift Testing 单元测试
+└── PexiovTests/                 # XCTest 单元测试（iOS 模拟器）
 ```
-Pexiov.xcodeproj          Xcode 工程（由 project.yml 经 XcodeGen 生成）
-project.yml               XcodeGen 描述文件
-Config/Info.plist         应用 Info.plist
-Pexiov/                   iOS 应用目标（SwiftUI）
-  App/                    PexiovApp + RootView（NavigationStack 路由）
-  Theme/                  语板、文本样式、Haptics、SVG 路径（应用图标）
-  Services/               设置 / 材质档 / Keychain / AuthManager / PixivRepository /
-                          ImageLoader / Favorites / Bookmark / DownloadQueue /
-                          AI 设置与翻译 / 漫画翻译与嵌字 / 通知 / 后台刷新 / 更新检查
-  Components/             玻璃与控件、顶栏、底栏、侧栏、卡片、倒影玻璃、瀑布流、日历
-  Screens/                Recommend / Ranking / Search / Detail / ImageViewer / User /
-                          Novel / NovelReader / Pixivision / Collections / Series / Feed / Following /
-                          Favorites / History / Mutes / Downloads / Account / Notify /
-                          Onboarding / AI / Login / About / Settings / MainContainer
-  Resources/              Assets.xcassets（AccentColor；AppIcon PNG 由 base64 在构建时还原）、
-                          AppIcon-1024.png.base64、Shaders.metal
-Packages/PexiovCore/      纯 Swift 核心库（不依赖 UIKit，可 macOS 单测）
-  Sources/PexiovCore/     Models / PixivUrls / PixivParsers / SearchRules / SearchQuery /
-                          PixivOriginal / NovelParsers / NovelBlocks / NovelReaderStyle /
-                          Pixivision / AiCore / AuthCore / Manga / MangaInk / MangaTextLayout /
-                          ReleasePage / TagCoverCache / I18n / ErrorText 等
-PexiovTests/              XCTest 单元测试（对照原项目 app/src/test）
-```
-
-`Packages/PexiovCore/Tests/PexiovCoreTests` 是与 `PexiovTests` 等价的 Swift Testing 套件，方便在只有
-CommandLineTools 的环境里用 `swift test` 直接跑（没有 XCTest.framework 时）。
-
-## 功能
-
-- 首次使用引导：语言（简 / 繁 / 英 / 日 + 跟随系统）、使用声明、默认启动页、收藏手势练习、外观设置与完成确认；可从设置重看，已有数据升级不强制重看
-- 主页五个 tab：推荐 / 排行 / 动态 / 星标 / 我的；默认启动页可设；五个页面分别保存顶栏滚动状态
-- 推荐：插画 / 漫画 / 小说三栏（分别 `v1/illust/recommended`、`v1/manga/recommended`、`v1/novel/recommended`），各自 `next_url` 续页、下拉刷新；插画栏顶部 Pixivision 特辑轮播
-- 排行：日 / 周 / 月 / 原创，按天翻榜 + 日历选日期（Asia/Tokyo，上限 T-2）；R-18 排行（登录 + 设置开关后可见，四档可切、可翻日期）；热门标签横条
-- 排列可调：1~5 列（单列大卡 / 2–5 列非对称瀑布流，高度按原始宽高比）；行高紧凑 / 标准 / 宽松
-- 网格卡片：完整封面 + 底部倒影玻璃模糊带（标题 / 作者 / 收藏数 / 名次）+ 倒影主色、加载中灰卡脉冲 + 资源齐后整体淡入
-- 搜索：插画·漫画 / 小说 / 用户；关键词与 `#标签` 语法（多个 `#标签` 同时满足，混写时先按关键词搜索再由本机按标签筛选）；热度 / 最新 / 最早排序（非会员热度前 30，会员可跟随游标翻页）；筛选面板（收藏门槛 0–10万+、浏览量、时间范围）；标签联想、插画 / 小说分开的热门标签墙（长按收藏到「我的标签」）、搜索历史单条删除、PID 直开详情；用户分类未搜索时展示推荐用户卡（头像 / UID / 关注态 / 最多 3 张 R-18 过滤预览），搜索结果同样用预览卡；标签词条卡（仿 pixiv 标签页：封面取热门第一且过滤 R-18 / R-18G、标签名 + 译名、作品数量、收藏 / 分享标签，摘要配了 AI 翻译时自动译成界面语言并缓存，可展开看完整详述与可点击的相关标签）
-- 作品详情：多页主图 + 缩略条 + 页码角标；数据卡（浏览 / 收藏 / 点赞 + 类型 · 尺寸 · 发布时间 · 分级 · AI 生成）；标题 / 作者信息卡默认展开，直接显示带译文的标签胶囊、PID 点击复制、简介；系列连读；作者的其他作品；相关推荐；底部操作栏（下载 / 在浏览器打开 / 分享 / 查看大图 · 查看封面 ↔ 回到顶部）；被屏蔽占位页与逐条解除
-- 全屏看图：双击 / 捏合 / 平移；左右翻页 / 竖读、缩略条跳页；保存当前页 / 全部 / 选择页码下载；漫画逐页 AI 翻译（MangaInk 本机字迹检测 + 视觉模型 + 原位嵌字，支持横排 / 竖排 / 连体与异形气泡、全彩气泡底色、补译漏字、3 路并发、译文按页缓存，可切换原文 / 译文）
-- 星标 / 收藏：未登录时只写本地星标；登录后点爱心与云端双向同步（pixiv 未收藏则加私密收藏，已收藏保持原状态；再点取消会删除 pixiv 收藏，失败保留本地并提示）；「我的 → 账号」提供「同步公开收藏」「同步私密收藏」全量拉取（公开 / 私密快照落本地，爱心按云端状态点亮），以及「登录后自动同步本地星标」开关（默认开，登录/启动时把待同步的本地星标逐个补存为 pixiv 私密收藏，已有收藏和标签不变）；收藏编辑器（公开 / 私密、标签、删除账号收藏）保存后同步更新本地爱心与公开 / 私密快照；特辑作品爱心会异步补全分级/标签/尺寸；本地列表合并公开快照 + 私密快照 + 本地星标，另有公开 / 私密列表与标签 / 未分类筛选；同步未确认可重试
-- 动态：关注者 / 追更列表 / 好P友 / 最新四栏，好P友与最新再分插画·漫画 / 小说；1–4 列可调，可在动态齿轮里隐藏追更列表 / 好P友 / 最新；关注的作者（公开 / 匿名分组 + 作品缩略图）；关注 / 取关
-- 珍藏册：网页端收藏集按推荐标签筛选、刷新、翻页；册内插画应用内打开、小说跳转浏览器
-- 系列追更：漫画 / 小说系列目录与追更架，检查更新、已读 / 未读、取消追更
-- 浏览历史：作品 / 画师 / 小说记录，小说段落级进度与续读；清空历史同时清掉小说进度
-- 屏蔽管理：作品 / 小说 / 画师 / 标签本地屏蔽，详情 / 小说 / 画师页入口，屏蔽管理解除；R-18 / R-18G / AI 内容开关
-- 下载：应用内下载队列（暂停 / 继续 / 单项与批量重试 / 清除已完成 / 重启续跑），按类型分目录、按标题命名；原图保存到相册（`PixivOriginal.candidates` 反推原图，jpg → png → gif 依次尝试）；小说导出 txt
-- 小说：详情（封面 / 统计 / 简介可翻译 / 系列 / 标签译文）与沉浸式阅读器（章节 / 目录 / 左右翻页与上下滚动 / 字号行距段距字重字体 / 纸面与日夜 / 边距缩进 / 注音与着重号 / 插图占位 / 内链外链 / 断点续读）；AI 整篇翻译可在阅读器内直接切换（两组 OpenAI 兼容服务 + Ollama，可导入 prompt-inject.md / dsh-purge JSON 规则，断点续译、拒译识别、单段重试）
-- 通知：通知管理页（关注新作 / 追更 / Pixivision / 下载 / 更新分组开关，仅 Wi-Fi、夜间静默 23:00–07:00、检查频率）；本地通知点击跳转（下载队列 / 系列 / 作品 / 特辑 / 发布页）；后台刷新 `BGAppRefreshTask`
-- 画师主页：资料卡 + 插画 / 漫画 / 小说按发布时间混排（插画两列、小说整行）+ 插画与小说各自触底续页 + 圆形加号 / 对勾关注按钮 + 简介里的链接可点击交给浏览器 + 顶栏在浏览器打开
-- 账号 / 登录：pixiv OAuth PKCE（`ASWebAuthenticationSession`）+ refresh_token 续期；Refresh Token 直接登录 / 导出 / 换新凭证；账号资料卡
-- 更新检查：优先读取 GitHub 发布页（`/releases/latest` 跳转取版本 + `/releases/tag/{tag}` 取发布说明），信息不足时回退 GitHub API；冷启动与从后台返回时自动检查，关于页可手动检查
-- 多语言：简体中文 / 繁體中文 / English / 日本語 + 跟随系统；切换后立即生效
-- 设置：深色主题、语言、默认启动页、使用引导、触感、列数、行高、自动检查更新、加载大图、标题命名、按类型分目录、通知管理、R-18 / R-18G / AI、网页版浏览设置、清理缓存、AI 翻译
-- 宽屏 / iPad：左侧 `PexiovNavigationRail`（展开 / 收起 / 顶栏模式）+ 内容避让
-- 转场动效（原生 iOS 手感）：切 tab 底栏滑块与分页进度实时跟手 + `.snappy` 落位；卡片 → 详情 / 详情主图 → 看图使用 iOS 18+ 原生 zoom 转场（iOS 17 退回系统默认 push）；图片 0.2s 淡入、搜索/详情相关/画师/小说状态切换 0.2s 交叉淡入；所有动效可中断并尊重系统 Reduce Motion
-
-## 版本规范
-
-- 对外版本号使用独立 SemVer：`MAJOR.MINOR.PATCH`（例如 `2.1.0`）
-- 构建号使用日期递增格式：`YYYYMMDD.N`（例如 `20261224.1`）
-- 唯一来源：`Config/Version.xcconfig`，由 `project.yml` 注入 target 配置
-- Git tag 使用 `v2.1.0`；预发布使用 `v2.2.0-beta.1`（更新检查只接受正式版数字 tag）
-- 上游 Android 版本号只用于对照功能来源，不再作为 Pexiov iOS 的版本号
 
 ## 构建与测试
 
-需要 Xcode（iOS 17.0+ SDK；已在 Xcode 27.3 / iOS 27.3 模拟器验证）。首次构建若提示缺少 Metal 工具链，先执行一次
-`xcodebuild -downloadComponent MetalToolchain`。
+环境要求：**Xcode（iOS 17.0+ SDK）**，首次构建若提示缺少 Metal 工具链，请先执行：
 
 ```bash
-# 如修改了 project.yml 或新增/删除文件，先重新生成工程（XcodeGen）
-xcodegen generate
-
-# 构建（模拟器保留 Xcode 默认模拟器签名以嵌入 Keychain 权限；真机目标示例为无签名构建）
-xcodebuild -scheme Pexiov -destination 'generic/platform=iOS Simulator' build
-xcodebuild -scheme Pexiov -destination 'generic/platform=iOS' build CODE_SIGNING_ALLOWED=NO
-
-# XCTest 单测（在已安装 iOS Simulator 的 iPhone 17 上跑，共 78 条）
-xcodebuild test -scheme Pexiov -destination 'platform=iOS Simulator,name=iPhone 17'
-
-# 只跑纯逻辑核心库（macOS / 任意有 Swift 6 工具链的环境，共 211 条）
-swift test --package-path Packages/PexiovCore
+xcodebuild -downloadComponent MetalToolchain
 ```
 
-DEBUG 构建可用 `-pexiovInitialTab` / `-pexiovInitialRoute` / `-pexiovInitialQuery` 启动参数直达页面（UI 验收用，Release 不生效）；
-`-pexiovInitialRoute pixivision:<特辑 id>` 直达 Pixivision 特辑正文页（`pixivision:12083`），配合 `-pexiovPixivisionBottom YES` 直接滚到底部「相关特辑」卡片区，用于特辑卡片 / 正文截图验收；
-`-pexiovInitialRoute reader:<小说 id>` 直达阅读器，配合 `-pexiovReaderScroll YES` / `-pexiovReaderPaged YES` / `-pexiovReaderDark YES` / `-pexiovReaderTOC YES` / `-pexiovReaderSettings YES` / `-pexiovReaderPage <页码>` 做阅读器截图验收；
-`-pexiovRecommendTab 0..2`、`-pexiovSearchType 0..2`、`-pexiovFeedOwner <uid>`、`-pexiovFeedTab 0..3`、`-pexiovFeedSheet YES` 用于推荐 / 搜索 / 动态页的三栏、分类与动态设置截图验收。
+### 常用命令
 
-应用图标以文本形式保存在 `Pexiov/Resources/AppIcon-1024.png.base64`；Xcode 的 **Decode App Icon** 构建阶段会在编译前把它还原到
-`Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png`（生成的 PNG 不入库，已在 `.gitignore` 中忽略）。
+```bash
+# 1. 若修改了 project.yml 或增删源码文件，重新生成工程（需安装 XcodeGen）
+xcodegen generate
 
-> 模拟器构建请不要传 `CODE_SIGNING_ALLOWED=NO`：Xcode 的默认模拟器签名会把 `Config/Pexiov.entitlements`
->（`application-identifier` / `keychain-access-groups`）嵌入可执行文件；缺失时 Keychain 会返回
-> `errSecMissingEntitlement (-34018)`，表现为登录成功后退出 App 再进就掉登录。真机签名/侧载安装包不受此限制。
+# 2. 构建模拟器版本（保留默认模拟器签名以启用 Keychain）
+xcodebuild -scheme Pexiov -destination 'generic/platform=iOS Simulator' build
 
-## 许可
+# 3. 无签名构建真机版本示例
+xcodebuild -scheme Pexiov -destination 'generic/platform=iOS' build CODE_SIGNING_ALLOWED=NO
 
-AGPL-3.0（与原项目一致），见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)。NexioUI / SoftGlass 等上游设计参考各自的许可证归其作者所有。
+# 4. 运行核心库单元测试（Swift Testing，无需 Xcode）
+swift test --package-path Packages/PexiovCore
 
-差异与限制见 [DIFFERENCES.md](DIFFERENCES.md)。
+# 5. 运行应用层单元测试（XCTest，iOS 模拟器）
+xcodebuild test -scheme Pexiov -destination 'platform=iOS Simulator,name=iPhone 17'
+```
+
+> [!TIP]
+> **模拟器构建请勿传 `CODE_SIGNING_ALLOWED=NO`。** 默认模拟器签名会把 [Config/Pexiov.entitlements](Config/Pexiov.entitlements) 嵌入可执行文件；缺失时 Keychain 会返回 `errSecMissingEntitlement (-34018)`，导致登录后重启 App 掉登录。真机签名 / 侧载不受此限制。
+
+App 图标以文本形式保存在 `Pexiov/Resources/AppIcon-1024.png.base64`，编译前由 **Decode App Icon** 构建阶段自动解码为 `AppIcon.appiconset/AppIcon-1024.png`（生成产物已加入 `.gitignore`）。
+
+<details>
+<summary><strong>DEBUG 启动参数（UI 截图与调试验收用，Release 不生效）</strong></summary>
+
+| 参数 | 说明 |
+| --- | --- |
+| `-pexiovInitialTab` | 启动直达主 tab（如 `1..3`） |
+| `-pexiovInitialRoute` | 直达二级页面，如 `search`、`about`、`ai`、`login`、`user:<uid>`、`detail:<pid>`、`novel:<id>`、`pixivision:<id>`、`reader:<id>`、`viewer:<pid>` |
+| `-pexiovInitialQuery` | 配合搜索页预设查询词 |
+| `-pexiovRecommendTab 0..2` | 推荐页默认切换至插画 / 漫画 / 小说 |
+| `-pexiovSearchType 0..2` | 搜索页默认分类 |
+| `-pexiovFeedOwner <uid>` / `-pexiovFeedTab 0..3` / `-pexiovFeedSheet YES` | 动态页指定作者、标签与设置面板 |
+| `-pexiovPixivisionBottom YES` | 配合 `pixivision:<id>` 直接滚至底部「相关特辑」 |
+| `-pexiovReaderScroll YES` / `-pexiovReaderPaged YES` / `-pexiovReaderDark YES` / `-pexiovReaderTOC YES` / `-pexiovReaderSettings YES` / `-pexiovReaderPage <页码>` | 配合 `reader:<id>` 直达对应阅读器状态 |
+
+</details>
+
+## 版本规范
+
+| 项目 | 规则 | 示例 |
+| --- | --- | --- |
+| 营销版本号 | 独立 SemVer（`MAJOR.MINOR.PATCH`） | `2.1.0` |
+| 构建号 | 日期递增（`YYYYMMDD.N`） | `20261224.1` |
+| Git Tag | 正式版 `vMAJOR.MINOR.PATCH`，预发布可带后缀 | `v2.1.0` / `v2.2.0-beta.1` |
+| 唯一来源 | [Config/Version.xcconfig](Config/Version.xcconfig)（由 `project.yml` 注入） | — |
+
+> 更新检查仅接受正式版数字 tag；上游 Android 版本号仅作功能来源对照。
+
+## 许可与致谢
+
+- **开源协议**：本项目沿用 [AGPL-3.0](LICENSE) 许可证；完整版权与归属声明见 [NOTICE](NOTICE)。再分发或修改本项目时，请保留上游归属、LICENSE 与 NOTICE，并按 AGPL-3.0 要求提供对应源码。
+- **上游项目**：[Rinrroy/Pexiov](https://github.com/Rinrroy/Pexiov)（Android，Copyright © Rinrroy and contributors）
+- **设计参考与致谢**：
+  - [NexioUI](https://github.com/HaoZai000/NexioUI)
+  - [SoftGlass](https://github.com/HaoZai000/SoftGlass)
+  - miuix 及其他致谢见应用内「关于」页与上游 README
+  - 应用图标沿用上游设计（Alittlejelly）
+- **商标声明**：`"pixiv"` 为其各自所有者的商标；本项目非 pixiv 或上游作者的官方 iOS 客户端。
