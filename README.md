@@ -32,24 +32,30 @@
 
 ## 界面预览
 
-<table>
+<table align="center">
   <tr>
-    <td><img src="assets/screenshots/ranking-light.webp" width="180" alt="日排行（浅色）"></td>
-    <td><img src="assets/screenshots/ranking-dark.webp" width="180" alt="日排行（深色）"></td>
-    <td><img src="assets/screenshots/search.webp" width="180" alt="搜索结果"></td>
-    <td><img src="assets/screenshots/detail.webp" width="180" alt="作品详情"></td>
-    <td><img src="assets/screenshots/pixivision.webp" width="180" alt="Pixivision 特辑"></td>
+    <td><img src="assets/screenshots/ranking-light.webp" width="220" alt="日排行（浅色）"></td>
+    <td><img src="assets/screenshots/ranking-dark.webp" width="220" alt="日排行（深色）"></td>
+    <td><img src="assets/screenshots/search.webp" width="220" alt="搜索结果"></td>
   </tr>
   <tr>
     <td align="center">排行 · 浅色</td>
     <td align="center">排行 · 深色</td>
     <td align="center">搜索</td>
+  </tr>
+  <tr>
+    <td><img src="assets/screenshots/detail.webp" width="220" alt="作品详情"></td>
+    <td><img src="assets/screenshots/pixivision.webp" width="220" alt="Pixivision 特辑"></td>
+    <td><img src="assets/screenshots/novel-reader-light.webp" width="220" alt="小说阅读（日间纸面）"></td>
+  </tr>
+  <tr>
     <td align="center">作品详情</td>
     <td align="center">Pixivision 特辑</td>
+    <td align="center">小说阅读 · 日间纸面</td>
   </tr>
 </table>
 
-<p align="center"><sub>截图采自 iPhone 17 模拟器（未登录态，原生 Liquid Glass 底栏）。</sub></p>
+<p align="center"><sub>截图采自 iPhone 17 模拟器（未登录态，原生 Liquid Glass 底栏；小说阅读器为日间纸面分页模式）。</sub></p>
 
 ## 功能亮点
 
