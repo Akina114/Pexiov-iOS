@@ -995,5 +995,16 @@
   "字号与行距": "Font size & line spacing",
   "{0} 分钟": "{0} min",
   "{0} 列": "{0} columns",
-  "未读 {0} / {1}": "Unread {0} / {1}"
+  "未读 {0} / {1}": "Unread {0} / {1}",
+  "相关特辑": "Related features",
+  "已取消收藏": "Removed from favorites",
+  "登录后自动同步本地星标": "Auto-sync local favorites on sign-in",
+  "登录时把本地星标补存为 pixiv 私密收藏；已有收藏和标签保持不变": "On sign-in, save local favorites as private pixiv bookmarks; existing bookmarks and tags stay unchanged.",
+  "正在把本地星标补存为 pixiv 私密收藏…": "Saving local favorites as private pixiv bookmarks…",
+  "已同步 {0} 个本地星标到 pixiv": "Synced {0} local favorites to pixiv",
+  "有 {0} 个本地星标同步失败，稍后会再试": "{0} local favorites failed to sync; will retry later",
+  "同步私密收藏": "Sync private bookmarks",
+  "正在同步私密收藏…": "Syncing private bookmarks…",
+  "拉取全部私密收藏到本地；只读取，不修改 pixiv 收藏": "Fetch all private bookmarks locally; read-only, does not change pixiv bookmarks",
+  "已同步私密收藏 · {0}": "Synced private bookmarks · {0}"
 }
