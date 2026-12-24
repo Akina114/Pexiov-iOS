@@ -28,9 +28,12 @@ final class FavoritesStore: ObservableObject {
     /// 尚未同步到 pixiv 的本地星标 id（登录前收藏 / 首次迁移遗留）。
     @Published private(set) var pendingLocalUpload: Set<Int64> = []
     @Published private(set) var localStarsSyncing = false
+    @Published private(set) var persistenceError: String?
     private var localSyncTask: Task<Void, Never>?
 
     private let defaults = UserDefaults.standard
+    private let snapshotStore = FavoritesSnapshotStore(directory: FavoritesSnapshotStore.defaultDirectory)
+    private let snapshotQueue = DispatchQueue(label: "com.nexio.pixiv.ios.favorites-snapshots", qos: .utility)
     private var pendingTasks: [Int64: Task<Void, Never>] = [:]
     private var noticeTask: Task<Void, Never>?
     private var revision: Int64 = 0
@@ -578,56 +581,95 @@ final class FavoritesStore: ObservableObject {
     // MARK: - 下拉同步公开 / 私密收藏
 
     private func load() {
-        device = Self.decodeIllustList(defaults.data(forKey: PrefsKeys.favoritesItems))
-        copies = Self.decodeCopies(defaults.data(forKey: PrefsKeys.bookmarkCopies))
-        privateCopies = Self.decodeCopies(defaults.data(forKey: PrefsKeys.privateBookmarkCopies))
+        let result = snapshotStore.loadOrMigrate(
+            legacyDevice: defaults.data(forKey: PrefsKeys.favoritesItems),
+            legacyCopies: defaults.data(forKey: PrefsKeys.bookmarkCopies),
+            legacyPrivateCopies: defaults.data(forKey: PrefsKeys.privateBookmarkCopies),
+            legacyPending: defaults.data(forKey: PrefsKeys.favoritesPendingUpload)
+        )
+        for error in result.errors {
+            AppLog.storage.error("favorites snapshot load: \(error, privacy: .public)")
+        }
+        if !result.errors.isEmpty {
+            persistenceError = I18n.t("部分收藏数据读取失败，已尽量恢复")
+        }
+        device = result.device
+        copies = result.copies
+        privateCopies = result.privateCopies
         unconfirmed = Set(defaults.stringArray(forKey: PrefsKeys.bookmarkUnconfirmed) ?? [])
-        if let data = defaults.data(forKey: PrefsKeys.favoritesPendingUpload),
-           let ids = try? JSONDecoder().decode([Int64].self, from: data) {
-            pendingLocalUpload = Set(ids.filter { $0 > 0 })
+        if let pending = result.pendingUpload {
+            pendingLocalUpload = pending
         } else {
             // 旧版本没有待同步记录：把当前本地星标视为待补存，登录后按云端状态逐个核对。
             pendingLocalUpload = Set(device.map(\.id))
             persistPending()
         }
+        if result.removeLegacyDeviceKey { defaults.removeObject(forKey: PrefsKeys.favoritesItems) }
+        if result.removeLegacyCopiesKey { defaults.removeObject(forKey: PrefsKeys.bookmarkCopies) }
+        if result.removeLegacyPrivateCopiesKey { defaults.removeObject(forKey: PrefsKeys.privateBookmarkCopies) }
+        if result.removeLegacyPendingKey { defaults.removeObject(forKey: PrefsKeys.favoritesPendingUpload) }
     }
 
     private func saveDevice(_ value: [Illust]) {
-        if let data = try? JSONEncoder().encode(value) {
-            defaults.set(data, forKey: PrefsKeys.favoritesItems)
-        }
         device = value
+        do {
+            let data = try FavoritesSnapshotStore.encodeDevice(value)
+            writeSnapshot(data, to: .device)
+        } catch {
+            reportPersistenceFailure(error, fileName: FavoritesSnapshotStore.FileName.device.rawValue)
+        }
     }
 
     private func persistPending() {
-        if let data = try? JSONEncoder().encode(Array(pendingLocalUpload).sorted()) {
-            defaults.set(data, forKey: PrefsKeys.favoritesPendingUpload)
+        do {
+            let data = try FavoritesSnapshotStore.encodePending(pendingLocalUpload)
+            writeSnapshot(data, to: .pendingUpload)
+        } catch {
+            reportPersistenceFailure(error, fileName: FavoritesSnapshotStore.FileName.pendingUpload.rawValue)
         }
     }
 
     private func persistCopies(_ value: [Int64: [Illust]]) {
-        let raw = Dictionary(uniqueKeysWithValues: value.map { (String($0.key), $0.value) })
-        if let data = try? JSONEncoder().encode(raw) {
-            defaults.set(data, forKey: PrefsKeys.bookmarkCopies)
+        do {
+            let data = try FavoritesSnapshotStore.encodeCopies(value)
+            writeSnapshot(data, to: .copies)
+        } catch {
+            reportPersistenceFailure(error, fileName: FavoritesSnapshotStore.FileName.copies.rawValue)
         }
     }
 
     private func persistPrivateCopies(_ value: [Int64: [Illust]]) {
-        let raw = Dictionary(uniqueKeysWithValues: value.map { (String($0.key), $0.value) })
-        if let data = try? JSONEncoder().encode(raw) {
-            defaults.set(data, forKey: PrefsKeys.privateBookmarkCopies)
+        do {
+            let data = try FavoritesSnapshotStore.encodeCopies(value)
+            writeSnapshot(data, to: .privateCopies)
+        } catch {
+            reportPersistenceFailure(error, fileName: FavoritesSnapshotStore.FileName.privateCopies.rawValue)
         }
     }
 
-    private static func decodeCopies(_ data: Data?) -> [Int64: [Illust]] {
-        guard let data, let raw = try? JSONDecoder().decode([String: [Illust]].self, from: data) else { return [:] }
-        var loaded: [Int64: [Illust]] = [:]
-        for (key, value) in raw {
-            guard let uid = Int64(key), uid > 0 else { continue }
-            var seen = Set<Int64>()
-            loaded[uid] = value.filter { $0.id > 0 && seen.insert($0.id).inserted }
+    /// 串行后台队列写入，保证连续快速操作下最终落盘内容仍是最新快照。
+    private func writeSnapshot(_ data: Data, to name: FavoritesSnapshotStore.FileName) {
+        let store = snapshotStore
+        snapshotQueue.async { [weak self] in
+            do {
+                try store.write(data, to: name)
+                Task { @MainActor [weak self] in
+                    if self?.persistenceError != nil {
+                        self?.persistenceError = nil
+                    }
+                }
+            } catch {
+                AppLog.storage.error("favorites snapshot write failed file=\(name.rawValue, privacy: .public): \(error.localizedDescription, privacy: .public)")
+                Task { @MainActor [weak self] in
+                    self?.persistenceError = I18n.t("收藏数据保存失败，请检查剩余空间")
+                }
+            }
         }
-        return loaded
+    }
+
+    private func reportPersistenceFailure(_ error: Error, fileName: String) {
+        AppLog.storage.error("favorites snapshot encode failed file=\(fileName, privacy: .public): \(error.localizedDescription, privacy: .public)")
+        persistenceError = I18n.t("收藏数据保存失败，请检查剩余空间")
     }
 
     private func rememberUnconfirmed(_ next: Set<String>) {
@@ -682,26 +724,6 @@ final class FavoritesStore: ObservableObject {
         }
     }
 
-    private static func decodeIllustList(_ data: Data?) -> [Illust] {
-        guard let data else { return [] }
-        let decoder = JSONDecoder()
-        if let list = try? decoder.decode([Illust].self, from: data) {
-            var seen = Set<Int64>()
-            return list.filter { $0.id > 0 && seen.insert($0.id).inserted }
-        }
-        guard let raw = try? JSONSerialization.jsonObject(with: data, options: [.fragmentsAllowed]) as? [Any] else {
-            return []
-        }
-        var seen = Set<Int64>()
-        var result: [Illust] = []
-        for element in raw {
-            guard let itemData = try? JSONSerialization.data(withJSONObject: element),
-                  let work = try? decoder.decode(Illust.self, from: itemData),
-                  work.id > 0, seen.insert(work.id).inserted else { continue }
-            result.append(work)
-        }
-        return result
-    }
 }
 
 /// 账号收藏列表分页状态（对应原版 `BookmarkPages`）：

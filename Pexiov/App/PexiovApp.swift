@@ -119,7 +119,11 @@ struct RootView: View {
         didEvaluateGuide = true
         let defaults = UserDefaults.standard
         let stored = defaults.string(forKey: PrefsKeys.guideState)
-        let hasPrior = defaults.object(forKey: PrefsKeys.favoritesItems) != nil
+        let hasFavoritesFile = FavoritesSnapshotStore(directory: FavoritesSnapshotStore.defaultDirectory).fileExists(.device)
+        let hasPrior = hasFavoritesFile
+            || !FavoritesStore.shared.device.isEmpty
+            || !FavoritesStore.shared.copies.isEmpty
+            || !FavoritesStore.shared.privateCopies.isEmpty
             || defaults.object(forKey: PrefsKeys.historyEntries) != nil
             || defaults.object(forKey: PrefsKeys.gridColumns) != nil
             || !(defaults.string(forKey: PrefsKeys.userName) ?? "").isEmpty

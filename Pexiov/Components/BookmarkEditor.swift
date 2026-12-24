@@ -17,7 +17,7 @@ struct BookmarkEditorHost: View {
                     .transition(.opacity)
                     .zIndex(2)
             }
-            if let notice = favorites.noticeText {
+            if let notice = favorites.noticeText ?? favorites.persistenceError {
                 ToastBanner(text: notice)
                     .padding(.bottom, 110)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -28,6 +28,7 @@ struct BookmarkEditorHost: View {
         }
         .animation(.easeInOut(duration: 0.2), value: favorites.editor?.id)
         .animation(.easeInOut(duration: 0.2), value: favorites.noticeText)
+        .animation(.easeInOut(duration: 0.2), value: favorites.persistenceError)
     }
 }
 
