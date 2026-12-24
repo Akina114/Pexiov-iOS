@@ -34,15 +34,17 @@ struct IllustCard: View {
     }
 
     private var metaText: String {
-        var text = ""
+        var parts: [String] = []
         if showBookmarks && illust.bookmarkCount > 0 {
-            text += I18n.f("{0} 收藏 · ", String(describing: formatCount(illust.bookmarkCount)))
+            parts.append(I18n.f("{0} 收藏", String(describing: formatCount(illust.bookmarkCount))))
         }
         if illust.viewCount > 0 {
-            text += I18n.f("{0} 浏览 · ", String(describing: illust.viewCount))
+            parts.append(I18n.f("{0} 浏览", String(describing: illust.viewCount)))
         }
-        text += "\(illust.width)×\(illust.height)"
-        return text
+        if illust.width > 0 && illust.height > 0 {
+            parts.append("\(illust.width)×\(illust.height)")
+        }
+        return parts.joined(separator: " · ")
     }
 
     var body: some View {

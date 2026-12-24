@@ -25,7 +25,16 @@ struct NexioCard<Content: View>: View {
                     .fill(fill ?? colors.card)
             )
             .clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
-            .shadow(color: Color.black.opacity(showShadow && colorScheme == .light ? 0.045 : 0), radius: 10, x: 0, y: 3)
+            .overlay(
+                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                    .stroke(colors.outline.opacity(colorScheme == .dark ? 0.20 : 0.08), lineWidth: 0.8)
+            )
+            .shadow(
+                color: Color.black.opacity(showShadow ? (colorScheme == .dark ? 0.26 : 0.055) : 0),
+                radius: 10,
+                x: 0,
+                y: 4
+            )
     }
 }
 

@@ -40,7 +40,6 @@ struct DetailScreen: View {
     @State private var seriesOpeningId: Int64 = 0
     @State private var seriesProblem: String?
     @State private var showDownloadDialog = false
-    @State private var infoExpanded = false
     @StateObject private var toast = ToastPresenter()
 
     private let repository = PixivRepository.shared
@@ -677,45 +676,29 @@ struct DetailScreen: View {
                     meta: "",
                     onOpenUser: { router.push(.user($0)) }
                 )
-                if infoExpanded {
-                    if !detail.tags.isEmpty {
-                        ChipFlowLayout(spacing: 8) {
-                            ForEach(detail.tags, id: \.self) { tag in
-                                TagChip(tag: tag, translation: detail.tagTranslations[tag] ?? "") {
-                                    openTag(tag)
-                                }
+                if !detail.tags.isEmpty {
+                    ChipFlowLayout(spacing: 8) {
+                        ForEach(detail.tags, id: \.self) { tag in
+                            TagChip(tag: tag, translation: detail.tagTranslations[tag] ?? "") {
+                                openTag(tag)
                             }
                         }
                     }
-                    Text("PID \(detail.id)")
-                        .font(.system(size: 11))
-                        .foregroundStyle(colors.onSurfaceVariant)
-                        .contentShape(Rectangle())
-                        .onTapGesture { copyPID() }
-                        .onLongPressGesture(minimumDuration: 0.45) { copyPID() }
-                    if !introText.isEmpty {
-                        Text(introText)
-                            .font(.system(size: 12))
-                            .foregroundStyle(colors.onSurface)
-                            .lineLimit(6)
-                            .lineSpacing(3)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
                 }
-                Button {
-                    Haptics.shared.impact(.light)
-                    withAnimation(.easeInOut(duration: 0.18)) {
-                        infoExpanded.toggle()
-                    }
-                } label: {
-                    Text(infoExpanded ? I18n.t("收起") : I18n.t("展开"))
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(colors.primary)
-                        .padding(.vertical, 3)
-                        .padding(.horizontal, 2)
-                        .contentShape(Rectangle())
+                Text("PID \(detail.id)")
+                    .font(.system(size: 11))
+                    .foregroundStyle(colors.onSurfaceVariant)
+                    .contentShape(Rectangle())
+                    .onTapGesture { copyPID() }
+                    .onLongPressGesture(minimumDuration: 0.45) { copyPID() }
+                if !introText.isEmpty {
+                    Text(introText)
+                        .font(.system(size: 12))
+                        .foregroundStyle(colors.onSurface)
+                        .lineLimit(6)
+                        .lineSpacing(3)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .buttonStyle(.plain)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
