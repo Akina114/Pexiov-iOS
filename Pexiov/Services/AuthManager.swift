@@ -21,7 +21,10 @@ final class AuthManager: ObservableObject {
     private let defaults = UserDefaults.standard
     private var codeVerifier = ""
     private var webAuthSession: ASWebAuthenticationSession?
-    private var refreshTask: Task<String?, Never>?
+    private var refreshTask: Task<Result<AuthToken, Error>, Never>?
+    private var refreshTaskID: UUID?
+    /// 登录会话世代号：退出登录 / 切换账号后递增，用于丢弃在途续期结果。
+    private var authEpoch: UInt64 = 0
     private var premiumRefreshAt: Date?
     private let presenter = WebAuthPresenter()
 
@@ -99,12 +102,18 @@ final class AuthManager: ObservableObject {
 
     /// 授权码换令牌。
     func exchangeCode(_ code: String) async -> Result<Void, Error> {
+        let epoch = beginNewAuthSession()
         do {
             let form = AuthCore.exchangeForm(code: code, verifier: codeVerifier)
             let token = try await postToken(form: form)
-            storeToken(token, method: "web")
+            guard epoch == authEpoch else {
+                AppLog.auth.info("discarded stale exchangeCode result")
+                return .failure(PixivError.message(I18n.t("登录状态已变化，请重试")))
+            }
+            try storeToken(token, method: "web")
             return .success(())
         } catch {
+            AppLog.auth.error("exchange code login failed")
             return .failure(error)
         }
     }
@@ -164,27 +173,24 @@ final class AuthManager: ObservableObject {
             return cached
         }
         if let task = refreshTask {
-            return await task.value
-        }
-        let task = Task<String?, Never> { [weak self] in
-            guard let self else { return nil }
-            do {
-                let token = try await self.postToken(form: AuthCore.refreshForm(refreshToken: refresh))
-                self.storeToken(token)
-                return token.accessToken
-            } catch {
-                if let pe = error as? PixivError,
-                   pe.message.contains("invalid_grant") || pe.message.contains("Invalid refresh token"),
-                   KeychainStore.string(forKey: PrefsKeys.kcRefreshToken) == refresh {
-                    self.logout()
-                }
-                return nil
+            switch await task.value {
+            case .success(let token): return token.accessToken
+            case .failure: return nil
             }
         }
+        let epoch = authEpoch
+        let (taskID, task) = makeRefreshTask(refresh: refresh, epoch: epoch, requireLoggedIn: false)
         refreshTask = task
+        refreshTaskID = taskID
         let result = await task.value
-        refreshTask = nil
-        return result
+        if refreshTaskID == taskID {
+            refreshTask = nil
+            refreshTaskID = nil
+        }
+        switch result {
+        case .success(let token): return token.accessToken
+        case .failure: return nil
+        }
     }
 
     /// 当前保存的 Refresh Token（仅登录状态可导出）。
@@ -199,11 +205,17 @@ final class AuthManager: ObservableObject {
         guard !cleaned.isEmpty, !cleaned.contains(where: { $0.isWhitespace }) else {
             return .failure(PixivError.message(I18n.t("请输入完整的 Refresh Token")))
         }
+        let epoch = beginNewAuthSession()
         do {
             let token = try await postToken(form: AuthCore.refreshForm(refreshToken: cleaned))
-            storeToken(token, method: "token")
+            guard epoch == authEpoch else {
+                AppLog.auth.info("discarded stale refresh-token login result")
+                return .failure(PixivError.message(I18n.t("登录状态已变化，请重试")))
+            }
+            try storeToken(token, method: "token")
             return .success(())
         } catch {
+            AppLog.auth.error("refresh-token login failed")
             return .failure(error)
         }
     }
@@ -211,20 +223,36 @@ final class AuthManager: ObservableObject {
     /// 主动换一枚新凭证（会轮换 refresh token）；失败时旧令牌仍可用。
     func refreshAccount() async -> Result<Void, Error> {
         guard isLoggedIn else { return .failure(PixivError.message(I18n.t("未登录"))) }
+        let epoch = authEpoch
         if let task = refreshTask {
-            _ = await task.value
+            // 复用已有的在途续期，避免 refresh_token 被连续轮换两次。
+            let pending = await task.value
+            guard isLoggedIn, epoch == authEpoch else {
+                return .failure(PixivError.message(I18n.t("账号已退出登录")))
+            }
+            switch pending {
+            case .success: return .success(())
+            case .failure(let error): return .failure(error)
+            }
         }
         let refresh = KeychainStore.string(forKey: PrefsKeys.kcRefreshToken) ?? ""
         guard !refresh.isEmpty else {
             return .failure(PixivError.message(I18n.t("令牌不可用，请重新登录")))
         }
-        do {
-            let token = try await postToken(form: AuthCore.refreshForm(refreshToken: refresh))
-            guard isLoggedIn else { return .failure(PixivError.message(I18n.t("账号已退出登录"))) }
-            storeToken(token)
-            return .success(())
-        } catch {
-            return .failure(error)
+        let (taskID, task) = makeRefreshTask(refresh: refresh, epoch: epoch, requireLoggedIn: true)
+        refreshTask = task
+        refreshTaskID = taskID
+        let result = await task.value
+        if refreshTaskID == taskID {
+            refreshTask = nil
+            refreshTaskID = nil
+        }
+        guard isLoggedIn, epoch == authEpoch else {
+            return .failure(PixivError.message(I18n.t("账号已退出登录")))
+        }
+        switch result {
+        case .success: return .success(())
+        case .failure(let error): return .failure(error)
         }
     }
 
@@ -235,6 +263,8 @@ final class AuthManager: ObservableObject {
     }
 
     func logout() {
+        authEpoch &+= 1
+        invalidateRefreshTask()
         KeychainStore.delete(PrefsKeys.kcAccessToken)
         KeychainStore.delete(PrefsKeys.kcRefreshToken)
         KeychainStore.delete(PrefsKeys.kcExpiresAt)
@@ -281,7 +311,7 @@ final class AuthManager: ObservableObject {
         return try AuthCore.parseTokenResponse(data)
     }
 
-    private func storeToken(_ token: AuthToken, method: String? = nil) {
+    private func storeToken(_ token: AuthToken, method: String? = nil) throws {
         let expiresAt = Int64(Date().timeIntervalSince1970 * 1000) + token.expiresIn * 1000
         let sameAccount = isLoggedIn && token.userId == userId
         let previous = sameAccount ? accountInfo : nil
@@ -301,13 +331,29 @@ final class AuthManager: ObservableObject {
             method: loginMethod
         )
 
-        KeychainStore.set(token.accessToken, forKey: PrefsKeys.kcAccessToken)
-        KeychainStore.set(token.refreshToken, forKey: PrefsKeys.kcRefreshToken)
-        KeychainStore.set(expiresAt, forKey: PrefsKeys.kcExpiresAt)
+        let previousAccess = KeychainStore.string(forKey: PrefsKeys.kcAccessToken)
+        let previousRefresh = KeychainStore.string(forKey: PrefsKeys.kcRefreshToken)
+        let previousExpires = KeychainStore.string(forKey: PrefsKeys.kcExpiresAt)
+        do {
+            try KeychainStore.setThrowing(token.accessToken, forKey: PrefsKeys.kcAccessToken)
+            try KeychainStore.setThrowing(token.refreshToken, forKey: PrefsKeys.kcRefreshToken)
+            try KeychainStore.setThrowing(expiresAt, forKey: PrefsKeys.kcExpiresAt)
+        } catch {
+            // 回滚已写入的部分键，避免留下半成品登录态。
+            restoreKeychain(PrefsKeys.kcAccessToken, previousAccess)
+            restoreKeychain(PrefsKeys.kcRefreshToken, previousRefresh)
+            restoreKeychain(PrefsKeys.kcExpiresAt, previousExpires)
+            if case KeychainStore.KeychainError.osStatus(let status) = error {
+                AppLog.auth.error("token keychain write failed status=\(status, privacy: .public)")
+                throw PixivError.message(I18n.f("无法保存登录凭据（钥匙串错误 {0}）", String(describing: status)))
+            }
+            AppLog.auth.error("token keychain write failed")
+            throw PixivError.message(I18n.t("无法保存登录凭据"))
+        }
         if mail.isEmpty {
             KeychainStore.delete(PrefsKeys.kcAccountEmail)
-        } else {
-            KeychainStore.set(mail, forKey: PrefsKeys.kcAccountEmail)
+        } else if !KeychainStore.set(mail, forKey: PrefsKeys.kcAccountEmail) {
+            AppLog.auth.error("account email keychain write failed")
         }
         defaults.set(token.userName, forKey: PrefsKeys.userName)
         defaults.set(String(token.userId), forKey: PrefsKeys.userId)
@@ -336,6 +382,72 @@ final class AuthManager: ObservableObject {
         premiumRefreshAt = Date()
         accountInfo = info
         userAvatar = avatar
+    }
+
+    /// 开始新的认证会话（登录 / 切号）：递增世代号并取消旧的在途续期任务。
+    private func beginNewAuthSession() -> UInt64 {
+        authEpoch &+= 1
+        invalidateRefreshTask()
+        return authEpoch
+    }
+
+    private func invalidateRefreshTask() {
+        refreshTask?.cancel()
+        refreshTask = nil
+        refreshTaskID = nil
+    }
+
+    private func restoreKeychain(_ key: String, _ value: String?) {
+        if let value {
+            _ = KeychainStore.set(value, forKey: key)
+        } else {
+            KeychainStore.delete(key)
+        }
+    }
+
+    /// 续期结果只有在世代号与 refresh token 都未变化、且任务未取消时才允许落盘。
+    private func refreshStillValid(epoch: UInt64, refresh: String) -> Bool {
+        guard !Task.isCancelled, epoch == authEpoch else { return false }
+        return KeychainStore.string(forKey: PrefsKeys.kcRefreshToken) == refresh
+    }
+
+    private func makeRefreshTask(
+        refresh: String,
+        epoch: UInt64,
+        requireLoggedIn: Bool
+    ) -> (UUID, Task<Result<AuthToken, Error>, Never>) {
+        let id = UUID()
+        let task = Task<Result<AuthToken, Error>, Never> { [weak self] in
+            guard let self else { return .failure(CancellationError()) }
+            do {
+                let token = try await self.postToken(form: AuthCore.refreshForm(refreshToken: refresh))
+                guard self.refreshStillValid(epoch: epoch, refresh: refresh),
+                      !requireLoggedIn || self.isLoggedIn else {
+                    AppLog.auth.info("discarded stale token refresh result")
+                    return .failure(PixivError.message(I18n.t("账号已退出或切换")))
+                }
+                do {
+                    try self.storeToken(token)
+                    return .success(token)
+                } catch {
+                    AppLog.auth.error("store token after refresh failed: \(String(describing: error), privacy: .public)")
+                    return .failure(error)
+                }
+            } catch {
+                let cancelled = Task.isCancelled || error is CancellationError
+                if !cancelled,
+                   let pixiv = error as? PixivError,
+                   pixiv.message.contains("invalid_grant") || pixiv.message.contains("Invalid refresh token"),
+                   !Task.isCancelled,
+                   epoch == self.authEpoch,
+                   KeychainStore.string(forKey: PrefsKeys.kcRefreshToken) == refresh {
+                    AppLog.auth.warning("refresh token rejected by server; logging out")
+                    self.logout()
+                }
+                return .failure(error)
+            }
+        }
+        return (id, task)
     }
 }
 
