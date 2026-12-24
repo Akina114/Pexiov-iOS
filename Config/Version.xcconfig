@@ -1,5 +1,5 @@
 // Single source of truth for Pexiov's app version.
 // Marketing version follows SemVer: MAJOR.MINOR.PATCH.
-MARKETING_VERSION = 2.1.0
+MARKETING_VERSION = 2.2.0
 // Build number is date-based and monotonic: YYYYMMDD.N.
-CURRENT_PROJECT_VERSION = 20261224.1
+CURRENT_PROJECT_VERSION = 20261224.2

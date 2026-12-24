@@ -8,7 +8,7 @@
   <p>
     <img alt="Platform" src="https://img.shields.io/badge/iOS-17.0%2B-111111?style=flat-square&logo=apple&logoColor=white">
     <img alt="Swift" src="https://img.shields.io/badge/Swift-6.0-F05138?style=flat-square&logo=swift&logoColor=white">
-    <img alt="Version" src="https://img.shields.io/badge/version-2.1.0-0A84FF?style=flat-square">
+    <img alt="Version" src="https://img.shields.io/badge/version-2.2.0-0A84FF?style=flat-square">
     <img alt="Dependencies" src="https://img.shields.io/badge/dependencies-zero-34C759?style=flat-square">
     <img alt="License" src="https://img.shields.io/badge/license-AGPL--3.0-blue?style=flat-square">
   </p>
@@ -186,9 +186,9 @@ App 图标以文本形式保存在 `Pexiov/Resources/AppIcon-1024.png.base64`，
 
 | 项目 | 规则 | 示例 |
 | --- | --- | --- |
-| 营销版本号 | 独立 SemVer（`MAJOR.MINOR.PATCH`） | `2.1.0` |
-| 构建号 | 日期递增（`YYYYMMDD.N`） | `20261224.1` |
-| Git Tag | 正式版 `vMAJOR.MINOR.PATCH`，预发布可带后缀 | `v2.1.0` / `v2.2.0-beta.1` |
+| 营销版本号 | 独立 SemVer（`MAJOR.MINOR.PATCH`） | `2.2.0` |
+| 构建号 | 日期递增（`YYYYMMDD.N`） | `20261224.2` |
+| Git Tag | 正式版 `vMAJOR.MINOR.PATCH`，预发布可带后缀 | `v2.2.0` / `v2.3.0-beta.1` |
 | 唯一来源 | [Config/Version.xcconfig](Config/Version.xcconfig)（由 `project.yml` 注入） | — |
 
 > 更新检查仅接受正式版数字 tag；上游 Android 版本号仅作功能来源对照。
