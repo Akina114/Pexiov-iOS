@@ -34,7 +34,11 @@ final class BackgroundRefreshManager {
         guard store.backgroundEnabled else { return }
         let request = BGAppRefreshTaskRequest(identifier: Self.identifier)
         request.earliestBeginDate = Date().addingTimeInterval(Double(store.intervalMinutes) * 60)
-        try? BGTaskScheduler.shared.submit(request)
+        do {
+            try BGTaskScheduler.shared.submit(request)
+        } catch {
+            AppLog.background.warning("BGTaskScheduler submit failed: \(error.localizedDescription, privacy: .public)")
+        }
     }
 
     private func handle(_ task: BGAppRefreshTask) async {
@@ -69,9 +73,14 @@ final class BackgroundRefreshManager {
     private func checkFollow() async {
         let auth = AuthManager.shared
         guard auth.isLoggedIn, auth.userId > 0 else { return }
-        guard let page = try? await FollowService.shared.feed(account: auth.userId, offset: 0) else {
+        let page: FeedPage
+        do {
+            page = try await FollowService.shared.feed(account: auth.userId, offset: 0)
+        } catch {
+            AppLog.background.warning("follow refresh failed: \(String(describing: error), privacy: .public)")
             return
         }
+        guard !Task.isCancelled else { return }
         let works = page.entries.map(\.work).filter { ContentFilter.visible($0) }
         guard !works.isEmpty else {
             defaults.set(Date().timeIntervalSince1970, forKey: PrefsKeys.followLastCheck)
@@ -93,8 +102,7 @@ final class BackgroundRefreshManager {
     // MARK: - 追更连载
 
     private func checkSeries() async {
-        guard isDue(key: PrefsKeys.seriesLastCheck, cooldown: 60 * 60) else { return }
-        markChecked(PrefsKeys.seriesLastCheck)
+        guard !Task.isCancelled, isDue(key: PrefsKeys.seriesLastCheck, cooldown: 60 * 60) else { return }
         let auth = AuthManager.shared
         guard auth.isLoggedIn, auth.userId > 0 else { return }
         let store = SeriesStore.shared
@@ -107,7 +115,9 @@ final class BackgroundRefreshManager {
         for item in shelf {
             if let latest = item.latest { before[item.key] = latest.id }
         }
-        await store.checkUpdates()
+        let completed = await store.checkUpdates()
+        guard completed, !Task.isCancelled else { return }
+        markChecked(PrefsKeys.seriesLastCheck)
         let after = store.entries
         var fresh: [(SeriesEntry, SeriesLatest)] = []
         for item in shelf {
@@ -130,10 +140,10 @@ final class BackgroundRefreshManager {
     // MARK: - Pixivision
 
     private func checkPixivision() async {
-        guard isDue(key: PrefsKeys.pixivisionLastCheck, cooldown: 6 * 60 * 60) else { return }
-        markChecked(PrefsKeys.pixivisionLastCheck)
+        guard !Task.isCancelled, isDue(key: PrefsKeys.pixivisionLastCheck, cooldown: 6 * 60 * 60) else { return }
         let items = await PixivisionService.shared.list(limit: 20)
-        guard !items.isEmpty else { return }
+        guard !Task.isCancelled, !items.isEmpty else { return }
+        markChecked(PrefsKeys.pixivisionLastCheck)
         let seen = Set(defaults.stringArray(forKey: PrefsKeys.pixivisionSeen) ?? [])
         let fresh = items.filter { !seen.contains(String($0.id)) }
         let baselineOnly = seen.isEmpty
@@ -149,9 +159,17 @@ final class BackgroundRefreshManager {
     // MARK: - 应用更新
 
     private func checkUpdate() async {
-        guard isDue(key: PrefsKeys.updateLastCheck, cooldown: 6 * 60 * 60) else { return }
+        guard !Task.isCancelled, isDue(key: PrefsKeys.updateLastCheck, cooldown: 6 * 60 * 60) else { return }
+        let release: UpdateChecker.Release?
+        do {
+            release = try await UpdateChecker.latest()
+        } catch {
+            AppLog.background.warning("update check failed: \(String(describing: error), privacy: .public)")
+            return
+        }
+        guard !Task.isCancelled else { return }
         markChecked(PrefsKeys.updateLastCheck)
-        guard let release = try? await UpdateChecker.latest() else { return }
+        guard let release else { return }
         if defaults.string(forKey: PrefsKeys.notifiedUpdateVersion) == release.version { return }
         defaults.set(release.version, forKey: PrefsKeys.notifiedUpdateVersion)
         await AppNotifier.post(

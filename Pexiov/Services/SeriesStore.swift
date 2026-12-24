@@ -131,15 +131,24 @@ final class SeriesStore: ObservableObject {
     }
 
     /// 手动与后台共用。小说缺最新篇时才翻页，失败时保留该系列的原快照。
-    func checkUpdates() async {
+    /// 返回本次检查是否有效完成：未被取消且至少有一项成功刷新。
+    /// 供后台刷新判断是否可以推进冷却时间戳，避免断网 / 失效登录空耗窗口。
+    @discardableResult
+    func checkUpdates() async -> Bool {
         let account = currentOwner
-        guard account > 0, !busy else { return }
+        guard account > 0, !busy else { return false }
         busy = true
         defer { busy = false }
         let filter = SeriesFilter.current
         let shelf = SeriesLibrary.shelf(items: Array(entries.values), owner: account, filter: filter)
         var stopped: Error?
+        var succeeded = 0
+        var cancelled = false
         for item in shelf {
+            if Task.isCancelled {
+                cancelled = true
+                break
+            }
             guard isActive(item, account: account, filter: filter) else { continue }
             if let stopped {
                 report(item.key, error: stopped)
@@ -158,7 +167,9 @@ final class SeriesStore: ObservableObject {
                 if isActive(item, account: account, filter: filter) {
                     refresh(account: account, page: page)
                 }
+                succeeded += 1
             } catch is CancellationError {
+                cancelled = true
                 break
             } catch {
                 if isActive(item, account: account, filter: filter) {
@@ -167,6 +178,7 @@ final class SeriesStore: ObservableObject {
                 if isStopError(error) { stopped = error }
             }
         }
+        return !cancelled && !Task.isCancelled && succeeded > 0
     }
 
     private func isActive(_ item: SeriesEntry, account: Int64, filter: SeriesFilter) -> Bool {
