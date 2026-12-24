@@ -437,6 +437,10 @@ struct AiScreen: View {
             noThinking: noThinking
         )
         drafts[selectedSlot] = AiSettings.shared.profile
+        if let error = AiSettings.shared.keychainError {
+            message = error
+            return
+        }
         if !enabled {
             message = I18n.t("已保存，翻译未启用")
         } else if !AiSettings.shared.isReady {

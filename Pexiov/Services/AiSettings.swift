@@ -16,6 +16,8 @@ final class AiSettings: ObservableObject {
     @Published private(set) var noThinking: Bool = true
     @Published private(set) var rulesEnabled: Bool = false
     @Published private(set) var rules: String = ""
+    /// 最近一次保存 API Key 到 Keychain 失败时的用户可见提示。
+    @Published private(set) var keychainError: String?
 
     private init() {
         enabled = defaults.bool(forKey: PrefsKeys.aiEnabled)
@@ -70,6 +72,7 @@ final class AiSettings: ObservableObject {
     }
 
     func update(enabled: Bool? = nil, draft: EngineProfile? = nil, targetLang: String? = nil, noThinking: Bool? = nil) {
+        keychainError = nil
         let slot = draft?.slot ?? profile.slot
         let names = keys(for: slot)
         let source = draft ?? profile
@@ -77,6 +80,19 @@ final class AiSettings: ObservableObject {
         let apiKey = source.apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
         let model = source.model.trimmingCharacters(in: .whitespacesAndNewlines)
         let nextProfile = EngineProfile(slot: slot, endpoint: endpoint, apiKey: apiKey, model: model)
+
+        if apiKey.isEmpty {
+            KeychainStore.delete(names.keychain)
+        } else {
+            do {
+                try KeychainStore.setThrowing(apiKey, forKey: names.keychain)
+            } catch {
+                AppLog.storage.error("ai api key keychain write failed: \(String(describing: error), privacy: .public)")
+                keychainError = I18n.t("保存 API Key 失败，请检查钥匙串")
+                return
+            }
+        }
+
         profile = nextProfile
         self.enabled = enabled ?? self.enabled
         let nextTarget = (targetLang ?? self.targetLang).trimmingCharacters(in: .whitespacesAndNewlines)
@@ -85,11 +101,6 @@ final class AiSettings: ObservableObject {
 
         defaults.set(slot.id, forKey: PrefsKeys.aiEngine)
         defaults.set(endpoint, forKey: names.endpoint)
-        if apiKey.isEmpty {
-            KeychainStore.delete(names.keychain)
-        } else {
-            KeychainStore.set(apiKey, forKey: names.keychain)
-        }
         defaults.set(model, forKey: names.model)
         defaults.set(self.enabled, forKey: PrefsKeys.aiEnabled)
         defaults.set(self.targetLang, forKey: PrefsKeys.aiTarget)
