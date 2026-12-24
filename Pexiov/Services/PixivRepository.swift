@@ -156,7 +156,8 @@ actor PixivRepository {
     /// 首页推荐：v1/illust/recommended（按账号口味，需要登录）。
     func recommended(nextUrl: String? = nil) async throws -> RecommendBatch {
         guard let token = await AuthManager.shared.accessToken() else {
-            return RecommendBatch(items: [], nextUrl: nil)
+            let loggedIn = await AuthManager.shared.isLoggedIn
+            throw PixivError.message(I18n.t(loggedIn ? "无法验证登录状态，请检查网络或重新登录" : "登录已失效，请重新登录"))
         }
         var request = URLRequest(url: try url(PixivUrls.recommended(nextUrl)))
         request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
@@ -208,7 +209,8 @@ actor PixivRepository {
     /// app-api GET：自动补 UA / 语言 / Bearer；没有登录态直接 401。
     private func appGet(_ urlString: String) async throws -> String {
         guard let token = await AuthManager.shared.accessToken() else {
-            throw PixivError.http(401)
+            let loggedIn = await AuthManager.shared.isLoggedIn
+            throw PixivError.message(I18n.t(loggedIn ? "无法验证登录状态，请检查网络或重新登录" : "登录已失效，请重新登录"))
         }
         await warmUp()
         var request = URLRequest(url: try url(urlString))

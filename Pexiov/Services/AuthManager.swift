@@ -173,6 +173,11 @@ final class AuthManager: ObservableObject {
                 self.storeToken(token)
                 return token.accessToken
             } catch {
+                if let pe = error as? PixivError,
+                   pe.message.contains("invalid_grant") || pe.message.contains("Invalid refresh token"),
+                   KeychainStore.string(forKey: PrefsKeys.kcRefreshToken) == refresh {
+                    self.logout()
+                }
                 return nil
             }
         }
