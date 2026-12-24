@@ -95,10 +95,10 @@ CommandLineTools 的环境里用 `swift test` 直接跑（没有 XCTest.framewor
 
 ## 版本规范
 
-- 对外版本号使用独立 SemVer：`MAJOR.MINOR.PATCH`（例如 `2.0.0`）
-- 构建号使用日期递增格式：`YYYYMMDD.N`（例如 `20261223.1`）
+- 对外版本号使用独立 SemVer：`MAJOR.MINOR.PATCH`（例如 `2.1.0`）
+- 构建号使用日期递增格式：`YYYYMMDD.N`（例如 `20261224.1`）
 - 唯一来源：`Config/Version.xcconfig`，由 `project.yml` 注入 target 配置
-- Git tag 使用 `v2.0.0`；预发布使用 `v2.1.0-beta.1`（更新检查只接受正式版数字 tag）
+- Git tag 使用 `v2.1.0`；预发布使用 `v2.2.0-beta.1`（更新检查只接受正式版数字 tag）
 - 上游 Android 版本号只用于对照功能来源，不再作为 Pexiov iOS 的版本号
 
 ## 构建与测试
