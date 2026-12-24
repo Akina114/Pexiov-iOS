@@ -12,17 +12,7 @@ actor UgoiraService {
     static let shared = UgoiraService()
 
     /// 元数据走 `.pixivAPI`（app-api / 网页），压缩包走 `.pixivImage`，共用全应用节流器。
-    private let session: ThrottledSession = {
-        let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 60
-        config.timeoutIntervalForResource = 120
-        config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        config.urlCache = nil
-        return ThrottledSession(
-            session: URLSession(configuration: config),
-            laneResolver: { RequestLane.resolve($0.url) }
-        )
-    }()
+    private let session = AppHTTP.ugoiraSession
 
     private static let appUA = AuthCore.appUA
     private static let desktopUA = AuthCore.userAgentsDesktop

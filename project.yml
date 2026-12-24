@@ -80,6 +80,8 @@ targets:
           UIApplicationSupportsMultipleScenes: false
         NSPhotoLibraryAddUsageDescription: "保存 pixiv 原图到相册"
         NSPhotoLibraryUsageDescription: "保存 pixiv 原图到相册"
+        # 保留 NSAllowsArbitraryLoads：AI 翻译允许用户配置任意 HTTP（含公网自建与局域网 Ollama）
+        # 的 OpenAI 兼容端点；收紧为 NSAllowsLocalNetworking 会破坏公网 HTTP 自建服务。风险见 DIFFERENCES.md。
         NSAppTransportSecurity:
           NSAllowsArbitraryLoads: true
         UIFileSharingEnabled: true

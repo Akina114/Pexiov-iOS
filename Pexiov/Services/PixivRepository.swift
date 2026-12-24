@@ -9,17 +9,7 @@ actor PixivRepository {
 
     private let session = AppHTTP.session
     /// 网页接口共享 Cookie 会话，仍走同一个 `.pixivAPI` 节流通道。
-    private let webSession: ThrottledSession = {
-        let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 20
-        config.timeoutIntervalForResource = 60
-        config.httpCookieStorage = HTTPCookieStorage.shared
-        config.httpShouldSetCookies = true
-        config.httpCookieAcceptPolicy = .always
-        config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        config.urlCache = nil
-        return ThrottledSession(session: URLSession(configuration: config), lane: .pixivAPI)
-    }()
+    private let webSession = AppHTTP.webSession
 
     private var warmUpTask: Task<Void, Never>?
     private var warmUpStarted = false

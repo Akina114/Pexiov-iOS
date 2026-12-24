@@ -28,6 +28,7 @@
 	<false/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
+	<!-- 保留 NSAllowsArbitraryLoads：AI 翻译允许用户配置任意 HTTP（含公网自建与局域网 Ollama）的 OpenAI 兼容端点；收紧会破坏公网自建服务，风险见 DIFFERENCES.md。 -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsArbitraryLoads</key>
