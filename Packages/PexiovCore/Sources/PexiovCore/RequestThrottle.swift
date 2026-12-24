@@ -2,7 +2,10 @@ import Foundation
 
 /// 网络请求通道：同一通道共享并发上限、最小发起间隔与 429 全局限流冷却。
 public enum RequestLane: String, CaseIterable, Sendable {
-    /// pixiv 接口（app-api.pixiv.net / www.pixiv.net / oauth）。
+    /// pixiv OAuth 登录 / 续期（oauth.secure.pixiv.net），与业务 API 隔离，
+    /// 避免批量请求触发 429 冷却时连带阻塞令牌刷新。
+    case pixivAuth
+    /// pixiv 接口（app-api.pixiv.net / www.pixiv.net）。
     case pixivAPI
     /// 图片 CDN（i.pximg.net 等）。
     case pixivImage
@@ -14,6 +17,7 @@ public enum RequestLane: String, CaseIterable, Sendable {
     /// 按主机名归类：pixiv API / pixiv 图片 CDN / 其它。
     public static func resolve(_ url: URL?) -> RequestLane {
         guard let host = url?.host?.lowercased() else { return .web }
+        if host == "oauth.secure.pixiv.net" { return .pixivAuth }
         if host == "pximg.net" || host.hasSuffix(".pximg.net") { return .pixivImage }
         if host == "pixiv.net" || host.hasSuffix(".pixiv.net") { return .pixivAPI }
         return .web
@@ -56,6 +60,15 @@ public extension RequestLane {
     /// 默认策略：pixiv 接口 2 路并发 + 每 250ms 至多一次新请求；图片 6 路并发；其它站点 2 路。
     var policy: RequestLanePolicy {
         switch self {
+        case .pixivAuth:
+            // 令牌刷新要尽快完成且不能被业务 API 的 429 冷却拖住；自身只做一次轻量重试。
+            return RequestLanePolicy(
+                maxConcurrent: 2,
+                minInterval: 0.1,
+                baseBackoff: 1.5,
+                maxBackoff: 15,
+                maxRetries: 1
+            )
         case .pixivAPI:
             return RequestLanePolicy(
                 maxConcurrent: 2,
@@ -417,6 +430,52 @@ public final class ThrottledSession: @unchecked Sendable {
                 await throttle.release(lane)
                 throw error
             }
+        }
+    }
+
+    /// 流式下载：把响应体直接写入临时文件，避免整张原图常驻内存。
+    /// 与 `data(for:)` 共用同一通道的并发闸门、发起间隔与 429 冷却重试；
+    /// 不参与 GET 在途合并（每个下载任务都需要自己可移动的临时文件）。
+    /// 返回的临时文件归调用方所有，使用完必须移动或删除。
+    public func download(for request: URLRequest) async throws -> (URL, URLResponse) {
+        let lane = laneResolver(request)
+        let policy = await throttle.policy(for: lane)
+        var attempt = 0
+        while true {
+            try Task.checkCancellation()
+            try await throttle.acquire(lane)
+            let tempURL: URL
+            let response: URLResponse
+            do {
+                (tempURL, response) = try await session.download(for: request)
+            } catch {
+                await throttle.release(lane)
+                throw error
+            }
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if code == 429 {
+                await throttle.recordRateLimit(lane, retryAfter: Self.retryAfter(from: response))
+                await throttle.release(lane)
+                if attempt < policy.maxRetries {
+                    try? FileManager.default.removeItem(at: tempURL)
+                    attempt += 1
+                    continue
+                }
+                if Task.isCancelled {
+                    try? FileManager.default.removeItem(at: tempURL)
+                    throw CancellationError()
+                }
+                return (tempURL, response)
+            }
+            if (200..<300).contains(code) {
+                await throttle.recordSuccess(lane)
+            }
+            await throttle.release(lane)
+            if Task.isCancelled {
+                try? FileManager.default.removeItem(at: tempURL)
+                throw CancellationError()
+            }
+            return (tempURL, response)
         }
     }
 

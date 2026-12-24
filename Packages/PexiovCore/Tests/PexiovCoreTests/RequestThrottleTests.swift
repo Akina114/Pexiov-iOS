@@ -403,11 +403,86 @@ private func stubURL(_ suffix: String = UUID().uuidString) -> URL {
     }
 
     @Test func laneResolverRoutesPixivHosts() {
+        #expect(RequestLane.resolve(URL(string: "https://oauth.secure.pixiv.net/auth/token")) == .pixivAuth)
         #expect(RequestLane.resolve(URL(string: "https://app-api.pixiv.net/v1/illust/recommended")) == .pixivAPI)
         #expect(RequestLane.resolve(URL(string: "https://www.pixiv.net/ajax/search/artworks/x")) == .pixivAPI)
         #expect(RequestLane.resolve(URL(string: "https://i.pximg.net/img-master/img/1_p0_master1200.jpg")) == .pixivImage)
         #expect(RequestLane.resolve(URL(string: "https://www.pixivision.net/zh/")) == .web)
         #expect(RequestLane.resolve(nil) == .web)
+    }
+
+    @Test func authLaneCooldownIsIndependentFromAPILane() async throws {
+        let throttle = RequestThrottle(policies: [
+            .pixivAPI: testPolicy(maxConcurrent: 2, minInterval: 0, baseBackoff: 1.0, maxBackoff: 1.0, jitter: 0),
+            .pixivAuth: testPolicy(maxConcurrent: 2, minInterval: 0, baseBackoff: 0.01, maxBackoff: 0.02, jitter: 0),
+        ])
+        await throttle.recordRateLimit(.pixivAPI, retryAfter: nil)
+        let apiCooldown = await throttle.cooldownRemaining(.pixivAPI)
+        let authCooldown = await throttle.cooldownRemaining(.pixivAuth)
+        #expect(apiCooldown > 0.5)
+        #expect(authCooldown == 0)
+
+        let clock = ContinuousClock()
+        let elapsed = await clock.measure {
+            guard (try? await throttle.acquire(.pixivAuth)) != nil else { return }
+            await throttle.release(.pixivAuth)
+        }
+        #expect(elapsed < .milliseconds(200))
+    }
+
+    @Test func downloadRetriesOn429ThenSucceeds() async throws {
+        let url = stubURL()
+        let key = url.absoluteString
+        StubCenter.shared.register(key) { _, index in
+            if index == 0 {
+                return StubResponse(status: 429, headers: ["Retry-After": "0"], data: Data(), delay: 0)
+            }
+            return StubResponse(status: 200, headers: [:], data: Data("payload".utf8), delay: 0)
+        }
+        defer { StubCenter.shared.unregister(key) }
+
+        let throttle = RequestThrottle(
+            policies: [.pixivImage: testPolicy(minInterval: 0, baseBackoff: 0.02, maxBackoff: 0.05, maxRetries: 2)]
+        )
+        let session = makeStubSession()
+        defer { session.invalidateAndCancel() }
+        let client = ThrottledSession(session: session, lane: .pixivImage, throttle: throttle)
+
+        let (tempURL, response) = try await client.download(for: URLRequest(url: url))
+        defer { try? FileManager.default.removeItem(at: tempURL) }
+        #expect((response as? HTTPURLResponse)?.statusCode == 200)
+        #expect(try String(contentsOf: tempURL, encoding: .utf8) == "payload")
+        #expect(StubCenter.shared.callCount(key) == 2)
+    }
+
+    @Test func cancellingDownloadDuringCooldownThrowsAndSkipsRequest() async throws {
+        let url = stubURL()
+        let key = url.absoluteString
+        StubCenter.shared.register(key) { _, _ in
+            StubResponse(status: 200, headers: [:], data: Data("late".utf8), delay: 0)
+        }
+        defer { StubCenter.shared.unregister(key) }
+
+        let throttle = RequestThrottle(
+            policies: [.pixivImage: testPolicy(minInterval: 0, baseBackoff: 1.0, maxBackoff: 1.0, jitter: 0)]
+        )
+        await throttle.recordRateLimit(.pixivImage, retryAfter: nil)
+
+        let session = makeStubSession()
+        defer { session.invalidateAndCancel() }
+        let client = ThrottledSession(session: session, lane: .pixivImage, throttle: throttle)
+
+        let clock = ContinuousClock()
+        let task = Task {
+            try await client.download(for: URLRequest(url: url))
+        }
+        try await Task.sleep(nanoseconds: 30_000_000)
+        task.cancel()
+        let elapsed = await clock.measure {
+            _ = await task.result
+        }
+        #expect(elapsed < .milliseconds(500))
+        #expect(StubCenter.shared.callCount(key) == 0)
     }
 
     @Test func cancellingLastWaiterDropsQueuedCooldownRequest() async throws {

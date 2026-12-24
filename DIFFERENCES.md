@@ -52,9 +52,13 @@ Pexiov iOS 使用独立 SemVer 版本号（当前 `2.1.0`）和日期构建号�
 - 搜索页标签墙：为提升可读性，单卡放大为 3 列 × 3 行（9 个标签，标题 12pt / 收藏数 10pt），替代原版 4 列 × 2 行的 8 个标签；
   同时将 `TagTile` 缩略图约束并裁切在卡片 frame 内，修复图片溢出导致的「热门标签」标题与上下行标签重叠。
 - 标签封面补全只处理当前类型，低并发（2 路）；点标签开始搜索时取消补全，标签词条卡不再为封面额外搜索。
-  全应用请求统一经 `RequestThrottle` 节流：pixiv 接口 2 路并发 + 每 250ms 至多发起一次，图片 6 路，AI 翻译 3 路；
+  全应用请求统一经 `RequestThrottle` 节流：pixiv 接口 2 路并发 + 每 250ms 至多发起一次（OAuth 登录 / 续期走独立
+  `.pixivAuth` 通道，不被业务接口的 429 冷却阻塞），图片 6 路，AI 翻译 3 路；
   429 时优先按 `Retry-After`、否则指数退避（2 秒起、上限 20 秒）并把整条通道一起冷却后再重试（接口/图片最多 2 次、AI 1 次），
-  相同 GET 的在途请求合并为一次、最后一个等待者取消时取消底层请求。
+  相同 GET 的在途请求合并为一次、最后一个等待者取消时取消底层请求。图片磁盘缓存统一由 `DiskImageCache`
+  （Caches/PexiovImages，上限 256MB）管理，不再叠加 `URLCache`；原图下载与保存走流式临时文件落盘，不把整图读入内存。
+  收藏快照（本地星标 / 公开与私密快照 / 待补存列表）从 `UserDefaults` 迁出到 `Application Support/PexiovFavorites/`
+  下的 JSON 文件，启动时自动平滑迁移，仅在新文件写入成功后清理旧键。
 - 加载优化：标签墙先立即显示固定种子再替换为 trending，封面逐张回填；会员状态 60 秒内复用、网页预热最多等 700ms、标签词条 10 分钟内存缓存。
 - 搜索页：顶栏（搜索框 / 类型 / 排序筛选）固定在上方，内容在下方滚动（热门标签仍整块 sticky 在列表顶部）；
   Android 是内容从玻璃顶栏下方穿过并由 ProgressiveBlurTopBar 实时模糊。
@@ -87,6 +91,10 @@ Pexiov iOS 使用独立 SemVer 版本号（当前 `2.1.0`）和日期构建号�
 - GitHub 更新检查：优先 `/releases/latest` 跳转取 tag 与 `/releases/tag/{tag}` 页面说明，信息不足时回退 API；冷启动与从后台返回时检查。
 - `next_url` 白名单前缀、非会员热度搜索前 30 且后续页返回 nil、搜索筛选翻页预算 1..10 与 20 条末页判定、
   R18 需登录 + 设置开启、AI Key 只进 Keychain、无日志输出 Key/Token、所有请求带 Referer。
+- ATS：保留 `NSAllowsArbitraryLoads = true`。原因是 AI 翻译支持用户自定义任意 OpenAI 兼容端点与局域网
+  Ollama（含公网 HTTP 自建服务 / 明文局域网地址）；若收紧为 `NSAllowsLocalNetworking` 会直接破坏这类自建配置。
+  风险：明文 HTTP 端点上的请求与 WebSocket/网页内容可能被中间人窃听，公共网络下应使用 HTTPS；后续若产品放弃支持
+  公网 HTTP 自建端点，可再收敛该项。
 
 ## 底部安全区 / 留白
 - 主页五个 tab 用自绘水平分页（`ScrollView(.paging)` + `scrollPosition(id:)` + 五页 `HStack`）替代系统 `TabView(.page)`：
