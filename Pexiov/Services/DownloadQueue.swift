@@ -188,23 +188,50 @@ final class DownloadQueue: ObservableObject {
                 var request = URLRequest(url: url)
                 request.setValue(AuthCore.userAgentsDesktop, forHTTPHeaderField: "User-Agent")
                 request.setValue("https://www.pixiv.net/", forHTTPHeaderField: "Referer")
-                let (data, response) = try await session.data(for: request)
-                let code = (response as? HTTPURLResponse)?.statusCode ?? 0
-                guard (200..<300).contains(code) else { throw PixivError.http(code) }
-                guard !data.isEmpty else { throw PixivError.message(I18n.t("空响应")) }
-                try Task.checkCancellation()
-                let ext = PixivOriginal.guessedExtension(candidate)
-                let fileURL = try destinationURL(for: page, ext: ext)
-                try data.write(to: fileURL, options: .atomic)
-                return .success(())
+                let (tempURL, response) = try await session.download(for: request)
+                do {
+                    let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+                    guard (200..<300).contains(code) else { throw PixivError.http(code) }
+                    let size = (try? tempURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+                    guard size > 0 else { throw PixivError.message(I18n.t("空响应")) }
+                    try Task.checkCancellation()
+                    let ext = PixivOriginal.guessedExtension(candidate)
+                    let fileURL = try destinationURL(for: page, ext: ext)
+                    try Self.moveDownloadedFile(from: tempURL, to: fileURL)
+                    return .success(())
+                } catch {
+                    try? FileManager.default.removeItem(at: tempURL)
+                    throw error
+                }
             } catch is CancellationError {
                 return .failure(CancellationError())
             } catch {
                 lastError = error
+                AppLog.download.error("download candidate failed host=\(url.host() ?? "", privacy: .public) error=\(String(describing: error), privacy: .public)")
                 continue
             }
         }
         return .failure(lastError)
+    }
+
+    /// 把 URLSession 临时文件原子替换到目标路径（跨卷时回退为复制后删除）。
+    private static func moveDownloadedFile(from source: URL, to destination: URL) throws {
+        let fm = FileManager.default
+        let parent = destination.deletingLastPathComponent()
+        try fm.createDirectory(at: parent, withIntermediateDirectories: true)
+        let staging = parent.appendingPathComponent(".\(UUID().uuidString).part")
+        defer { try? fm.removeItem(at: staging) }
+        do {
+            try fm.moveItem(at: source, to: staging)
+        } catch {
+            try fm.copyItem(at: source, to: staging)
+            try? fm.removeItem(at: source)
+        }
+        if fm.fileExists(atPath: destination.path) {
+            _ = try fm.replaceItemAt(destination, withItemAt: staging)
+        } else {
+            try fm.moveItem(at: staging, to: destination)
+        }
     }
 
     private func destinationURL(for page: DownloadPage, ext: String) throws -> URL {
@@ -226,6 +253,7 @@ final class DownloadQueue: ObservableObject {
             try text.write(to: storeURL, atomically: true, encoding: .utf8)
             errorMessage = nil
         } catch {
+            AppLog.download.error("download store write failed: \(error.localizedDescription, privacy: .public)")
             errorMessage = I18n.t("无法写入下载记录，请检查剩余空间")
         }
     }

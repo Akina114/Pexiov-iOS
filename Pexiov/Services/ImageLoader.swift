@@ -60,14 +60,7 @@ actor ImageLoader {
 
     /// 纯网络会话：磁盘缓存由 `DiskImageCache` 单独管理，不再叠一层 URLCache 把同一张图存两份。
     /// 走 `.pixivImage` 节流通道：全应用共享图片并发上限，429 时整通道冷却重试。
-    private static let networkSession: ThrottledSession = {
-        let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 20
-        config.timeoutIntervalForResource = 120
-        config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        config.urlCache = nil
-        return ThrottledSession(session: URLSession(configuration: config), lane: .pixivImage)
-    }()
+    private static let networkSession = AppHTTP.cachedImageNetworkSession
 
     private var imageTasks: [String: Task<SendableImage?, Never>] = [:]
     private var dataTasks: [String: Task<Data, Error>] = [:]
@@ -136,6 +129,7 @@ actor ImageLoader {
     func clearDisk() {
         Self.memoryCache.removeAll()
         DiskImageCache.removeAll()
+        AppHTTP.cleanLegacyCachesIfNeeded()
     }
 
     func diskCacheSize() -> Int64 {
@@ -259,6 +253,7 @@ enum DiskImageCache {
         do {
             try data.write(to: fileURL, options: .atomic)
         } catch {
+            AppLog.cache.error("disk image cache write failed: \(error.localizedDescription, privacy: .public)")
             return
         }
         let delta = Int64(data.count) - previousSize

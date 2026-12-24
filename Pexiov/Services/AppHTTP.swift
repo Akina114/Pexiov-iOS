@@ -19,14 +19,50 @@ enum AppHTTP {
         )
     }()
 
-    /// 图片下载：带 URLCache 的独立会话（Referer 由调用方逐请求注入），走 `.pixivImage` 通道。
+    /// 原图下载 / 相册保存：一次性写出，不再配 URLCache（图片磁盘缓存统一由 `DiskImageCache` 管理）。
     static let imageSession: ThrottledSession = {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 20
         config.timeoutIntervalForResource = 120
-        config.urlCache = URLCache(memoryCapacity: 32 * 1024 * 1024, diskCapacity: 256 * 1024 * 1024)
-        config.requestCachePolicy = .returnCacheDataElseLoad
+        config.urlCache = nil
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
         return ThrottledSession(session: URLSession(configuration: config), lane: .pixivImage)
+    }()
+
+    /// 显示图片加载：不配 URLCache，磁盘缓存由 `DiskImageCache` 单独管理，避免同一张图存两份。
+    static let cachedImageNetworkSession: ThrottledSession = {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 120
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.urlCache = nil
+        return ThrottledSession(session: URLSession(configuration: config), lane: .pixivImage)
+    }()
+
+    /// 网页接口共享 Cookie 会话，走 `.pixivAPI` 节流通道。
+    static let webSession: ThrottledSession = {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 20
+        config.timeoutIntervalForResource = 60
+        config.httpCookieStorage = HTTPCookieStorage.shared
+        config.httpShouldSetCookies = true
+        config.httpCookieAcceptPolicy = .always
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.urlCache = nil
+        return ThrottledSession(session: URLSession(configuration: config), lane: .pixivAPI)
+    }()
+
+    /// 动图元数据（app-api / 网页）与压缩包（i.pximg.net）按主机自动分流。
+    static let ugoiraSession: ThrottledSession = {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 60
+        config.timeoutIntervalForResource = 120
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.urlCache = nil
+        return ThrottledSession(
+            session: URLSession(configuration: config),
+            laneResolver: { RequestLane.resolve($0.url) }
+        )
     }()
 
     /// AI 翻译：长响应，read 120s / write 60s；走 `.ai` 通道（3 路并发，429 冷却后重试一次）。
@@ -38,6 +74,22 @@ enum AppHTTP {
         config.urlCache = nil
         return ThrottledSession(session: URLSession(configuration: config), lane: .ai)
     }()
+
+    /// 清理旧版本 `imageSession` 遗留的 URLCache 磁盘缓存（升级后一次性释放约 256MB 上限的空间）。
+    static func cleanLegacyCachesIfNeeded() {
+        URLCache.shared.removeAllCachedResponses()
+        let fm = FileManager.default
+        guard let caches = fm.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
+        let bundleID = Bundle.main.bundleIdentifier ?? "com.nexio.pixiv.ios"
+        let legacy = caches.appendingPathComponent(bundleID, isDirectory: true)
+        if fm.fileExists(atPath: legacy.path) {
+            do {
+                try fm.removeItem(at: legacy)
+            } catch {
+                AppLog.cache.error("legacy cache cleanup failed: \(error.localizedDescription, privacy: .public)")
+            }
+        }
+    }
 
     /// 拉模型列表：30s 超时；同样走 `.ai` 通道。
     static let aiModelsSession: ThrottledSession = {
