@@ -1006,5 +1006,12 @@
   "同步私密收藏": "Sync private bookmarks",
   "正在同步私密收藏…": "Syncing private bookmarks…",
   "拉取全部私密收藏到本地；只读取，不修改 pixiv 收藏": "Fetch all private bookmarks locally; read-only, does not change pixiv bookmarks",
-  "已同步私密收藏 · {0}": "Synced private bookmarks · {0}"
+  "已同步私密收藏 · {0}": "Synced private bookmarks · {0}",
+  "无法保存登录凭据（钥匙串错误 {0}）": "Could not save sign-in credentials (Keychain error {0})",
+  "无法保存登录凭据": "Could not save sign-in credentials",
+  "登录状态已变化，请重试": "Sign-in state changed, please try again",
+  "账号已退出或切换": "Account signed out or switched",
+  "保存 API Key 失败，请检查钥匙串": "Failed to save API Key, please check Keychain",
+  "部分收藏数据读取失败，已尽量恢复": "Some favorites data could not be read; recovered as much as possible",
+  "收藏数据保存失败，请检查剩余空间": "Failed to save favorites data, check available storage"
 }
