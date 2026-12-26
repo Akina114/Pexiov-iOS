@@ -375,6 +375,34 @@ private func stubURL(_ suffix: String = UUID().uuidString) -> URL {
         #expect(StubCenter.shared.callCount(key) == 1)
     }
 
+    @Test func doesNotCoalesceGETsWithDifferentCookieHeaders() async throws {
+        let url = stubURL()
+        let key = url.absoluteString
+        StubCenter.shared.register(key) { _, _ in
+            StubResponse(status: 200, headers: [:], data: Data("cookie".utf8), delay: 0.15)
+        }
+        defer { StubCenter.shared.unregister(key) }
+
+        let throttle = RequestThrottle(
+            policies: [.pixivAPI: testPolicy(maxConcurrent: 2, minInterval: 0, maxRetries: 0)]
+        )
+        let session = makeStubSession()
+        defer { session.invalidateAndCancel() }
+        let client = ThrottledSession(session: session, lane: .pixivAPI, throttle: throttle)
+
+        func makeRequest(cookie: String) -> URLRequest {
+            var request = URLRequest(url: url)
+            request.setValue(cookie, forHTTPHeaderField: "Cookie")
+            return request
+        }
+        async let first = client.data(for: makeRequest(cookie: "a=1"))
+        async let second = client.data(for: makeRequest(cookie: "b=2"))
+        let (a, b) = try await (first, second)
+        #expect(String(data: a.0, encoding: .utf8) == "cookie")
+        #expect(String(data: b.0, encoding: .utf8) == "cookie")
+        #expect(StubCenter.shared.callCount(key) == 2)
+    }
+
     @Test func doesNotCoalescePOSTRequests() async throws {
         let url = stubURL()
         let key = url.absoluteString

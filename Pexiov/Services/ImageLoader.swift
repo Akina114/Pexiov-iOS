@@ -67,42 +67,44 @@ actor ImageLoader {
 
     /// 原始图片数据（给卡片素材与预览两段加载用）。
     /// 磁盘缓存优先；同一 URL 的并发请求共享同一个下载/读取任务。
-    func rawData(for urlString: String) async throws -> Data {
+    func rawData(for urlString: String, referer: String? = nil) async throws -> Data {
         guard !urlString.isEmpty, URL(string: urlString) != nil else {
             throw PixivError.message(I18n.t("无效图片地址"))
         }
-        if let existing = dataTasks[urlString] {
+        let taskKey = referer.map { "\(urlString)|\($0)" } ?? urlString
+        if let existing = dataTasks[taskKey] {
             return try await existing.value
         }
         let task = Task.detached(priority: .userInitiated) {
-            try await ImageLoader.loadData(urlString: urlString)
+            try await ImageLoader.loadData(urlString: urlString, referer: referer)
         }
-        dataTasks[urlString] = task
+        dataTasks[taskKey] = task
         do {
             let data = try await task.value
-            dataTasks.removeValue(forKey: urlString)
+            dataTasks.removeValue(forKey: taskKey)
             return data
         } catch {
-            dataTasks.removeValue(forKey: urlString)
+            dataTasks.removeValue(forKey: taskKey)
             throw error
         }
     }
 
     /// 解码后的图片：按 `maxPixel` 下采样（nil 则保持原尺寸）并在后台立即解码，
     /// 避免首次绘制时在主线程解码大图；同一 (URL, maxPixel) 的并发请求共享同一任务。
-    func image(for urlString: String, maxPixel: Int? = nil) async -> SendableImage? {
+    func image(for urlString: String, maxPixel: Int? = nil, referer: String? = nil) async -> SendableImage? {
         guard !urlString.isEmpty else { return nil }
         let key = Self.cacheKey(for: urlString, maxPixel: maxPixel)
         if let cached = Self.memoryCache.image(for: key) {
             return SendableImage(value: cached)
         }
+        let taskKey = "\(key)|\(referer ?? "")"
         let task: Task<SendableImage?, Never>
-        if let existing = imageTasks[key] {
+        if let existing = imageTasks[taskKey] {
             task = existing
         } else {
             let newTask = Task.detached(priority: .userInitiated) { () -> SendableImage? in
                 do {
-                    let data = try await ImageLoader.shared.rawData(for: urlString)
+                    let data = try await ImageLoader.shared.rawData(for: urlString, referer: referer)
                     await ImageWorkLimiter.shared.acquire()
                     let image = ImageLoader.decode(data: data, maxPixel: maxPixel)
                     await ImageWorkLimiter.shared.release()
@@ -113,11 +115,11 @@ actor ImageLoader {
                     return nil
                 }
             }
-            imageTasks[key] = newTask
+            imageTasks[taskKey] = newTask
             task = newTask
         }
         let result = await task.value
-        imageTasks.removeValue(forKey: key)
+        imageTasks.removeValue(forKey: taskKey)
         guard !Task.isCancelled else { return nil }
         return result
     }
@@ -170,8 +172,22 @@ actor ImageLoader {
         return max(1, w * h * 4)
     }
 
+    /// FANBOX 图片需带 fanbox.cc 的 Referer；其余 pixiv 图片继续用 pixiv.net。
+    nonisolated static func defaultReferer(for url: URL) -> String {
+        let host = url.host?.lowercased() ?? ""
+        let path = url.path.lowercased()
+        if host == "fanbox.cc" || host.hasSuffix(".fanbox.cc") {
+            return "https://www.fanbox.cc/"
+        }
+        let isPximg = host == "pximg.net" || host.hasSuffix(".pximg.net")
+        if isPximg, path.contains("/fanbox/") {
+            return "https://www.fanbox.cc/"
+        }
+        return "https://www.pixiv.net/"
+    }
+
     /// 读磁盘缓存 → 不存在则走网络；成功后写回磁盘缓存。
-    nonisolated static func loadData(urlString: String) async throws -> Data {
+    nonisolated static func loadData(urlString: String, referer: String? = nil) async throws -> Data {
         guard let url = URL(string: urlString) else {
             throw PixivError.message(I18n.t("无效图片地址"))
         }
@@ -181,7 +197,7 @@ actor ImageLoader {
         }
         var request = URLRequest(url: url)
         request.setValue(AuthCore.userAgentsDesktop, forHTTPHeaderField: "User-Agent")
-        request.setValue("https://www.pixiv.net/", forHTTPHeaderField: "Referer")
+        request.setValue(referer ?? defaultReferer(for: url), forHTTPHeaderField: "Referer")
         let (data, response) = try await networkSession.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {

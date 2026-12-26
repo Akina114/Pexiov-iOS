@@ -508,11 +508,12 @@ public final class ThrottledSession: @unchecked Sendable {
         let method = (request.httpMethod ?? "GET").uppercased()
         guard method == "GET", let url = request.url else { return nil }
         let auth = request.value(forHTTPHeaderField: "Authorization") ?? ""
+        let cookie = request.value(forHTTPHeaderField: "Cookie") ?? ""
         let lang = request.value(forHTTPHeaderField: "Accept-Language") ?? ""
         let ua = request.value(forHTTPHeaderField: "User-Agent") ?? ""
         let range = request.value(forHTTPHeaderField: "Range") ?? ""
         let accept = request.value(forHTTPHeaderField: "Accept") ?? ""
-        return [method, url.absoluteString, auth, lang, ua, range, accept]
+        return [method, url.absoluteString, auth, cookie, lang, ua, range, accept]
             .joined(separator: "\u{1F}")
     }
 }

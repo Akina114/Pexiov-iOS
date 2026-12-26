@@ -144,4 +144,51 @@ import Testing
         #expect(PixivUrls.userWorks(42, ids: [101, 99]) == "https://www.pixiv.net/ajax/user/42/profile/illusts?ids%5B%5D=101&ids%5B%5D=99&work_category=illustManga&is_first_page=1")
         #expect(PixivUrls.userWorks(42, ids: []) == "https://www.pixiv.net/ajax/user/42/profile/illusts?work_category=illustManga&is_first_page=1")
     }
+
+    @Test func onlyR18UrlModesAndBookmarkLinksUseExpectedQuery() {
+        let webSearch = PixivUrls.webSearch(query: "cat", page: 2, sort: 1, onlyR18: true)
+        #expect(webSearch.contains("mode=r18"))
+        #expect(!PixivUrls.webSearch(query: "cat", page: 1).contains("mode=r18"))
+        let novelWeb = PixivUrls.novelSearch(query: "cat", page: 1, sort: 0, onlyR18: true)
+        #expect(novelWeb.contains("mode=r18"))
+        let novelApp = PixivUrls.appNovelSearch(
+            query: "cat",
+            page: 2,
+            sort: 1,
+            isPremium: false,
+            startDate: "2026-01-01",
+            endDate: "2026-01-31"
+        )
+        #expect(novelApp != nil)
+        #expect(novelApp!.contains("word=cat"))
+        #expect(novelApp!.contains("offset=30"))
+        #expect(novelApp!.contains("start_date=2026-01-01"))
+        #expect(PixivUrls.novelBookmarks(77, restrict: "private")
+            == "https://app-api.pixiv.net/v1/user/bookmarks/novel?user_id=77&restrict=private&filter=for_android")
+        let safeBookmarkNext = "https://app-api.pixiv.net/v1/user/bookmarks/novel?user_id=77&restrict=private&offset=30"
+        #expect(PixivUrls.novelBookmarks(77, restrict: "private", nextUrl: safeBookmarkNext) == safeBookmarkNext)
+        #expect(PixivUrls.novelBookmarks(77, restrict: "private", nextUrl: "https://evil.example/x")
+            .hasPrefix("https://app-api.pixiv.net/v1/user/bookmarks/novel?"))
+        #expect(PixivUrls.novelBookmarkAdd == "https://app-api.pixiv.net/v2/novel/bookmark/add")
+        #expect(PixivUrls.novelBookmarkDelete == "https://app-api.pixiv.net/v1/novel/bookmark/delete")
+    }
+
+    @Test func nextUrlsRequireExactHTTPSAppAPIHostAndPath() {
+        #expect(PixivUrls.isSafeAppAPIURL("https://app-api.pixiv.net/v1/user/illusts?user_id=3&offset=30", path: "/v1/user/illusts"))
+        #expect(!PixivUrls.isSafeAppAPIURL("https://app-api.pixiv.net/v1/user/illusts/extra?x=1", path: "/v1/user/illusts"))
+        #expect(!PixivUrls.isSafeAppAPIURL("https://app-api.pixiv.net:443/v1/user/illusts?x=1", path: "/v1/user/illusts"))
+        #expect(!PixivUrls.isSafeAppAPIURL("http://app-api.pixiv.net/v1/user/illusts?x=1", path: "/v1/user/illusts"))
+        #expect(!PixivUrls.isSafeAppAPIURL("https://evil.example/v1/user/illusts?x=1", path: "/v1/user/illusts"))
+        #expect(!PixivUrls.isSafeAppAPIURL("https://user@app-api.pixiv.net/v1/user/illusts?x=1", path: "/v1/user/illusts"))
+        #expect(!PixivUrls.isSafeAppAPIURL("https://app-api.pixiv.net/v1/user/illusts?x=1#frag", path: "/v1/user/illusts"))
+
+        let baseRecommended = "https://app-api.pixiv.net/v1/illust/recommended?filter=for_android&include_ranking_illusts=false"
+        #expect(PixivUrls.recommended("https://app-api.pixiv.net/v1/illust/recommended/evil?x=1") == baseRecommended)
+        #expect(PixivUrls.recommendedManga("http://app-api.pixiv.net/v1/manga/recommended?x=1")
+            == "https://app-api.pixiv.net/v1/manga/recommended?filter=for_android&include_ranking_label=false")
+        #expect(PixivUrls.followNovels("https://app-api.pixiv.net/v1/novel/follow/extra?x=1")
+            == "https://app-api.pixiv.net/v1/novel/follow?restrict=all")
+        #expect(PixivUrls.mypixivIllusts("https://app-api.pixiv.net/v2/illust/mypixiv/evil")
+            == "https://app-api.pixiv.net/v2/illust/mypixiv?filter=for_android")
+    }
 }

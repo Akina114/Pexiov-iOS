@@ -9,6 +9,7 @@ struct RemoteImage<Placeholder: View>: View {
     let url: String
     var contentMode: ContentMode = .fill
     var maxPixel: Int? = nil
+    var referer: String? = nil
     @ViewBuilder var placeholder: () -> Placeholder
 
     @State private var image: UIImage?
@@ -17,18 +18,20 @@ struct RemoteImage<Placeholder: View>: View {
         url: String,
         contentMode: ContentMode = .fill,
         maxPixel: Int? = nil,
+        referer: String? = nil,
         @ViewBuilder placeholder: @escaping () -> Placeholder
     ) {
         self.url = url
         self.contentMode = contentMode
         self.maxPixel = maxPixel
+        self.referer = referer
         self.placeholder = placeholder
         // 内存缓存命中时同步直出，避免先闪一帧 placeholder。
         _image = State(initialValue: ImageLoader.cachedImage(for: url, maxPixel: maxPixel))
     }
 
     private var loadKey: String {
-        "\(url)#\(maxPixel ?? 0)"
+        "\(url)#\(maxPixel ?? 0)#\(referer ?? "")"
     }
 
     var body: some View {
@@ -48,7 +51,11 @@ struct RemoteImage<Placeholder: View>: View {
             }
             image = nil
             guard !url.isEmpty else { return }
-            guard let loaded = await ImageLoader.shared.image(for: url, maxPixel: maxPixel)?.value else { return }
+            guard let loaded = await ImageLoader.shared.image(
+                for: url,
+                maxPixel: maxPixel,
+                referer: referer
+            )?.value else { return }
             // 共享加载任务不会随本视图取消而中断；返回后要自己确认没被取消（url/maxPixel 已变）。
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.2)) {
@@ -59,7 +66,12 @@ struct RemoteImage<Placeholder: View>: View {
 }
 
 extension RemoteImage where Placeholder == Color {
-    init(url: String, contentMode: ContentMode = .fill, maxPixel: Int? = nil) {
-        self.init(url: url, contentMode: contentMode, maxPixel: maxPixel) { Color.clear }
+    init(
+        url: String,
+        contentMode: ContentMode = .fill,
+        maxPixel: Int? = nil,
+        referer: String? = nil
+    ) {
+        self.init(url: url, contentMode: contentMode, maxPixel: maxPixel, referer: referer) { Color.clear }
     }
 }
