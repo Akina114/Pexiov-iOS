@@ -9,6 +9,8 @@ struct MuteScreen: View {
     @Environment(\.pexiovColors) private var colors
     @ObservedObject private var mutes = MuteStore.shared
     @State private var scrollOffset: CGFloat = 0
+    @State private var tagInput = ""
+    @State private var addError = ""
 
     private var grouped: [(MuteKind, String, [MuteEntry])] {
         let kinds: [(MuteKind, String)] = [
@@ -30,6 +32,7 @@ struct MuteScreen: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 12) {
                     ScrollOffsetReporter()
+                    addTagCard
                     if grouped.isEmpty {
                         StateCard(text: I18n.t("还没有屏蔽任何作品、画师或标签"))
                             .padding(.top, 24)
@@ -82,5 +85,54 @@ struct MuteScreen: View {
             )
             .frame(maxWidth: .infinity, alignment: .top)
         }
+    }
+
+    private var addTagCard: some View {
+        NexioCard(cornerRadius: 20, padding: 12) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(I18n.t("手动添加屏蔽标签"))
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(colors.onSurface)
+                HStack(spacing: 8) {
+                    TextField(I18n.t("输入要屏蔽的标签"), text: $tagInput)
+                        .font(.system(size: 14))
+                        .foregroundStyle(colors.onSurface)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                        .onSubmit { addTag() }
+                        .padding(.horizontal, 12)
+                        .frame(height: 38)
+                        .background(
+                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                                .fill(colors.surfaceVariant)
+                        )
+                    FlatTextButton(text: I18n.t("添加"), primary: true) {
+                        addTag()
+                    }
+                    .disabled(tagInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                if !addError.isEmpty {
+                    Text(addError)
+                        .font(.system(size: 11))
+                        .foregroundStyle(colors.error)
+                }
+            }
+        }
+    }
+
+    private func addTag() {
+        let raw = tagInput.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty, let entry = MuteEntry.tag(name: raw) else {
+            addError = I18n.t("标签不能为空喵")
+            return
+        }
+        if mutes.contains(entry) {
+            addError = I18n.t("这个标签已经屏蔽过了喵")
+            return
+        }
+        Haptics.shared.impact(.light)
+        mutes.setMuted(entry, true)
+        tagInput = ""
+        addError = ""
     }
 }

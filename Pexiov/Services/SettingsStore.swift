@@ -35,6 +35,31 @@ enum HomeTab: String, CaseIterable, Hashable {
     }
 }
 
+/// 外观主题：跟随系统 / 浅色 / 深色。
+enum ThemeMode: String, CaseIterable, Identifiable, Hashable {
+    case system
+    case light
+    case dark
+
+    var id: String { rawValue }
+
+    var label: String {
+        switch self {
+        case .system: return I18n.t("跟随系统")
+        case .light: return I18n.t("浅色")
+        case .dark: return I18n.t("深色")
+        }
+    }
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+}
+
 /// 全局开关（持久化），对应 Android 原版 `data/AppSettings.kt`（PrefsKeys → SettingsStore）。
 @MainActor
 final class SettingsStore: ObservableObject {
@@ -53,6 +78,10 @@ final class SettingsStore: ObservableObject {
     @Published private(set) var startTab: HomeTab = .recommend
     @Published private(set) var r18Enabled: Bool = false
     @Published private(set) var r18gEnabled: Bool = false
+    /// 搜索仅显示 R-18（对齐网页端 mode=r18，需要应用内网页登录态）。
+    @Published private(set) var onlyR18: Bool = false
+    /// 插画/小说详情评论区默认折叠。
+    @Published private(set) var detailCommentsCollapsed: Bool = false
     /// 是否显示 AI 生成作品（默认显示）。
     @Published private(set) var showAi: Bool = true
     /// 1 = 单列大卡；2 ~ 5 = 非对称瀑布流列数。
@@ -71,8 +100,8 @@ final class SettingsStore: ObservableObject {
     @Published private(set) var popularSearch: Bool = true
     /// 漫画阅读方向：0 = 横向翻页，1 = 纵向连续滚动。
     @Published private(set) var readMode: Int = 0
-    /// 深色主题：手动控制浅色 / 深色外观（替代原版的莫奈取色开关）。默认关（浅色）。
-    @Published private(set) var darkTheme: Bool = false
+    /// 主题模式：跟随系统 / 浅色 / 深色（默认跟随系统）。
+    @Published private(set) var themeMode: ThemeMode = .system
     /// 保存原图时用「画师 - 标题 - id_p页」命名；关掉退回 pixiv_{id}_p{页}。
     @Published private(set) var renameOnSave: Bool = true
     /// 保存时按类型分目录：插画 / 漫画 / 动图。
@@ -102,9 +131,16 @@ final class SettingsStore: ObservableObject {
             autoSyncFavorites = true
         }
         startTab = HomeTab.fromId(defaults.string(forKey: PrefsKeys.startTab))
-        r18Enabled = defaults.bool(forKey: PrefsKeys.r18Enabled)
+        let storedR18Enabled = defaults.bool(forKey: PrefsKeys.r18Enabled)
+        r18Enabled = storedR18Enabled
         r18gEnabled = defaults.bool(forKey: PrefsKeys.r18gEnabled)
         if r18gEnabled { r18Enabled = true }
+        onlyR18 = defaults.bool(forKey: PrefsKeys.onlyR18)
+        if onlyR18 { r18Enabled = true }
+        if r18Enabled != storedR18Enabled {
+            defaults.set(r18Enabled, forKey: PrefsKeys.r18Enabled)
+        }
+        detailCommentsCollapsed = defaults.bool(forKey: PrefsKeys.detailCommentsCollapsed)
         if defaults.object(forKey: PrefsKeys.showAi) != nil {
             showAi = defaults.bool(forKey: PrefsKeys.showAi)
         } else {
@@ -123,7 +159,14 @@ final class SettingsStore: ObservableObject {
         }
         readMode = min(max(defaults.integer(forKey: PrefsKeys.readMode), 0), 1)
         defaults.removeObject(forKey: "monet_color")
-        darkTheme = defaults.bool(forKey: PrefsKeys.darkTheme)
+        if let raw = defaults.string(forKey: PrefsKeys.themeMode), let stored = ThemeMode(rawValue: raw) {
+            themeMode = stored
+        } else if defaults.object(forKey: PrefsKeys.darkTheme) != nil {
+            // 旧版只有手动深色开关：保留老用户原来的明暗观感。
+            themeMode = defaults.bool(forKey: PrefsKeys.darkTheme) ? .dark : .light
+        } else {
+            themeMode = .system
+        }
         if defaults.object(forKey: PrefsKeys.renameOnSave) != nil {
             renameOnSave = defaults.bool(forKey: PrefsKeys.renameOnSave)
         } else {
@@ -185,9 +228,23 @@ final class SettingsStore: ObservableObject {
         defaults.set(gridRowScale, forKey: PrefsKeys.gridRowScale)
     }
 
+    func updateThemeMode(_ value: ThemeMode) {
+        themeMode = value
+        defaults.set(value.rawValue, forKey: PrefsKeys.themeMode)
+        defaults.set(value == .dark, forKey: PrefsKeys.darkTheme)
+    }
+
     func updateDarkTheme(_ value: Bool) {
-        darkTheme = value
-        defaults.set(value, forKey: PrefsKeys.darkTheme)
+        updateThemeMode(value ? .dark : .light)
+    }
+
+    /// 结合系统外观解析当前是否使用深色（`system` 时跟随系统）。
+    func resolvedDark(system: ColorScheme) -> Bool {
+        switch themeMode {
+        case .system: return system == .dark
+        case .light: return false
+        case .dark: return true
+        }
     }
 
     func updateFeedShowShelf(_ value: Bool) {
@@ -242,7 +299,11 @@ final class SettingsStore: ObservableObject {
 
     func updateR18Enabled(_ value: Bool) {
         r18Enabled = value
-        if !value { r18gEnabled = false }
+        if !value {
+            r18gEnabled = false
+            onlyR18 = false
+            defaults.set(false, forKey: PrefsKeys.onlyR18)
+        }
         defaults.set(r18Enabled, forKey: PrefsKeys.r18Enabled)
         defaults.set(r18gEnabled, forKey: PrefsKeys.r18gEnabled)
     }
@@ -252,6 +313,20 @@ final class SettingsStore: ObservableObject {
         if value { r18Enabled = true }
         defaults.set(r18Enabled, forKey: PrefsKeys.r18Enabled)
         defaults.set(r18gEnabled, forKey: PrefsKeys.r18gEnabled)
+    }
+
+    func updateOnlyR18(_ value: Bool) {
+        onlyR18 = value
+        if value {
+            r18Enabled = true
+            defaults.set(true, forKey: PrefsKeys.r18Enabled)
+        }
+        defaults.set(value, forKey: PrefsKeys.onlyR18)
+    }
+
+    func updateDetailCommentsCollapsed(_ value: Bool) {
+        detailCommentsCollapsed = value
+        defaults.set(value, forKey: PrefsKeys.detailCommentsCollapsed)
     }
 
     func updateShowAi(_ value: Bool) {

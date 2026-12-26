@@ -15,6 +15,8 @@ struct SettingsScreen: View {
     var onOpenTokenLogin: () -> Void = {}
     var onOpenDownloads: () -> Void = {}
     var onOpenSettings: () -> Void = {}
+    var onOpenFeatureLog: () -> Void = {}
+    var onOpenFanbox: () -> Void = {}
     var onScrollOffset: (CGFloat) -> Void = { _ in }
 
     @ObservedObject private var auth = AuthManager.shared
@@ -250,10 +252,15 @@ struct SettingsScreen: View {
     @ViewBuilder
     private var browseGroup: some View {
         SettingsGroup(title: I18n.t("浏览")) {
+            ArrowRow(title: "FANBOX", summary: I18n.t("看看 pixiv 关注里开了 FANBOX 的作者和新投稿喵")) {
+                onOpenFanbox()
+            }
+            .preferenceClip(.first)
+
             ArrowRow(title: I18n.t("珍藏册"), summary: I18n.t("网页端的收藏集，插画小说都能装喵")) {
                 onOpenCollections()
             }
-            .preferenceClip(.first)
+            .preferenceClip(.middle)
 
             ArrowRow(
                 title: I18n.t("浏览历史"),
@@ -298,6 +305,11 @@ struct SettingsScreen: View {
                 onOpenSettings()
             }
             .preferenceClip(.first)
+
+            ArrowRow(title: I18n.t("功能日志录制"), summary: I18n.t("手动记录操作轨迹，崩溃后自动恢复，方便排查问题喵")) {
+                onOpenFeatureLog()
+            }
+            .preferenceClip(.middle)
 
             ArrowRow(title: I18n.t("关于 Pexiov"), summary: "v\(AppInfo.version)") {
                 onOpenAbout()

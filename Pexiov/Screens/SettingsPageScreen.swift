@@ -13,7 +13,11 @@ struct SettingsPageScreen: View {
     @State private var scrollOffset: CGFloat = 0
     @State private var confirmClearCache = false
     @State private var cacheStats: CacheStats?
-    @State private var accountSyncResult: Bool?
+    @State private var accountSyncMessage: String?
+    @State private var viewingRestrictGeneration: UInt64 = 0
+    @State private var viewingRestrictChain: Task<Void, Never>?
+    @State private var aiSyncGeneration: UInt64 = 0
+    @State private var aiSyncChain: Task<Void, Never>?
 
     private struct CacheStats {
         let translationCount: Int
@@ -63,12 +67,6 @@ struct SettingsPageScreen: View {
         }
     }
 
-    private var accountSyncNote: String? {
-        guard let ok = accountSyncResult else { return nil }
-        return ok
-            ? I18n.t("AI 作品设置已同步到 pixiv 账号")
-            : I18n.t("AI 作品设置同步到 pixiv 账号失败（本地已生效）")
-    }
 
     private var aiSummary: String {
         if !ai.enabled { return I18n.f("未启用 · {0}", String(describing: ai.engineLabel)) }
@@ -84,7 +82,7 @@ struct SettingsPageScreen: View {
                     ScrollOffsetReporter()
                     appearanceGroup
                     dataGroup
-                    if let note = accountSyncNote {
+                    if let note = accountSyncMessage {
                         Text(note)
                             .font(.system(size: 11))
                             .foregroundStyle(colors.onSurfaceVariant)
@@ -130,14 +128,19 @@ struct SettingsPageScreen: View {
     @ViewBuilder
     private var appearanceGroup: some View {
         SettingsGroup(title: I18n.t("外观")) {
-            SwitchRow(
-                title: I18n.t("深色主题"),
-                summary: I18n.t("手动切换深色 / 浅色外观"),
-                isOn: Binding(
-                    get: { settings.darkTheme },
-                    set: { settings.updateDarkTheme($0) }
-                )
-            )
+            MenuRow(title: I18n.t("主题模式"), summary: settings.themeMode.label) {
+                ForEach(ThemeMode.allCases) { mode in
+                    Button {
+                        settings.updateThemeMode(mode)
+                    } label: {
+                        if mode == settings.themeMode {
+                            Label(mode.label, systemImage: "checkmark")
+                        } else {
+                            Text(mode.label)
+                        }
+                    }
+                }
+            }
             .preferenceClip(.first)
 
             MenuRow(title: I18n.t("语言"), summary: languageSummary) {
@@ -267,10 +270,13 @@ struct SettingsPageScreen: View {
 
             SwitchRow(
                 title: I18n.t("R-18 作品"),
-                summary: auth.isLoggedIn ? I18n.t("允许显示 R-18 内容和 R-18 排行喵") : I18n.t("先登录才有得看喵"),
+                summary: auth.isLoggedIn ? I18n.t("允许显示 R-18 内容和 R-18 排行；登录后会同步到账号浏览设置喵") : I18n.t("先登录才有得看喵"),
                 isOn: Binding(
                     get: { settings.r18Enabled },
-                    set: { settings.updateR18Enabled($0) }
+                    set: { value in
+                        settings.updateR18Enabled(value)
+                        syncViewingRestrict()
+                    }
                 ),
                 enabled: auth.isLoggedIn
             )
@@ -281,9 +287,32 @@ struct SettingsPageScreen: View {
                 summary: auth.isLoggedIn ? I18n.t("比 R-18 更重一档，打开会顺手把 R-18 也开上喵") : I18n.t("先登录才有得看喵"),
                 isOn: Binding(
                     get: { settings.r18gEnabled },
-                    set: { settings.updateR18GEnabled($0) }
+                    set: { value in
+                        settings.updateR18GEnabled(value)
+                        syncViewingRestrict()
+                    }
                 ),
                 enabled: auth.isLoggedIn && settings.r18Enabled
+            )
+            .preferenceClip(.middle)
+
+            SwitchRow(
+                title: I18n.t("仅显示 R-18"),
+                summary: auth.isLoggedIn
+                    ? I18n.t("搜索只显示 R-18 作品与小说；需要应用内网页登录态喵")
+                    : I18n.t("先登录并完成应用内网页登录喵"),
+                isOn: Binding(
+                    get: { settings.onlyR18 },
+                    set: { value in
+                        let wasR18Enabled = settings.r18Enabled
+                        settings.updateOnlyR18(value)
+                        // 打开「仅显示 R-18」会联动开启 R-18，联动变化时同步账号浏览设置。
+                        if settings.r18Enabled != wasR18Enabled {
+                            syncViewingRestrict()
+                        }
+                    }
+                ),
+                enabled: auth.isLoggedIn
             )
             .preferenceClip(.middle)
 
@@ -295,13 +324,19 @@ struct SettingsPageScreen: View {
                     set: { value in
                         settings.updateShowAi(value)
                         guard auth.isLoggedIn else { return }
-                        Task {
+                        aiSyncGeneration &+= 1
+                        let generation = aiSyncGeneration
+                        let previous = aiSyncChain
+                        aiSyncChain = Task { @MainActor in
+                            await previous?.value
+                            guard generation == aiSyncGeneration else { return }
                             let result = await AccountSettingsService.shared.setShowAi(value)
+                            guard generation == aiSyncGeneration else { return }
                             switch result {
                             case .success:
-                                accountSyncResult = true
+                                accountSyncMessage = I18n.t("AI 作品设置已同步到 pixiv 账号")
                             case .failure:
-                                accountSyncResult = false
+                                accountSyncMessage = I18n.t("AI 作品设置同步到 pixiv 账号失败（本地已生效）")
                             }
                         }
                     }
@@ -311,12 +346,22 @@ struct SettingsPageScreen: View {
 
             ArrowRow(
                 title: I18n.t("pixiv 网页版浏览设置"),
-                summary: I18n.t("这两个开关只认网页端喵，点了会带你去改")
+                summary: I18n.t("账号年龄限制会随 R-18 / R-18G 开关同步；也可以打开网页版查看喵")
             ) {
                 if let url = URL(string: "https://www.pixiv.net/settings/viewing") {
                     openURL(url)
                 }
             }
+            .preferenceClip(.middle)
+
+            SwitchRow(
+                title: I18n.t("评论区默认折叠"),
+                summary: I18n.t("进作品详情先把评论区收起来，点「展开评论」再看喵"),
+                isOn: Binding(
+                    get: { settings.detailCommentsCollapsed },
+                    set: { settings.updateDetailCommentsCollapsed($0) }
+                )
+            )
             .preferenceClip(.middle)
 
             BasicRow(title: I18n.t("排行来源"), summary: I18n.t("pixiv.net 的 ranking.php 呀"))
@@ -336,6 +381,27 @@ struct SettingsPageScreen: View {
                 router.push(.aiSettings)
             }
             .preferenceClip(.single)
+        }
+    }
+
+    private func syncViewingRestrict() {
+        guard auth.isLoggedIn else { return }
+        viewingRestrictGeneration &+= 1
+        let generation = viewingRestrictGeneration
+        let level = settings.r18gEnabled ? 2 : (settings.r18Enabled ? 1 : 0)
+        let previous = viewingRestrictChain
+        viewingRestrictChain = Task { @MainActor in
+            await previous?.value
+            guard generation == viewingRestrictGeneration else { return }
+            let result = await AccountSettingsService.shared.setViewingRestrict(level)
+            guard generation == viewingRestrictGeneration else { return }
+            switch result {
+            case .success:
+                accountSyncMessage = I18n.t("已同步到 pixiv 账号的浏览设置喵")
+            case .failure(let error):
+                let message = (error as? PixivWebError)?.message
+                accountSyncMessage = message ?? I18n.t("浏览设置同步失败（本地已生效）")
+            }
         }
     }
 

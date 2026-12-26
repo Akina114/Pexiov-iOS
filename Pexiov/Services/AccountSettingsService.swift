@@ -21,6 +21,49 @@ actor AccountSettingsService {
         )
     }
 
+    /// 网页「设置 → 浏览设置」的年龄限制档位：0 隐藏 R-18/R-18G，1 显示 R-18，2 连 R-18G 也显示。
+    /// 需要应用内网页登录态（Cookie + CSRF）。
+    func setViewingRestrict(_ level: Int) async -> Result<Void, Error> {
+        let value = min(max(level, 0), 2)
+        do {
+            try await PixivWebSession.shared.postJSON(
+                path: "/ajax/settings/user_x_restrict",
+                referer: "https://www.pixiv.net/settings/viewing",
+                body: { _ in "{\"userXRestrict\":\(value)}" }
+            )
+            return .success(())
+        } catch {
+            return .failure(error)
+        }
+    }
+
+    /// 读账号当前年龄限制档位（需要应用内网页登录态）。
+    func viewingRestrict() async -> Result<Int, Error> {
+        do {
+            let body = try await PixivWebSession.shared.getText(
+                "https://www.pixiv.net/ajax/settings/self",
+                referer: "https://www.pixiv.net/settings/viewing",
+                accept: "application/json"
+            )
+            guard let data = body.data(using: .utf8),
+                  let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+                  let status = (root["body"] as? [String: Any])?["user_status"] as? [String: Any],
+                  let raw = status["user_x_restrict"] else {
+                throw PixivWebError(message: I18n.t("账号浏览设置读取失败"), needLogin: false)
+            }
+            let text: String
+            if let value = raw as? String { text = value }
+            else if let value = raw as? NSNumber { text = value.stringValue }
+            else { throw PixivWebError(message: I18n.t("账号浏览设置读取失败"), needLogin: false) }
+            guard let level = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+                throw PixivWebError(message: I18n.t("账号浏览设置读取失败"), needLogin: false)
+            }
+            return .success(min(max(level, 0), 2))
+        } catch {
+            return .failure(error)
+        }
+    }
+
     private func set(urlString: String, key: String, value: String) async -> Result<Void, Error> {
         guard let token = await AuthManager.shared.accessToken(), !token.isEmpty else {
             return .failure(PixivError.message(I18n.t("未登录")))

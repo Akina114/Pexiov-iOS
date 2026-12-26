@@ -25,6 +25,7 @@ struct OnboardingScreen: View {
     @State private var startTab: HomeTab
     @State private var columns: Int
     @State private var haptic: Bool
+    @State private var themeMode: ThemeMode
     @State private var demoStarred = false
     @State private var demoEditorOpen = false
 
@@ -39,6 +40,7 @@ struct OnboardingScreen: View {
         _startTab = State(initialValue: settings.startTab)
         _columns = State(initialValue: settings.gridColumns)
         _haptic = State(initialValue: settings.haptic)
+        _themeMode = State(initialValue: settings.themeMode)
     }
 
     var body: some View {
@@ -220,7 +222,7 @@ struct OnboardingScreen: View {
         case .notice: return nil
         case .home: return I18n.t("下次启动时会打开这一页喵")
         case .gestures: return I18n.t("轻点收藏，长按编辑；先在这里练一练喵")
-        case .setup: return I18n.t("挑一个顺眼的排列，之后也能在设置里改")
+        case .setup: return I18n.t("挑一个顺眼的主题和排列，之后也能在设置里改")
         case .finish: return I18n.t("准备好了，开始探索吧喵")
         }
     }
@@ -474,6 +476,35 @@ struct OnboardingScreen: View {
         VStack(spacing: 10) {
             NexioCard(cornerRadius: 20, padding: 16) {
                 VStack(alignment: .leading, spacing: 10) {
+                    Text(I18n.t("主题模式"))
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(colors.onSurface)
+                    ChipFlowLayout(spacing: 8) {
+                        ForEach(ThemeMode.allCases) { mode in
+                            let selected = themeMode == mode
+                            Button {
+                                Haptics.shared.impact(.light)
+                                themeMode = mode
+                            } label: {
+                                Text(mode.label)
+                                    .font(.system(size: 13, weight: selected ? .semibold : .regular))
+                                    .foregroundStyle(selected ? colors.onPrimary : colors.onSurface)
+                                    .padding(.horizontal, 14)
+                                    .padding(.vertical, 9)
+                                    .background(
+                                        Capsule(style: .continuous)
+                                            .fill(selected ? colors.primary : colors.surfaceVariant)
+                                    )
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+
+            NexioCard(cornerRadius: 20, padding: 16) {
+                VStack(alignment: .leading, spacing: 10) {
                     Text(I18n.t("排列列数"))
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(colors.onSurface)
@@ -527,6 +558,7 @@ struct OnboardingScreen: View {
         NexioCard(cornerRadius: 20, padding: 18) {
             VStack(alignment: .leading, spacing: 12) {
                 summaryRow(I18n.t("语言"), languageSummary)
+                summaryRow(I18n.t("主题模式"), themeMode.label)
                 summaryRow(I18n.t("默认启动页"), startTab.label)
                 summaryRow(I18n.t("排列列数"), columnOptions.first(where: { $0.0 == columns })?.1 ?? I18n.t("两列"))
                 summaryRow(I18n.t("触感反馈"), haptic ? I18n.t("开启") : I18n.t("关闭"))
@@ -568,6 +600,7 @@ struct OnboardingScreen: View {
         if startTab != settings.startTab { settings.updateStartTab(startTab) }
         if columns != settings.gridColumns { settings.updateGridColumns(columns) }
         if haptic != settings.haptic { settings.updateHaptic(haptic) }
+        if themeMode != settings.themeMode { settings.updateThemeMode(themeMode) }
         settings.markGuideState(.complete)
         Haptics.shared.success()
         onFinish()
