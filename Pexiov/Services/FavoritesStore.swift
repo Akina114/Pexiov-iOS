@@ -724,6 +724,213 @@ final class FavoritesStore: ObservableObject {
         }
     }
 
+    // MARK: - 批量收藏 / 取消
+
+    /// 批量收藏：本地星标一次合并写盘，登录后按队列串行同步 pixiv 私密收藏（不并发打爆接口）。
+    func batchFavorite(_ illusts: [Illust]) async -> MultiSelectOutcome {
+        guard editor == nil else {
+            return MultiSelectOutcome(success: 0, skipped: 0, failed: illusts.count)
+        }
+        let owner = currentOwner
+        resetAccount(owner)
+        let epoch = accountEpoch
+        var seen = Set<Int64>()
+        var skipped = 0
+        var targets: [Illust] = []
+        for item in illusts {
+            guard item.id > 0, seen.insert(item.id).inserted else {
+                skipped += 1
+                continue
+            }
+            if contains(item.id) || syncing(item.id) {
+                skipped += 1
+                continue
+            }
+            targets.append(item)
+        }
+        guard !targets.isEmpty else {
+            return MultiSelectOutcome(success: 0, skipped: skipped, failed: 0)
+        }
+        let ids = Set(targets.map(\.id))
+        saveDevice(targets + device.filter { !ids.contains($0.id) })
+        revision += 1
+        if owner <= 0 {
+            pendingLocalUpload.formUnion(ids)
+            persistPending()
+            return MultiSelectOutcome(success: targets.count, skipped: skipped, failed: 0)
+        }
+
+        pendingIDs.formUnion(ids)
+        let allKeys = Set(targets.map { "\(owner)/\($0.id)" })
+        rememberUnconfirmed(unconfirmed.union(allKeys))
+        var successIDs = Set<Int64>()
+        var successKeys = Set<String>()
+        var failed = 0
+        targetsLoop: for (offset, item) in targets.enumerated() {
+            guard !Task.isCancelled, owner == currentOwner, accountEpoch == epoch else {
+                failed += targets.count - offset
+                break
+            }
+            do {
+                let detail = try await BookmarkService.shared.detail(account: owner, id: item.id)
+                guard !Task.isCancelled, owner == currentOwner, accountEpoch == epoch else {
+                    failed += targets.count - offset
+                    break targetsLoop
+                }
+                if detail.saved == nil {
+                    try await BookmarkService.shared.change(
+                        account: owner,
+                        id: item.id,
+                        original: nil,
+                        target: BookmarkSelection(visibility: .private, tags: [])
+                    )
+                }
+            } catch is CancellationError {
+                failed += targets.count - offset
+                break
+            } catch {
+                failed += 1
+                pendingIDs.remove(item.id)
+                continue
+            }
+            guard !Task.isCancelled, owner == currentOwner, accountEpoch == epoch else {
+                failed += targets.count - offset
+                break
+            }
+            successIDs.insert(item.id)
+            successKeys.insert("\(owner)/\(item.id)")
+            addCloudKnown(owner: owner, id: item.id)
+            pendingIDs.remove(item.id)
+            if offset < targets.count - 1 {
+                try? await Task.sleep(nanoseconds: 120_000_000)
+            }
+        }
+        if owner == currentOwner, accountEpoch == epoch {
+            pendingIDs.subtract(ids)
+            rememberUnconfirmed(unconfirmed.subtracting(successKeys))
+            if !successIDs.isEmpty {
+                pendingLocalUpload.subtract(successIDs)
+                persistPending()
+                accountRevision += 1
+                revision += 1
+            }
+        }
+        return MultiSelectOutcome(success: successIDs.count, skipped: skipped, failed: failed)
+    }
+
+    /// 批量取消收藏：登录后按队列串行删除云端收藏，成功项合并一次移除本地记录。
+    func batchUnfavorite(_ illusts: [Illust]) async -> MultiSelectOutcome {
+        guard editor == nil else {
+            return MultiSelectOutcome(success: 0, skipped: 0, failed: illusts.count)
+        }
+        let owner = currentOwner
+        resetAccount(owner)
+        let epoch = accountEpoch
+        var seen = Set<Int64>()
+        var skipped = 0
+        var targets: [Illust] = []
+        for item in illusts {
+            guard item.id > 0, seen.insert(item.id).inserted else {
+                skipped += 1
+                continue
+            }
+            if !contains(item.id) || syncing(item.id) {
+                skipped += 1
+                continue
+            }
+            targets.append(item)
+        }
+        guard !targets.isEmpty else {
+            return MultiSelectOutcome(success: 0, skipped: skipped, failed: 0)
+        }
+        if owner <= 0 {
+            removeLocals(owner: 0, ids: Set(targets.map(\.id)))
+            return MultiSelectOutcome(success: targets.count, skipped: skipped, failed: 0)
+        }
+
+        let ids = Set(targets.map(\.id))
+        pendingIDs.formUnion(ids)
+        var successIDs = Set<Int64>()
+        var failed = 0
+        targetsLoop: for (offset, item) in targets.enumerated() {
+            guard !Task.isCancelled, owner == currentOwner, accountEpoch == epoch else {
+                failed += targets.count - offset
+                break
+            }
+            do {
+                let detail = try await BookmarkService.shared.detail(account: owner, id: item.id)
+                guard !Task.isCancelled, owner == currentOwner, accountEpoch == epoch else {
+                    failed += targets.count - offset
+                    break targetsLoop
+                }
+                if let saved = detail.saved {
+                    try await BookmarkService.shared.change(
+                        account: owner,
+                        id: item.id,
+                        original: saved,
+                        target: nil
+                    )
+                }
+            } catch is CancellationError {
+                failed += targets.count - offset
+                break
+            } catch {
+                failed += 1
+                pendingIDs.remove(item.id)
+                continue
+            }
+            guard !Task.isCancelled, owner == currentOwner, accountEpoch == epoch else {
+                failed += targets.count - offset
+                break
+            }
+            successIDs.insert(item.id)
+            pendingIDs.remove(item.id)
+            if offset < targets.count - 1 {
+                try? await Task.sleep(nanoseconds: 120_000_000)
+            }
+        }
+        if owner == currentOwner, accountEpoch == epoch {
+            pendingIDs.subtract(ids)
+            if !successIDs.isEmpty {
+                removeLocals(owner: owner, ids: successIDs)
+                accountRevision += 1
+            }
+        }
+        return MultiSelectOutcome(success: successIDs.count, skipped: skipped, failed: failed)
+    }
+
+    /// 合并一次移除本地星标 / 收藏快照 / 云已知 / 待同步标记，并只写盘一次。
+    private func removeLocals(owner: Int64, ids: Set<Int64>) {
+        guard owner == currentOwner, !ids.isEmpty else { return }
+        let nextUnconfirmed = Set(unconfirmed.filter { key in
+            guard let suffix = key.split(separator: "/").last, let id = Int64(suffix) else { return true }
+            return !ids.contains(id)
+        })
+        rememberUnconfirmed(nextUnconfirmed)
+        pendingLocalUpload.subtract(ids)
+        persistPending()
+        if let list = copies[owner], list.contains(where: { ids.contains($0.id) }) {
+            var updated = copies
+            updated[owner] = list.filter { !ids.contains($0.id) }
+            persistCopies(updated)
+            copies = updated
+        }
+        if let list = privateCopies[owner], list.contains(where: { ids.contains($0.id) }) {
+            var updated = privateCopies
+            updated[owner] = list.filter { !ids.contains($0.id) }
+            persistPrivateCopies(updated)
+            privateCopies = updated
+        }
+        if owner > 0, var known = cloudKnown[owner] {
+            known.subtract(ids)
+            cloudKnown[owner] = known.isEmpty ? nil : known
+        }
+        if device.contains(where: { ids.contains($0.id) }) {
+            saveDevice(device.filter { !ids.contains($0.id) })
+        }
+        revision += 1
+    }
+
 }
 
 /// 账号收藏列表分页状态（对应原版 `BookmarkPages`）：

@@ -12,6 +12,7 @@ struct MainContainer: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var settings = SettingsStore.shared
     @ObservedObject private var navState = TabletNavState.shared
+    @ObservedObject private var multiSelectChrome = MultiSelectChrome.shared
 
     // 默认落在启动页偏好（未设置则推荐）；UI 自动化可通过启动参数 `-pexiovInitialTab 1` 直达指定 tab。
     @State private var tab: Int
@@ -109,6 +110,7 @@ struct MainContainer: View {
                                     onOpenPrivateDetail: {
                                         router.pushDetail($0, sourceContext: ZoomContext.favorites, recordHistory: false)
                                     },
+                                    onOpenNovel: { router.push(.novel($0)) },
                                     onOpenLogin: { router.push(.login) },
                                     onScrollOffset: { scrollStore.update(offset: $0, for: 3) }
                                 )
@@ -128,6 +130,8 @@ struct MainContainer: View {
                                     onOpenTokenLogin: { router.push(.tokenLogin) },
                                     onOpenDownloads: { router.push(.downloads) },
                                     onOpenSettings: { router.push(.settings) },
+                                    onOpenFeatureLog: { router.push(.featureLog) },
+                                    onOpenFanbox: { router.push(.fanboxHome) },
                                     onScrollOffset: { scrollStore.update(offset: $0, for: 4) }
                                 )
                                 .frame(width: pagerGeo.size.width, height: pagerGeo.size.height)
@@ -141,6 +145,7 @@ struct MainContainer: View {
                         .scrollTargetBehavior(.paging)
                         .scrollPosition(id: $pagerSelection)
                         .scrollIndicators(.hidden)
+                        .scrollDisabled(multiSelectChrome.editing)
                         .task {
                             // 初始 tab 非 0（调试启动参数直达）时，scrollPosition 的初值不会自动滚到位，先清空再置目标。
                             guard tab != 0 else { return }
@@ -179,8 +184,8 @@ struct MainContainer: View {
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
 
-            // 底栏（日期弹层打开期间暂避；宽屏走侧栏）
-            if !isWide && !dateSheetOpen {
+            // 底栏（日期弹层打开或多选编辑期间暂避；宽屏走侧栏）
+            if !isWide && !dateSheetOpen && !multiSelectChrome.editing {
                 PexiovBottomBar(
                     selectedIndex: tab,
                     livePagerProgress: programmaticPaging ? nil : pagerProgress,
@@ -247,6 +252,7 @@ struct MainContainer: View {
                 onOpenPrivateDetail: {
                     router.pushDetail($0, sourceContext: ZoomContext.favorites, recordHistory: false)
                 },
+                onOpenNovel: { router.push(.novel($0)) },
                 onOpenLogin: { router.push(.login) },
                 onScrollOffset: { scrollStore.update(offset: $0, for: 3) }
             )
@@ -264,6 +270,8 @@ struct MainContainer: View {
                 onOpenTokenLogin: { router.push(.tokenLogin) },
                 onOpenDownloads: { router.push(.downloads) },
                 onOpenSettings: { router.push(.settings) },
+                onOpenFeatureLog: { router.push(.featureLog) },
+                onOpenFanbox: { router.push(.fanboxHome) },
                 onScrollOffset: { scrollStore.update(offset: $0, for: 4) }
             )
         }

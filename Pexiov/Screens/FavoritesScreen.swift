@@ -7,11 +7,14 @@ import PexiovCore
 struct FavoritesScreen: View {
     let onOpenDetail: (Illust) -> Void
     var onOpenPrivateDetail: ((Illust) -> Void)? = nil
+    var onOpenNovel: (Novel) -> Void = { _ in }
     var onOpenLogin: () -> Void = {}
     var onScrollOffset: (CGFloat) -> Void = { _ in }
 
     @ObservedObject private var auth = AuthManager.shared
     @ObservedObject private var favorites = FavoritesStore.shared
+    @ObservedObject private var novelFavorites = NovelFavoritesStore.shared
+    @StateObject private var selection = MultiSelectState()
     @ObservedObject private var settings = SettingsStore.shared
     @ObservedObject private var mutes = MuteStore.shared
     @Environment(\.pexMetrics) private var metrics
@@ -22,8 +25,17 @@ struct FavoritesScreen: View {
     @State private var tag: String?
     @State private var showTagPicker = false
     @State private var refresh = 0
+    @State private var kind = 0
+    @State private var novelSelected = 0
+    @State private var novelPublicItems: [Novel] = []
+    @State private var novelPrivateItems: [Novel] = []
+    @State private var novelRemoteLoading = false
+    @State private var novelRemoteGeneration: UInt64 = 0
+    @State private var novelRemoteError: String?
+    @State private var novelRefresh = 0
 
     private var options: [String] { [I18n.t("本地"), I18n.t("公开"), I18n.t("私密")] }
+    private var novelOptions: [String] { [I18n.t("喜欢"), I18n.t("公开"), I18n.t("私密")] }
 
     private var owner: Int64 { favorites.currentOwner }
 
@@ -41,6 +53,22 @@ struct FavoritesScreen: View {
 
     private var shownItems: [Illust] {
         ContentFilter.visible(rawItems)
+    }
+
+    private var rawNovelItems: [Novel] {
+        switch novelSelected {
+        case 1: return novelPublicItems
+        case 2: return novelPrivateItems
+        default: return novelFavorites.items
+        }
+    }
+
+    private var shownNovels: [Novel] {
+        rawNovelItems.filter { ContentFilter.visible($0) }
+    }
+
+    private var novelStateKey: String {
+        "\(owner)|\(kind)|\(novelSelected)|\(novelRefresh)"
     }
 
     private var stateKey: String {
@@ -61,15 +89,40 @@ struct FavoritesScreen: View {
                 VStack(spacing: 0) {
                     ScrollOffsetReporter()
                     VStack(alignment: .leading, spacing: 10) {
-                        NexioSegmentedControl(options: options, selectedIndex: selected) { index in
-                            selected = index
-                            tag = nil
+                        NexioSegmentedControl(
+                            options: [I18n.t("插画"), I18n.t("小说")],
+                            selectedIndex: kind,
+                            selectOnPress: true
+                        ) { index in
+                            selection.cancel()
+                            kind = index
                             showTagPicker = false
+                            novelRemoteError = nil
                         }
                         .padding(.horizontal, 0)
 
-                        header
-                        content
+                        if kind == 0 {
+                            NexioSegmentedControl(options: options, selectedIndex: selected) { index in
+                                selection.cancel()
+                                selected = index
+                                tag = nil
+                                showTagPicker = false
+                            }
+                            .padding(.horizontal, 0)
+
+                            header
+                            content
+                        } else {
+                            NexioSegmentedControl(options: novelOptions, selectedIndex: novelSelected) { index in
+                                selection.cancel()
+                                novelSelected = index
+                                novelRemoteError = nil
+                            }
+                            .padding(.horizontal, 0)
+
+                            novelHeader
+                            novelContent
+                        }
                     }
                     .padding(.horizontal, 16)
                     .padding(.top, mainTopPadding(metrics))
@@ -84,6 +137,7 @@ struct FavoritesScreen: View {
                     visibility: visibility,
                     filtering: true,
                     onPick: { picked in
+                        selection.cancel()
                         tag = picked
                         showTagPicker = false
                     },
@@ -96,10 +150,27 @@ struct FavoritesScreen: View {
         }
         .onChange(of: owner) { _, _ in
             selected = 0
+            novelSelected = 0
             tag = nil
             showTagPicker = false
+            novelPublicItems = []
+            novelPrivateItems = []
+            novelRemoteError = nil
+            selection.cancel()
+        }
+        .overlay {
+            if kind == 0 {
+                MultiSelectOverlay(
+                    state: selection,
+                    allItems: shownItems,
+                    favoriteTitle: I18n.t("取消收藏"),
+                    onFavorite: { await MultiSelectActions.unfavorite($0) },
+                    onDownload: { await MultiSelectActions.download($0) }
+                )
+            }
         }
         .task(id: stateKey) {
+            guard kind == 0 else { return }
             guard let visibility, owner > 0 else {
                 pages.configure(query: nil)
                 return
@@ -107,6 +178,143 @@ struct FavoritesScreen: View {
             let query = BookmarkQuery(owner: owner, visibility: visibility, tag: tag)
             pages.configure(query: query)
             await pages.loadMore()
+        }
+        .task(id: novelStateKey) {
+            guard kind == 1, novelSelected > 0, owner > 0 else { return }
+            await loadNovelRemote(owner: owner)
+        }
+    }
+
+    @ViewBuilder
+    private var novelHeader: some View {
+        if novelSelected > 0 {
+            if owner <= 0 {
+                NexioCard(cornerRadius: 20, padding: 16) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text(I18n.t("登录后就能查看 pixiv 账号里的小说收藏喵"))
+                            .font(.system(size: 13))
+                            .foregroundStyle(colors.onSurfaceVariant)
+                        FlatTextButton(text: I18n.t("登录")) {
+                            onOpenLogin()
+                        }
+                    }
+                }
+            } else {
+                HStack {
+                    Spacer()
+                    Button {
+                        Haptics.shared.impact(.light)
+                        novelRefresh += 1
+                    } label: {
+                        Image(systemName: "arrow.clockwise")
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(colors.onSurfaceVariant)
+                            .frame(width: 42, height: 42)
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(novelRemoteLoading)
+                    .opacity(novelRemoteLoading ? 0.45 : 1)
+                    .accessibilityLabel(I18n.t("刷新"))
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var novelContent: some View {
+        if novelSelected > 0 && owner <= 0 {
+            EmptyView()
+        } else if novelSelected > 0 && novelRemoteLoading && rawNovelItems.isEmpty {
+            ProgressView()
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 48)
+        } else if novelSelected > 0, let error = novelRemoteError, rawNovelItems.isEmpty {
+            emptyCard {
+                Text(error)
+                    .font(.system(size: 12))
+                    .foregroundStyle(colors.onSurfaceVariant)
+                FlatTextButton(text: I18n.t("重试")) {
+                    novelRefresh += 1
+                }
+            }
+        } else if shownNovels.isEmpty {
+            emptyCard {
+                Text(novelEmptyText)
+                    .font(.system(size: 12))
+                    .foregroundStyle(colors.onSurfaceVariant)
+            }
+        } else {
+            LazyVStack(spacing: 10) {
+                ForEach(shownNovels) { novel in
+                    ZStack(alignment: .topTrailing) {
+                        NovelCard(novel: novel) {
+                            onOpenNovel(novel)
+                        }
+                        if novelSelected == 0 {
+                            Button {
+                                Haptics.shared.impact(.light)
+                                withAnimation(.easeOut(duration: 0.18)) {
+                                    novelFavorites.toggle(novel)
+                                }
+                            } label: {
+                                Image(systemName: "heart.fill")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundStyle(colors.primary)
+                                    .frame(width: 32, height: 32)
+                                    .background(Circle().fill(colors.card.opacity(0.92)))
+                            }
+                            .buttonStyle(.plain)
+                            .padding(8)
+                            .accessibilityLabel(I18n.t("取消喜欢"))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var novelEmptyText: String {
+        if novelSelected == 0 {
+            return novelFavorites.items.isEmpty
+                ? I18n.t("还没有喜欢的小说喵，在小说详情点爱心试试")
+                : I18n.t("按你的偏好，这些小说先藏起来了喵")
+        }
+        if !rawNovelItems.isEmpty {
+            return I18n.t("按你的偏好，这些小说先藏起来了喵")
+        }
+        return novelSelected == 2
+            ? I18n.t("没有匹配的私密小说收藏喵")
+            : I18n.t("没有匹配的公开小说收藏喵")
+    }
+
+    private func loadNovelRemote(owner: Int64) async {
+        novelRemoteGeneration &+= 1
+        let token = novelRemoteGeneration
+        novelRemoteLoading = true
+        novelRemoteError = nil
+        defer {
+            if token == novelRemoteGeneration { novelRemoteLoading = false }
+        }
+        let restrict = novelSelected == 1 ? "public" : "private"
+        do {
+            let items = try await PixivRepository.shared.novelBookmarks(restrict: restrict)
+            guard !Task.isCancelled,
+                  token == novelRemoteGeneration,
+                  owner == favorites.currentOwner,
+                  (restrict == "public" ? novelSelected == 1 : novelSelected == 2) else { return }
+            if restrict == "public" {
+                novelPublicItems = items
+            } else {
+                novelPrivateItems = items
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            guard !Task.isCancelled,
+                  token == novelRemoteGeneration,
+                  owner == favorites.currentOwner else { return }
+            novelRemoteError = ErrorText.of(error)
         }
     }
 
@@ -241,9 +449,19 @@ struct FavoritesScreen: View {
         let availWidth = metrics.contentWidth - 32
         if columns <= 1 {
             LazyVStack(spacing: 10) {
-                ForEach(Array(items.enumerated()), id: \.offset) { index, illust in
-                    IllustCard(illust: illust, showRank: false) {
-                        open(illust)
+                ForEach(Array(items.enumerated()), id: \.element.id) { index, illust in
+                    IllustCard(
+                        illust: illust,
+                        showRank: false,
+                        selectionMode: selection.editing,
+                        isSelected: selection.selectedIds.contains(illust.id),
+                        onLongPress: { selection.begin(illust) }
+                    ) {
+                        if selection.editing {
+                            selection.toggle(illust)
+                        } else {
+                            open(illust)
+                        }
                     }
                     .onAppear {
                         if visibility != nil, index >= items.count - 3 {
@@ -260,8 +478,18 @@ struct FavoritesScreen: View {
                 spacing: 10,
                 rowScale: settings.gridRowScale
             ) { illust in
-                IllustTile(illust: illust, showRank: false) {
-                    open(illust)
+                IllustTile(
+                    illust: illust,
+                    showRank: false,
+                    selectionMode: selection.editing,
+                    isSelected: selection.selectedIds.contains(illust.id),
+                    onLongPress: { selection.begin(illust) }
+                ) {
+                    if selection.editing {
+                        selection.toggle(illust)
+                    } else {
+                        open(illust)
+                    }
                 }
                 .onAppear {
                     if visibility != nil,

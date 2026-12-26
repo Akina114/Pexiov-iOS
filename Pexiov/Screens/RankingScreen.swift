@@ -11,12 +11,14 @@ struct RankingScreen: View {
     var onOpenTag: (String) -> Void = { _ in }
     var onScrollOffset: (CGFloat) -> Void = { _ in }
 
+    @EnvironmentObject private var router: AppRouter
     @ObservedObject private var settings = SettingsStore.shared
     @ObservedObject private var auth = AuthManager.shared
     @ObservedObject private var mutes = MuteStore.shared
     @Environment(\.pexMetrics) private var metrics
     @Environment(\.pexiovColors) private var colors
     @State private var lastNormalIndex = 0
+    @StateObject private var selection = MultiSelectState()
 
     /// 统一过 R-18 / R-18G / AI / 本地屏蔽过滤后的展示列表。
     private var shownItems: [Illust] {
@@ -42,10 +44,40 @@ struct RankingScreen: View {
                 listContent(selectedIndex: selectedIndex)
             }
         }
+        .overlay {
+            MultiSelectOverlay(
+                state: selection,
+                allItems: shownItems,
+                favoriteTitle: I18n.t("收藏"),
+                onFavorite: { await MultiSelectActions.favorite($0) },
+                onDownload: { await MultiSelectActions.download($0) }
+            )
+        }
         .onChange(of: viewModel.mode, initial: true) { _, newMode in
             if let idx = normalModes.firstIndex(of: newMode) {
                 lastNormalIndex = idx
             }
+            selection.cancel()
+        }
+    }
+
+    @ViewBuilder
+    private var filteredEmptyState: some View {
+        if viewModel.mode.r18 {
+            VStack(spacing: 10) {
+                StateCard(text: I18n.t("这一页的 R-18 排行都被当前过滤规则拦下了喵"))
+                Text(I18n.t("检查 R-18 / R-18G / AI 内容开关，或本地屏蔽规则"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(colors.onSurfaceVariant)
+                    .multilineTextAlignment(.center)
+                FlatTextButton(text: I18n.t("去设置")) {
+                    router.push(.settings)
+                }
+            }
+            .padding(.top, 10)
+        } else {
+            StateCard(text: I18n.t("当前过滤设置下没有可显示的作品"))
+                .padding(.top, 10)
         }
     }
 
@@ -79,11 +111,21 @@ struct RankingScreen: View {
                                 if viewModel.items.isEmpty {
                                     ForEach(0..<4, id: \.self) { _ in TileSkeleton() }
                                 } else if items.isEmpty {
-                                    StateCard(text: I18n.t("当前过滤设置下没有可显示的作品"))
-                                        .padding(.top, 10)
+                                    filteredEmptyState
                                 } else {
                                     ForEach(items) { illust in
-                                        IllustCard(illust: illust) { onOpenDetail(illust) }
+                                        IllustCard(
+                                            illust: illust,
+                                            selectionMode: selection.editing,
+                                            isSelected: selection.selectedIds.contains(illust.id),
+                                            onLongPress: { selection.begin(illust) }
+                                        ) {
+                                            if selection.editing {
+                                                selection.toggle(illust)
+                                            } else {
+                                                onOpenDetail(illust)
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -93,8 +135,7 @@ struct RankingScreen: View {
                                 SkeletonGrid(columns: columns)
                                     .padding(.top, 10)
                             } else if items.isEmpty {
-                                StateCard(text: I18n.t("当前过滤设置下没有可显示的作品"))
-                                    .padding(.top, 10)
+                                filteredEmptyState
                             } else {
                                 MasonryGrid(
                                     items: items,
@@ -103,7 +144,18 @@ struct RankingScreen: View {
                                     spacing: 10,
                                     rowScale: settings.gridRowScale
                                 ) { illust in
-                                    IllustTile(illust: illust) { onOpenDetail(illust) }
+                                    IllustTile(
+                                        illust: illust,
+                                        selectionMode: selection.editing,
+                                        isSelected: selection.selectedIds.contains(illust.id),
+                                        onLongPress: { selection.begin(illust) }
+                                    ) {
+                                        if selection.editing {
+                                            selection.toggle(illust)
+                                        } else {
+                                            onOpenDetail(illust)
+                                        }
+                                    }
                                 }
                                 .padding(.top, 10)
                             }

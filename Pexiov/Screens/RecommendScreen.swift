@@ -16,6 +16,7 @@ struct RecommendScreen: View {
     @ObservedObject private var settings = SettingsStore.shared
     @ObservedObject private var mutes = MuteStore.shared
     @ObservedObject private var material = AppMaterialSettings.shared
+    @StateObject private var selection = MultiSelectState()
     @Environment(\.pexMetrics) private var metrics
     @Environment(\.pexiovColors) private var colors
 
@@ -181,6 +182,18 @@ struct RecommendScreen: View {
         }
         .trackScrollOffset { onScrollOffset($0) }
         .refreshable { await viewModel.refreshAsync() }
+        .overlay {
+            if tab != 2 {
+                MultiSelectOverlay(
+                    state: selection,
+                    allItems: tab == 0 ? shownItems : shownManga,
+                    favoriteTitle: I18n.t("收藏"),
+                    onFavorite: { await MultiSelectActions.favorite($0) },
+                    onDownload: { await MultiSelectActions.download($0) }
+                )
+            }
+        }
+        .onChange(of: tab) { _, _ in selection.cancel() }
     }
 
     @ViewBuilder
@@ -190,8 +203,19 @@ struct RecommendScreen: View {
                 if currentLoading && items.isEmpty {
                     ForEach(0..<4, id: \.self) { _ in TileSkeleton() }
                 } else {
-                    ForEach(Array(items.enumerated()), id: \.offset) { index, illust in
-                        IllustCard(illust: illust) { onOpenDetail(illust) }
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, illust in
+                        IllustCard(
+                            illust: illust,
+                            selectionMode: selection.editing,
+                            isSelected: selection.selectedIds.contains(illust.id),
+                            onLongPress: { selection.begin(illust) }
+                        ) {
+                            if selection.editing {
+                                selection.toggle(illust)
+                            } else {
+                                onOpenDetail(illust)
+                            }
+                        }
                             .onAppear {
                                 if index >= items.count - 3 { viewModel.loadMore() }
                             }
@@ -213,7 +237,18 @@ struct RecommendScreen: View {
                     spacing: 10,
                     rowScale: settings.gridRowScale
                 ) { illust in
-                    IllustTile(illust: illust) { onOpenDetail(illust) }
+                    IllustTile(
+                        illust: illust,
+                        selectionMode: selection.editing,
+                        isSelected: selection.selectedIds.contains(illust.id),
+                        onLongPress: { selection.begin(illust) }
+                    ) {
+                        if selection.editing {
+                            selection.toggle(illust)
+                        } else {
+                            onOpenDetail(illust)
+                        }
+                    }
                         .onAppear {
                             if let index = items.firstIndex(where: { $0.id == illust.id }),
                                index >= items.count - columns * 2 {
@@ -237,7 +272,7 @@ struct RecommendScreen: View {
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 48)
             } else {
-                ForEach(Array(shownNovels.enumerated()), id: \.offset) { index, novel in
+                ForEach(Array(shownNovels.enumerated()), id: \.element.id) { index, novel in
                     NovelCard(novel: novel) { onOpenNovel(novel) }
                         .onAppear {
                             if index >= shownNovels.count - 3 { viewModel.loadMore() }

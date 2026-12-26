@@ -8,6 +8,9 @@ import PexiovCore
 struct IllustTile: View {
     let illust: Illust
     var showRank: Bool = true
+    var selectionMode: Bool = false
+    var isSelected: Bool = false
+    var onLongPress: (() -> Void)? = nil
     var onClick: () -> Void = {}
 
     @ObservedObject private var settings = SettingsStore.shared
@@ -20,6 +23,7 @@ struct IllustTile: View {
     @State private var preview: CardPreview?
     @State private var previewOpacity: Double = 0
     @State private var fadeOpacity: Double = 0
+    @State private var longPressFiredAt: Date?
 
     private var ratio: CGFloat {
         if illust.width > 0 && illust.height > 0 {
@@ -73,8 +77,16 @@ struct IllustTile: View {
                     .clipped()
                 }
                 .overlay(alignment: .topLeading) {
-                    FavoriteBadge(illust: illust, size: dense ? 26 : 30, iconSize: dense ? 12 : 14)
-                        .padding(8)
+                    if selectionMode {
+                        Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                            .font(.system(size: 24, weight: .semibold))
+                            .foregroundStyle(isSelected ? colors.primary : Color.white)
+                            .background(Circle().fill(Color.black.opacity(0.36)))
+                            .padding(8)
+                    } else {
+                        FavoriteBadge(illust: illust, size: dense ? 26 : 30, iconSize: dense ? 12 : 14)
+                            .padding(8)
+                    }
                 }
                 .overlay(alignment: .topTrailing) {
                     if let label = illust.pageLabel {
@@ -96,9 +108,18 @@ struct IllustTile: View {
         }
         .background(colors.card)
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay {
+            if selectionMode && !isSelected {
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .fill(Color.black.opacity(0.22))
+            }
+        }
         .overlay(
             RoundedRectangle(cornerRadius: 20, style: .continuous)
-                .stroke(colors.outline.opacity(colorScheme == .dark ? 0.20 : 0.08), lineWidth: 0.8)
+                .stroke(
+                    selectionMode && isSelected ? colors.primary : colors.outline.opacity(colorScheme == .dark ? 0.20 : 0.08),
+                    lineWidth: selectionMode && isSelected ? 2 : 0.8
+                )
         )
         .shadow(
             color: Color.black.opacity(colorScheme == .dark ? 0.26 : 0.055),
@@ -108,8 +129,19 @@ struct IllustTile: View {
         )
         .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .onTapGesture {
+            if let firedAt = longPressFiredAt,
+               Date().timeIntervalSince(firedAt) < 0.6 {
+                longPressFiredAt = nil
+                return
+            }
             Haptics.shared.impact(.light)
             onClick()
+        }
+        .onLongPressGesture(minimumDuration: 0.45) {
+            guard !selectionMode, let onLongPress else { return }
+            longPressFiredAt = Date()
+            Haptics.shared.impact(.medium)
+            onLongPress()
         }
         .task(id: imageURL) {
             await loadArtwork()
