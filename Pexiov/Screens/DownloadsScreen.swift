@@ -107,31 +107,40 @@ struct DownloadsScreen: View {
                 }
             }
             Spacer(minLength: 0)
-            if queue.activeKey == page.key {
-                HStack(spacing: 6) {
+            HStack(spacing: 6) {
+                if queue.activeKey == page.key {
                     ProgressView()
                     Text(I18n.t("下载中"))
                         .font(.system(size: 11))
                         .foregroundStyle(colors.onSurfaceVariant)
-                }
-            } else if page.saved {
-                HStack(spacing: 4) {
+                } else if page.saved {
                     Image(systemName: "checkmark.circle.fill")
+                        .foregroundStyle(colors.primary)
                     Text(I18n.t("已保存"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(colors.primary)
+                } else if page.failure != nil {
+                    FlatTextButton(text: I18n.t("重试")) {
+                        queue.retry(key: page.key)
+                    }
+                } else {
+                    Text(queue.state.paused ? I18n.t("已暂停") : I18n.t("等待中"))
+                        .font(.system(size: 11))
+                        .foregroundStyle(colors.onSurfaceVariant)
                 }
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(colors.primary)
-            } else if page.failure != nil {
-                FlatTextButton(text: I18n.t("重试")) {
-                    queue.retry(key: page.key)
+                FlatTextButton(text: removeLabel(page)) {
+                    Haptics.shared.impact(.light)
+                    queue.remove(key: page.key)
                 }
-            } else {
-                Text(queue.state.paused ? I18n.t("已暂停") : I18n.t("等待中"))
-                    .font(.system(size: 11))
-                    .foregroundStyle(colors.onSurfaceVariant)
             }
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 11)
+    }
+
+    private func removeLabel(_ page: DownloadPage) -> String {
+        if page.saved { return I18n.t("移除记录") }
+        if page.failure != nil { return I18n.t("移除") }
+        return I18n.t("取消下载")
     }
 }

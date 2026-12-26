@@ -144,6 +144,28 @@ enum ImageSaver {
         }
     }
 
+    /// 保存已经编码好的 GIF（动图保存 GIF 用）：写入相册并尽量归入「Pexiov」相簿。
+    static func saveGIF(data: Data, fileName: String) async -> Result<Void, Error> {
+        guard !data.isEmpty else {
+            return .failure(PixivError.message(I18n.t("空响应")))
+        }
+        do {
+            let writeStatus = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
+            if writeStatus == .authorized || writeStatus == .limited {
+                try await saveWithAlbum(data: data, uti: UTType.gif.identifier, fileName: fileName)
+            } else {
+                let addStatus = PHPhotoLibrary.authorizationStatus(for: .addOnly)
+                guard addStatus == .authorized || addStatus == .limited else {
+                    throw PixivError.message(I18n.t("没有相册写入权限"))
+                }
+                try await addAsset(data: data, uti: UTType.gif.identifier, fileName: fileName, album: nil)
+            }
+            return .success(())
+        } catch {
+            return .failure(error)
+        }
+    }
+
     /// 保存**原图**：依次尝试 candidates 里的地址（原图扩展名不确定），第一个成功的就留下。
     static func saveOriginal(candidates: [String], fileNameBase: String) async -> Result<Void, Error> {
         if candidates.isEmpty {

@@ -60,14 +60,28 @@ final class DownloadQueue: ObservableObject {
                 dir: dir
             )
         }
-        let before = state
-        let updated = state.enqueue(requests)
-        let added = updated.pages.count - before.pages.count
+        let (updated, added) = state.enqueueCount(requests)
         guard added > 0 else { return 0 }
         state = updated
         persist()
+        FeatureLogRecorder.shared.record("加入下载", detail: "id=\(illust.id) pages=\(added)")
         startNextIfNeeded()
         return added
+    }
+
+    /// 移除一条下载：等待中的取消排队；正在下载的会取消当前请求；已保存的只删记录（文件保留）。
+    func remove(key: String) {
+        guard state.pages.contains(where: { $0.key == key }) else { return }
+        let active = activeKey == key
+        if active {
+            activeTask?.cancel()
+        }
+        state = state.remove(key)
+        persist()
+        FeatureLogRecorder.shared.record("移除下载", detail: key)
+        if !active {
+            startNextIfNeeded()
+        }
     }
 
     func setPaused(_ paused: Bool) {
