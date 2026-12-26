@@ -32,11 +32,16 @@ struct DetailScreen: View {
     @State private var relatedQueue: [Int64] = []
     @State private var relatedExpanded: Set<Int64> = []
     @State private var relatedLoading = false
+    @State private var relatedFailed = false
+    @State private var relatedLoadMoreFailed = false
     @State private var relatedEndReached = false
     @State private var authorWorks: [Illust] = []
     @State private var scrollOffset: CGFloat = 0
     @State private var saving = false
     @State private var saveResult: String?
+    @State private var gifSaving = false
+    @State private var relatedTask: Task<Void, Never>?
+    @State private var gifTask: Task<Void, Never>?
     @State private var seriesOpeningId: Int64 = 0
     @State private var seriesProblem: String?
     @State private var showDownloadDialog = false
@@ -199,7 +204,13 @@ struct DetailScreen: View {
                                 authorWorksSection
                             }
 
-                            if !shownRelated.isEmpty {
+                            InlineCommentsView(
+                                novel: false,
+                                workId: detail.id,
+                                workTitle: detail.title
+                            )
+
+                            if !shownRelated.isEmpty || relatedLoading || relatedFailed {
                                 relatedSection
                             }
 
@@ -228,6 +239,9 @@ struct DetailScreen: View {
         }
         .modifier(ToastOverlay(presenter: toast))
         .task(id: illust.id) {
+            if recordHistory {
+                FeatureLogRecorder.shared.record("查看作品", detail: "id=\(illust.id)")
+            }
             if recordHistory, !mutes.hidden(id: illust.id, userId: illust.userId, tags: illust.tags) {
                 HistoryStore.shared.record(
                     kind: .artwork,
@@ -276,20 +290,7 @@ struct DetailScreen: View {
             }
         }
         .task(id: illust.id) {
-            related = []
-            relatedQueue = []
-            relatedExpanded = []
-            relatedEndReached = false
-            relatedLoading = true
-            let list = await repository.related(id: illust.id)
-            guard !Task.isCancelled else { return }
-            relatedExpanded.insert(illust.id)
-            let filtered = list.filter { $0.id != illust.id }
-            withAnimation(.easeOut(duration: 0.2)) {
-                related = filtered
-            }
-            enqueueRelatedSources(filtered)
-            relatedLoading = false
+            startInitialRelated(id: illust.id)
         }
         .task(id: "\(illust.id)-\(detail.userId)") {
             let userId = detail.userId
@@ -298,6 +299,7 @@ struct DetailScreen: View {
                 return
             }
             let list = await repository.userWorks(userId: userId, excludeId: illust.id, limit: 10)
+            guard !Task.isCancelled, detail.userId == userId else { return }
             let author = detail.userName
             let filled = list.map { work -> Illust in
                 guard work.userName.isEmpty, !author.isEmpty else { return work }
@@ -318,12 +320,29 @@ struct DetailScreen: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: showDownloadDialog)
+        .onChange(of: illust.id) { _, _ in
+            relatedTask?.cancel()
+            relatedTask = nil
+            gifTask?.cancel()
+            gifTask = nil
+            gifSaving = false
+        }
+        .onDisappear {
+            relatedTask?.cancel()
+            relatedTask = nil
+            gifTask?.cancel()
+            gifTask = nil
+        }
     }
 
     // MARK: - 顶栏 / 底栏
 
     private var topTrailing: some View {
         HStack(spacing: 8) {
+            GlassIconButton(systemName: "magnifyingglass", label: I18n.t("搜索")) {
+                Haptics.shared.impact(.light)
+                router.push(.search)
+            }
             Menu {
                 Button {
                     favorites.edit(detail)
@@ -382,7 +401,7 @@ struct DetailScreen: View {
             }
             GlassIconButton(systemName: "safari", label: I18n.t("在浏览器打开")) {
                 if let url = URL(string: worksUrl) {
-                    openURL(url)
+                    WebBrowserPolicy.openExternal(url)
                 }
             }
             ShareLink(item: shareText) {
@@ -505,18 +524,32 @@ struct DetailScreen: View {
         return OverlayDialog(
             title: I18n.t("下载到应用"),
             summary: detail.isUgoira
-                ? I18n.t("动图能播放，下载只保存静态封面喵")
+                ? I18n.t("动图可以保存为 GIF，也可以只保存静态封面喵")
                 : (detail.title.isEmpty ? "PID \(detail.id)" : detail.title)
         ) {
             VStack(spacing: 8) {
-                FlatTextButton(
-                    text: detail.isUgoira
-                        ? I18n.t("保存封面")
-                        : (total > 1 ? I18n.f("下载当前页 · {0} / {1}", String(describing: current + 1), String(describing: total)) : I18n.t("下载原图")),
-                    primary: true,
-                    fullWidth: true
-                ) {
-                    enqueueDownload(indices: [current])
+                if detail.isUgoira {
+                    FlatTextButton(
+                        text: gifSaving ? I18n.t("正在生成 GIF…") : I18n.t("保存动图 GIF"),
+                        primary: true,
+                        enabled: !gifSaving,
+                        fullWidth: true
+                    ) {
+                        saveUgoiraGif()
+                    }
+                    FlatTextButton(text: I18n.t("保存封面"), fullWidth: true) {
+                        enqueueDownload(indices: [current])
+                    }
+                } else {
+                    FlatTextButton(
+                        text: total > 1
+                            ? I18n.f("下载当前页 · {0} / {1}", String(describing: current + 1), String(describing: total))
+                            : I18n.t("下载原图"),
+                        primary: true,
+                        fullWidth: true
+                    ) {
+                        enqueueDownload(indices: [current])
+                    }
                 }
                 if total > 1 {
                     FlatTextButton(text: I18n.f("下载全部 · {0} 页", String(describing: total)), fullWidth: true) {
@@ -726,6 +759,11 @@ struct DetailScreen: View {
                     saveCurrentPage()
                 }
             }
+            if isMangaWork {
+                FlatTextButton(text: I18n.t("漫画翻译"), enabled: !saving, fullWidth: true) {
+                    openViewer(at: pageIndex, autoTranslate: true)
+                }
+            }
             if let saveResult {
                 Text(saveResult)
                     .font(.system(size: 12))
@@ -733,6 +771,10 @@ struct DetailScreen: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
+    }
+
+    private var isMangaWork: Bool {
+        detail.isManga || (!detail.isUgoira && MangaTags.anyManga(detail.tags))
     }
 
     @ViewBuilder
@@ -821,27 +863,47 @@ struct DetailScreen: View {
         VStack(alignment: .leading, spacing: 12) {
             SmallTitle(text: I18n.t("相关推荐"))
                 .padding(.top, 4)
-            if columns <= 1 {
-                ForEach(shownRelated) { item in
-                    IllustCard(illust: item) {
-                        router.pushDetail(item, sourceContext: ZoomContext.related(illust.id))
+            if shownRelated.isEmpty {
+                if relatedLoading {
+                    HStack {
+                        Spacer(minLength: 0)
+                        ProgressView()
+                        Spacer(minLength: 0)
                     }
+                    .padding(.vertical, 12)
+                } else if relatedFailed {
+                    VStack(spacing: 8) {
+                        Text(I18n.t("相关推荐没加载出来喵"))
+                            .font(.system(size: 12))
+                            .foregroundStyle(colors.onSurfaceVariant)
+                        FlatTextButton(text: I18n.t("重试")) {
+                            startInitialRelated(id: illust.id)
+                        }
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 8)
                 }
             } else {
-                // 多列：跟搜索页 / 排行页同一套瀑布流（IllustTile 卡片）
-                MasonryGrid(
-                    items: shownRelated,
-                    columns: columns,
-                    availableWidth: max(1, metrics.contentWidth - 32),
-                    spacing: 10,
-                    rowScale: settings.gridRowScale
-                ) { item in
-                    IllustTile(illust: item) {
-                        router.pushDetail(item, sourceContext: ZoomContext.related(illust.id))
+                if columns <= 1 {
+                    ForEach(shownRelated) { item in
+                        IllustCard(illust: item) {
+                            router.pushDetail(item, sourceContext: ZoomContext.related(illust.id))
+                        }
+                    }
+                } else {
+                    // 多列：跟搜索页 / 排行页同一套瀑布流（IllustTile 卡片）
+                    MasonryGrid(
+                        items: shownRelated,
+                        columns: columns,
+                        availableWidth: max(1, metrics.contentWidth - 32),
+                        spacing: 10,
+                        rowScale: settings.gridRowScale
+                    ) { item in
+                        IllustTile(illust: item) {
+                            router.pushDetail(item, sourceContext: ZoomContext.related(illust.id))
+                        }
                     }
                 }
-            }
-            if !shownRelated.isEmpty {
                 relatedFooter
             }
         }
@@ -858,13 +920,89 @@ struct DetailScreen: View {
                 Spacer(minLength: 0)
             }
             .padding(.vertical, 10)
+        } else if relatedLoadMoreFailed {
+            HStack(spacing: 8) {
+                Text(I18n.t("更多相关推荐没加载出来喵"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(colors.onSurfaceVariant)
+                FlatTextButton(text: I18n.t("重试")) {
+                    startLoadMoreRelated()
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 6)
         } else if !relatedEndReached {
             Color.clear
                 .frame(height: 1)
                 .onAppear {
-                    Task { await loadMoreRelated() }
+                    startLoadMoreRelated()
                 }
         }
+    }
+
+    private func fetchRelatedWithRetry(id: Int64) async -> [Illust]? {
+        for attempt in 0..<2 {
+            if Task.isCancelled { return nil }
+            do {
+                return try await repository.related(id: id)
+            } catch is CancellationError {
+                return nil
+            } catch {
+                if attempt == 0 {
+                    try? await Task.sleep(for: .milliseconds(600))
+                }
+            }
+        }
+        return nil
+    }
+
+    private func startInitialRelated(id: Int64) {
+        relatedTask?.cancel()
+        relatedTask = Task { @MainActor in
+            await loadInitialRelated(id: id)
+            if !Task.isCancelled, self.illust.id == id {
+                relatedTask = nil
+            }
+        }
+    }
+
+    private func startLoadMoreRelated() {
+        guard relatedTask == nil else { return }
+        let workId = illust.id
+        relatedTask = Task { @MainActor in
+            await loadMoreRelated()
+            if !Task.isCancelled, self.illust.id == workId {
+                relatedTask = nil
+            }
+        }
+    }
+
+    private func loadInitialRelated(id: Int64) async {
+        let workId = illust.id
+        related = []
+        relatedQueue = []
+        relatedExpanded = []
+        relatedEndReached = false
+        relatedFailed = false
+        relatedLoadMoreFailed = false
+        relatedLoading = true
+        let list = await fetchRelatedWithRetry(id: id)
+        guard !Task.isCancelled, illust.id == workId else { return }
+        guard let list else {
+            relatedLoading = false
+            relatedFailed = true
+            return
+        }
+        relatedExpanded.insert(id)
+        let filtered = list.filter { $0.id != id }
+        withAnimation(.easeOut(duration: 0.2)) {
+            related = filtered
+        }
+        enqueueRelatedSources(filtered)
+        if relatedQueue.isEmpty {
+            relatedEndReached = true
+        }
+        relatedLoading = false
     }
 
     /// 把一批作品 id 排进「待扩展」队列，供上滑到底时继续拉相关推荐。
@@ -879,21 +1017,29 @@ struct DetailScreen: View {
     /// 滑到底部时继续扩展相关推荐：拿队列里的作品去拉它们的相关推荐，去重后追加（可一直往下翻）。
     private func loadMoreRelated() async {
         guard !relatedLoading, !relatedEndReached else { return }
+        let workId = illust.id
         relatedLoading = true
+        relatedLoadMoreFailed = false
         var added: [Illust] = []
         var seen = Set(related.map(\.id))
         seen.insert(illust.id)
         var attempts = 0
-        while attempts < 3, !relatedQueue.isEmpty {
-            let sourceId = relatedQueue.removeFirst()
-            guard !relatedExpanded.contains(sourceId) else { continue }
-            relatedExpanded.insert(sourceId)
+        while attempts < 3, let sourceId = relatedQueue.first {
+            if relatedExpanded.contains(sourceId) {
+                relatedQueue.removeFirst()
+                continue
+            }
             attempts += 1
-            let list = await repository.related(id: sourceId)
-            if Task.isCancelled {
+            let list = await fetchRelatedWithRetry(id: sourceId)
+            guard !Task.isCancelled, illust.id == workId else { return }
+            guard let list else {
+                // 失败时保留队首来源，稍后可重试；不提前判定到底。
+                relatedLoadMoreFailed = true
                 relatedLoading = false
                 return
             }
+            relatedQueue.removeFirst()
+            relatedExpanded.insert(sourceId)
             var fresh: [Illust] = []
             for item in list where item.id != illust.id && seen.insert(item.id).inserted {
                 if ContentFilter.visible(item) { fresh.append(item) }
@@ -961,7 +1107,7 @@ struct DetailScreen: View {
         Haptics.shared.impact(.light)
     }
 
-    private func openViewer(at index: Int) {
+    private func openViewer(at index: Int, autoTranslate: Bool = false) {
         let clamped = min(max(index, 0), max(detail.pageCount - 1, 0))
         let spec = ViewerSpec(
             urls: detail.pageUrls,
@@ -970,9 +1116,51 @@ struct DetailScreen: View {
             thumbs: detail.pageUrls.indices.map { detail.pageUrl($0, thumb: true) },
             illustId: detail.id,
             zoomSourceID: ZoomContext.viewerSourceID(illustId: detail.id),
-            isManga: detail.isManga || (!detail.isUgoira && MangaTags.anyManga(detail.tags))
+            isManga: isMangaWork,
+            autoTranslate: autoTranslate
         )
         router.push(.viewer(spec))
+    }
+
+    /// 动图保存 GIF：下载并解压帧，在后台编码后写入系统相册。
+    private func saveUgoiraGif() {
+        guard !gifSaving, detail.isUgoira else { return }
+        gifSaving = true
+        showDownloadDialog = false
+        saveResult = I18n.t("正在生成动图 GIF…")
+        let id = detail.id
+        let title = detail.title
+        let userName = detail.userName
+        let renamed = settings.renameOnSave
+        gifTask?.cancel()
+        gifTask = Task { @MainActor in
+            defer {
+                if illust.id == id { gifSaving = false }
+                if illust.id == id { gifTask = nil }
+            }
+            do {
+                let loaded = try await UgoiraService.shared.load(illustId: id)
+                guard !Task.isCancelled, illust.id == id else { return }
+                let data = try await Task.detached(priority: .userInitiated) {
+                    try GifEncoder.encode(loaded: loaded)
+                }.value
+                guard !Task.isCancelled, illust.id == id else { return }
+                let base = SaveFileName.base(title: title, userName: userName, id: id, page: 0, renamed: renamed)
+                let result = await ImageSaver.saveGIF(data: data, fileName: "\(base).gif")
+                guard !Task.isCancelled, illust.id == id else { return }
+                switch result {
+                case .success:
+                    saveResult = I18n.t("已保存动图 GIF 到相册")
+                case .failure(let error):
+                    saveResult = ErrorText.of(error)
+                }
+            } catch is CancellationError {
+                if illust.id == id { saveResult = nil }
+            } catch {
+                guard !Task.isCancelled, illust.id == id else { return }
+                saveResult = ErrorText.of(error)
+            }
+        }
     }
 
     private func saveAllPages() {
