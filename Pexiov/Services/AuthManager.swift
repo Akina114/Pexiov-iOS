@@ -78,6 +78,7 @@ final class AuthManager: ObservableObject {
     }
 
     private func startWebAuth(url: URL) async throws -> URL? {
+        defer { self.webAuthSession = nil }
         return try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<URL?, Error>) in
             let session = ASWebAuthenticationSession(
                 url: url,
@@ -97,7 +98,6 @@ final class AuthManager: ObservableObject {
             session.prefersEphemeralWebBrowserSession = false
             self.webAuthSession = session
             if !session.start() {
-                self.webAuthSession = nil
                 continuation.resume(throwing: PixivError.message(I18n.t("无法打开登录页")))
             }
         }
