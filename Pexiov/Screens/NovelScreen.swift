@@ -14,6 +14,7 @@ struct NovelScreen: View {
     @Environment(\.pexiovColors) private var colors
     @ObservedObject private var ai = AiSettings.shared
     @ObservedObject private var mutes = MuteStore.shared
+    @ObservedObject private var novelFavorites = NovelFavoritesStore.shared
     @StateObject private var toast = ToastPresenter()
 
     @State private var detail: Novel?
@@ -78,6 +79,11 @@ struct NovelScreen: View {
                         if !shown.tags.isEmpty {
                             tagsCard
                         }
+                        InlineCommentsView(
+                            novel: true,
+                            workId: shown.id,
+                            workTitle: shown.title
+                        )
                         if loading {
                             ProgressView()
                                 .padding(.vertical, 18)
@@ -110,6 +116,12 @@ struct NovelScreen: View {
             }
         }
         .modifier(ToastOverlay(presenter: toast))
+        .onChange(of: novelFavorites.lastError) { _, message in
+            if let message, !message.isEmpty {
+                toast.show(message)
+                novelFavorites.clearError()
+            }
+        }
         .task(id: novel.id) {
             await load()
         }
@@ -218,8 +230,7 @@ struct NovelScreen: View {
                     Spacer(minLength: 0)
                     if let descModel {
                         TranslatePill(model: descModel) {
-                            toast.show(I18n.t("先启用 AI 翻译并配置当前引擎"))
-                            router.push(.aiSettings)
+                            toast.show(I18n.t("翻译失败了，晚点再试喵"))
                         }
                     }
                 }
@@ -306,7 +317,17 @@ struct NovelScreen: View {
     }
 
     private var topTrailing: some View {
-        Menu {
+        HStack(spacing: 8) {
+            GlassIconButton(
+                systemName: novelFavorites.isLiked(shown.id) ? "heart.fill" : "heart",
+                label: novelFavorites.isLiked(shown.id) ? I18n.t("取消喜欢") : I18n.t("喜欢")
+            ) {
+                Haptics.shared.impact(.light)
+                withAnimation(.easeOut(duration: 0.18)) {
+                    novelFavorites.toggle(shown)
+                }
+            }
+            Menu {
             if let entry = MuteEntry.novel(id: shown.id, title: shown.title) {
                 Button {
                     mutes.setMuted(entry, true)
@@ -333,15 +354,16 @@ struct NovelScreen: View {
                     }
                 }
             }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(colors.onSurface)
-                .frame(width: 40, height: 40)
-                .contentShape(Circle())
+            } label: {
+                Image(systemName: "ellipsis")
+                    .font(.system(size: 17, weight: .semibold))
+                    .foregroundStyle(colors.onSurface)
+                    .frame(width: 40, height: 40)
+                    .contentShape(Circle())
+            }
+            .pexiovGlass(Circle())
+            .accessibilityLabel(I18n.t("屏蔽"))
         }
-        .pexiovGlass(Circle())
-        .accessibilityLabel(I18n.t("屏蔽"))
     }
 
     private var mutedPlaceholder: some View {

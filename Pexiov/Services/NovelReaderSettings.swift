@@ -1,6 +1,13 @@
 import Foundation
 import PexiovCore
 
+/// 小说译文显示方式：原文 / 译文 / 双语对照。
+enum NovelTranslationMode: String, CaseIterable {
+    case original
+    case translated
+    case bilingual
+}
+
 /// 小说阅读器排版的持久化（对应原版 `NovelReaderSettings`）。
 /// 全部存在一个 JSON 里，旧版本缺字段时按 ReaderStyle 的默认值补齐。
 @MainActor

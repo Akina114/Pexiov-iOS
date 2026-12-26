@@ -21,9 +21,27 @@ enum TagAbstractTranslation {
         return stored
     }
 
-    static func translate(text: String, language: String) async -> String? {
+    /// 上游口径：官方译文（若传入）→ 谷歌翻译 → 已配置的 AI 引擎兜底。
+    /// 不再先要求 AI 配置；失败不写缓存。
+    static func translate(text: String, language: String, official: String? = nil) async -> String? {
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
         if let hit = cached(text: text, language: language) { return hit }
+        if let official = official?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !official.isEmpty, official != text {
+            store(official, for: text, language: language)
+            return official
+        }
+        do {
+            if let google = try await GoogleTranslate.translate(text: text, language: language),
+               !google.isEmpty, google != text {
+                store(google, for: text, language: language)
+                return google
+            }
+        } catch is CancellationError {
+            return nil
+        } catch {
+            // 谷歌翻译失败时继续尝试已配置的 AI 兜底。
+        }
         let settings = AiSettings.shared
         guard settings.isReady else { return nil }
         let engine = settings.snapshot()
@@ -32,6 +50,11 @@ enum TagAbstractTranslation {
         }
         let result = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !result.isEmpty, result != text else { return nil }
+        store(result, for: text, language: language)
+        return result
+    }
+
+    private static func store(_ result: String, for text: String, language: String) {
         let key = cacheKey(text: text, language: language)
         memory[key] = result
         var store = storedEntries()
@@ -42,7 +65,6 @@ enum TagAbstractTranslation {
             }
         }
         UserDefaults.standard.set(store, forKey: PrefsKeys.tagTranslations)
-        return result
     }
 
     private static func storedEntries() -> [String: String] {

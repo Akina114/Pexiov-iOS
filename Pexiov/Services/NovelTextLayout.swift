@@ -165,9 +165,15 @@ enum NovelTextLayout {
         title: String,
         author: String,
         size: CGSize,
-        paged: Bool
+        paged: Bool,
+        images: [String: UIImage] = [:],
+        bilingualLines: [String]? = nil
     ) -> NovelReaderLayout {
         guard !blocks.isEmpty else { return .empty }
+        let imageMaxSize = CGSize(
+            width: max(size.width, 120),
+            height: paged ? max(size.height * 0.78, 140) : max(size.width * 1.5, 180)
+        )
         var sections: [NovelRenderSection] = []
         if paged {
             sections = makeSections(
@@ -176,7 +182,10 @@ enum NovelTextLayout {
                 style: style,
                 palette: palette,
                 title: title,
-                author: author
+                author: author,
+                images: images,
+                bilingualLines: bilingualLines,
+                imageMaxSize: imageMaxSize
             )
             guard !sections.isEmpty else { return .empty }
         }
@@ -210,7 +219,10 @@ enum NovelTextLayout {
             palette: palette,
             title: title,
             author: author,
-            singleSection: true
+            singleSection: true,
+            images: images,
+            bilingualLines: bilingualLines,
+            imageMaxSize: imageMaxSize
         ).first
 
         for section in sections {
@@ -265,7 +277,10 @@ enum NovelTextLayout {
         palette: NovelReaderPalette,
         title: String,
         author: String,
-        singleSection: Bool = false
+        singleSection: Bool = false,
+        images: [String: UIImage] = [:],
+        bilingualLines: [String]? = nil,
+        imageMaxSize: CGSize = CGSize(width: 300, height: 400)
     ) -> [NovelRenderSection] {
         var sections: [NovelRenderSection] = []
         var start = 0
@@ -284,7 +299,10 @@ enum NovelTextLayout {
                 title: title,
                 author: author,
                 includeHeading: firstSection,
-                includePageBreak: singleSection
+                includePageBreak: singleSection,
+                images: images,
+                bilingualLines: bilingualLines,
+                imageMaxSize: imageMaxSize
             )
             if let built {
                 sections.append(built)
@@ -304,7 +322,10 @@ enum NovelTextLayout {
                 title: title,
                 author: author,
                 includeHeading: true,
-                includePageBreak: true
+                includePageBreak: true,
+                images: images,
+                bilingualLines: bilingualLines,
+                imageMaxSize: imageMaxSize
             )
             if let built { sections.append(built) }
             return sections
@@ -338,7 +359,10 @@ enum NovelTextLayout {
         title: String,
         author: String,
         includeHeading: Bool,
-        includePageBreak: Bool
+        includePageBreak: Bool,
+        images: [String: UIImage] = [:],
+        bilingualLines: [String]? = nil,
+        imageMaxSize: CGSize = CGSize(width: 300, height: 400)
     ) -> NovelRenderSection? {
         let output = NSMutableAttributedString()
         var blockRanges: [Int: NSRange] = [:]
@@ -350,6 +374,8 @@ enum NovelTextLayout {
         let authorAttrs = authorAttributes(style: style, palette: palette)
         let noticeAttrs = noticeAttributes(style: style, palette: palette)
         let dividerAttrs = dividerAttributes(style: style, palette: palette)
+        var bilingualAttrs = baseAttrs
+        bilingualAttrs[.foregroundColor] = palette.ink.withAlphaComponent(0.80)
         let authorIndent = NovelBlocks.hasExplicitAuthorIndentation(Array(slice))
         var paragraphIndex = paragraphStart
 
@@ -413,13 +439,41 @@ enum NovelTextLayout {
                 } else {
                     append(displayed, attrs: baseAttrs, to: output)
                 }
+                output.append(NSAttributedString(string: "\n", attributes: paragraphAttrs))
+                if let translated = bilingualLines.flatMap({ $0.indices.contains(index) ? $0[index] : nil })?
+                    .trimmingCharacters(in: .whitespacesAndNewlines),
+                   !translated.isEmpty, translated != displayed {
+                    append(translated, attrs: bilingualAttrs, to: output)
+                    output.append(NSAttributedString(string: "\n", attributes: paragraphAttrs))
+                }
                 let end = output.length
                 paragraphRanges[index] = NSRange(location: start, length: max(0, end - start))
                 blockRanges[globalBlock] = NSRange(location: start, length: max(0, end - start))
-                output.append(NSAttributedString(string: "\n", attributes: paragraphAttrs))
             case let .image(image):
                 let start = output.length
-                append(image.label, attrs: noticeAttrs, to: output)
+                if let uiImage = images[image.imageId] ?? image.pixivIllustId.flatMap({ images[$0] }) {
+                    let ratio = max(uiImage.size.width / max(uiImage.size.height, 1), 0.15)
+                    var width = max(imageMaxSize.width, 40)
+                    var height = width / ratio
+                    if height > imageMaxSize.height {
+                        height = imageMaxSize.height
+                        width = height * ratio
+                    }
+                    let attachment = NSTextAttachment()
+                    attachment.image = uiImage
+                    attachment.bounds = CGRect(x: 0, y: 0, width: width, height: height)
+                    let attachmentString = NSMutableAttributedString(attachment: attachment)
+                    if let link = URL(string: "pexiov-image://\(image.imageId)") {
+                        attachmentString.addAttribute(
+                            .link,
+                            value: link,
+                            range: NSRange(location: 0, length: attachmentString.length)
+                        )
+                    }
+                    output.append(attachmentString)
+                } else {
+                    append(image.label, attrs: noticeAttrs, to: output)
+                }
                 let end = output.length
                 blockRanges[globalBlock] = NSRange(location: start, length: max(0, end - start))
                 output.append(NSAttributedString(string: "\n", attributes: noticeAttrs))

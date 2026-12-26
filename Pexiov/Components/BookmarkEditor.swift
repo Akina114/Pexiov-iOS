@@ -464,10 +464,11 @@ struct FavoriteBadge: View {
 /// 标签芯片流式布局（对应 Compose `FlowRow`；`maxRows` 有值时超出部分不显示）。
 struct ChipFlowLayout: Layout {
     var spacing: CGFloat = 6
+    var maxWidth: CGFloat? = nil
     var maxRows: Int? = nil
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let maxWidth = proposal.width ?? .greatestFiniteMagnitude
+        let limitWidth = proposal.width ?? maxWidth ?? .greatestFiniteMagnitude
         var x: CGFloat = 0
         var y: CGFloat = 0
         var rowHeight: CGFloat = 0
@@ -475,7 +476,7 @@ struct ChipFlowLayout: Layout {
         var row = 0
         for subview in subviews {
             let size = subview.sizeThatFits(.unspecified)
-            if x > 0, x + size.width > maxWidth {
+            if x > 0, x + size.width > limitWidth {
                 row += 1
                 if let maxRows, row >= maxRows { break }
                 x = 0
@@ -486,7 +487,7 @@ struct ChipFlowLayout: Layout {
             rowHeight = max(rowHeight, size.height)
             maxRowWidth = max(maxRowWidth, x - spacing)
         }
-        return CGSize(width: proposal.width ?? maxRowWidth, height: y + rowHeight)
+        return CGSize(width: proposal.width ?? maxWidth ?? maxRowWidth, height: y + rowHeight)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {

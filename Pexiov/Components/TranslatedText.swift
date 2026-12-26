@@ -7,14 +7,16 @@ import PexiovCore
 final class TranslatedTextModel: ObservableObject {
     let original: String
     let language: String
+    let official: String?
 
     @Published var translated: String?
     @Published var loading = false
     @Published var showingTranslation = false
 
-    init(original: String, language: String? = nil) {
+    init(original: String, language: String? = nil, official: String? = nil) {
         self.original = original
         self.language = language ?? AiSettings.shared.targetLang
+        self.official = official
     }
 
     var hasTranslation: Bool {
@@ -33,6 +35,11 @@ final class TranslatedTextModel: ObservableObject {
 
     func loadCached() {
         guard !original.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        if let official = official?.trimmingCharacters(in: .whitespacesAndNewlines),
+           !official.isEmpty, official != original {
+            translated = official
+            return
+        }
         if let cached = TagAbstractTranslation.cached(text: original, language: language) {
             translated = cached
         }
@@ -46,10 +53,9 @@ final class TranslatedTextModel: ObservableObject {
             showingTranslation.toggle()
             return true
         }
-        guard AiSettings.shared.isReady else { return false }
         loading = true
         defer { loading = false }
-        if let result = await TagAbstractTranslation.translate(text: original, language: language),
+        if let result = await TagAbstractTranslation.translate(text: original, language: language, official: official),
            !result.isEmpty {
             translated = result
             showingTranslation = true

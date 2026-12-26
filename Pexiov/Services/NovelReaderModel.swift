@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import PexiovCore
 
 /// 小说阅读器数据与排版状态（对应原版 `NovelViewModel` + 阅读器里的翻译/进度逻辑）。
@@ -15,17 +16,25 @@ final class NovelReaderModel: ObservableObject {
     @Published var currentPage = 0
     @Published var currentBlock = 0
     @Published private(set) var showingTranslation = false
+    @Published private(set) var translationMode: NovelTranslationMode = .original
     @Published private(set) var translationProgress: TranslationProgress?
+    @Published private(set) var translationRevision = 0
     @Published private(set) var translating = false
     @Published private(set) var translationStatus = ""
     @Published private(set) var session: HistoryEntry?
+    @Published private(set) var embeddedImages: [String: NovelEmbeddedImage] = [:]
+    @Published private(set) var imageAssets: [String: UIImage] = [:]
+    @Published private(set) var imagesRevision = 0
 
     private var translationTask: Task<Void, Never>?
+    private var hydrateTask: Task<Void, Never>?
+    private var hydrateGeneration: UInt64 = 0
     private var restored = false
     private var style = ReaderStyle()
     private var contentSize = CGSize.zero
     private var appDark = false
     private let repository = PixivRepository.shared
+    private let defaults = UserDefaults.standard
 
     var shown: Novel { detail ?? novel }
 
@@ -39,14 +48,25 @@ final class NovelReaderModel: ObservableObject {
 
     init(novel: Novel) {
         self.novel = novel
+        if let raw = defaults.string(forKey: PrefsKeys.readerTranslationMode),
+           let mode = NovelTranslationMode(rawValue: raw) {
+            translationMode = mode
+            showingTranslation = mode != .original
+        }
     }
 
     func load() async {
         error = nil
         session = HistoryStore.shared.openNovel(novel)
+        hydrateTask?.cancel()
+        hydrateTask = nil
+        hydrateGeneration &+= 1
+        let hydrateToken = hydrateGeneration
         let loaded = await repository.novelDetail(id: novel.id)
+        guard !Task.isCancelled else { return }
         if let loaded {
             detail = loaded
+            embeddedImages = loaded.embeddedImages
             let parsed = NovelBlocks.build(loaded.content)
             blocks = parsed
             lines = NovelBlocks.paragraphLines(parsed)
@@ -54,6 +74,14 @@ final class NovelReaderModel: ObservableObject {
             loadCachedTranslation()
             if parsed.isEmpty {
                 error = I18n.t("正文加载失败")
+            } else {
+                hydrateTask = Task { @MainActor [weak self] in
+                    guard let self else { return }
+                    await self.hydrateEmbeddedImages()
+                    if hydrateToken == self.hydrateGeneration {
+                        self.hydrateTask = nil
+                    }
+                }
             }
         } else {
             error = I18n.t("正文加载失败")
@@ -70,15 +98,30 @@ final class NovelReaderModel: ObservableObject {
         }
         let palette = NovelReaderPalette.resolve(paper: style.paper, appDark: appDark)
         let anchor = page(at: currentPage)?.paragraphIndex
+        let primaryLines: [String]
+        var bilingualLines: [String]? = nil
+        switch translationMode {
+        case .original:
+            primaryLines = lines
+        case .translated:
+            primaryLines = displayLines
+        case .bilingual:
+            primaryLines = lines
+            if let progress = translationProgress, progress.lines.count == lines.count {
+                bilingualLines = progress.lines.map { $0 ?? "" }
+            }
+        }
         layout = NovelTextLayout.build(
             blocks: blocks,
-            lines: displayLines,
+            lines: primaryLines,
             style: style,
             palette: palette,
             title: shown.title,
             author: shown.userName,
             size: size,
-            paged: style.paged
+            paged: style.paged,
+            images: imageAssets,
+            bilingualLines: bilingualLines
         )
         if let anchor, let mapped = pageForParagraph(anchor) {
             currentPage = mapped
@@ -133,6 +176,31 @@ final class NovelReaderModel: ObservableObject {
     func pageForParagraph(_ paragraph: Int) -> Int? {
         layout.paragraphPages[paragraph]
             ?? layout.pages.first(where: { ($0.paragraphIndex ?? Int.max) >= paragraph })?.id
+    }
+
+    var currentParagraphIndex: Int? {
+        if style.paged {
+            return page(at: currentPage)?.paragraphIndex
+        }
+        let fallback = layout.pages.first(where: { $0.blockIndex == currentBlock })?.paragraphIndex
+        return fallback ?? layout.scrollParagraphBlocks
+            .filter { $0.value == currentBlock }
+            .map(\.key)
+            .min()
+    }
+
+    func excerpt(forParagraph paragraph: Int, limit: Int = 48) -> String {
+        guard lines.indices.contains(paragraph) else { return "" }
+        var text = lines[paragraph]
+        if translationMode == .translated,
+           let progress = translationProgress,
+           progress.lines.indices.contains(paragraph),
+           let translated = progress.lines[paragraph],
+           !translated.isEmpty {
+            text = translated
+        }
+        let cleaned = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        return String(cleaned.prefix(limit))
     }
 
     func selectPage(_ page: Int) {
@@ -198,18 +266,37 @@ final class NovelReaderModel: ObservableObject {
     func loadCachedTranslation() {
         let language = AiSettings.shared.targetLang
         let rules = AiSettings.shared.activeRules
+        let savedMode = defaults.string(forKey: PrefsKeys.readerTranslationMode)
+            .flatMap(NovelTranslationMode.init(rawValue:))
         if let cached = AiTranslationCache.loadProgress(novelId: novel.id, lang: language, rules: rules),
            cached.lines.count == lines.count {
             translationProgress = cached
-            showingTranslation = cached.done > 0
+            translationRevision &+= 1
+            let mode = savedMode ?? (cached.done > 0 ? .translated : .original)
+            translationMode = mode
+            showingTranslation = mode != .original
             return
         }
         if let legacy = AiTranslationCache.load(novelId: novel.id, lang: language, rules: rules),
            legacy.count == lines.count {
             let progress = TranslationProgress(lines: legacy.map { Optional($0) })
             translationProgress = progress
-            showingTranslation = true
+            translationRevision &+= 1
+            let mode = savedMode ?? .translated
+            translationMode = mode
+            showingTranslation = mode != .original
+            return
         }
+        if let savedMode {
+            translationMode = savedMode
+            showingTranslation = savedMode != .original
+        }
+    }
+
+    func setTranslationMode(_ mode: NovelTranslationMode) {
+        translationMode = mode
+        showingTranslation = mode != .original
+        defaults.set(mode.rawValue, forKey: PrefsKeys.readerTranslationMode)
     }
 
     func toggleTranslation() {
@@ -217,7 +304,7 @@ final class NovelReaderModel: ObservableObject {
             _ = startTranslation()
             return
         }
-        showingTranslation.toggle()
+        setTranslationMode(translationMode == .translated ? .original : .translated)
     }
 
     @discardableResult
@@ -235,7 +322,12 @@ final class NovelReaderModel: ObservableObject {
         }
         if current.complete {
             translationProgress = current
-            showingTranslation = true
+            translationRevision &+= 1
+            if translationMode == .original {
+                setTranslationMode(.translated)
+            } else {
+                showingTranslation = true
+            }
             return true
         }
 
@@ -262,6 +354,7 @@ final class NovelReaderModel: ObservableObject {
                 checkpoint: { [weak self] snapshot in
                     guard let self else { return }
                     self.translationProgress = snapshot
+                    self.translationRevision &+= 1
                     _ = AiTranslationCache.saveProgress(
                         novelId: novelId,
                         lang: language,
@@ -276,6 +369,7 @@ final class NovelReaderModel: ObservableObject {
                 return
             }
             self.translationProgress = outcome.progress
+            self.translationRevision &+= 1
             _ = AiTranslationCache.saveProgress(
                 novelId: novelId,
                 lang: language,
@@ -285,7 +379,11 @@ final class NovelReaderModel: ObservableObject {
             self.translating = false
             self.translationTask = nil
             if outcome.progress.complete {
-                self.showingTranslation = true
+                if self.translationMode == .original {
+                    self.setTranslationMode(.translated)
+                } else {
+                    self.showingTranslation = true
+                }
                 self.translationStatus = I18n.t("已翻译并缓存")
             } else if let failure = outcome.failure {
                 self.translationStatus = I18n.f("翻译未完成：{0}", failure.message)
@@ -300,5 +398,69 @@ final class NovelReaderModel: ObservableObject {
         translationTask?.cancel()
         translationTask = nil
         translating = false
+    }
+
+    // MARK: - 内嵌插画
+
+    func resolvedImage(for image: NovelImage) -> NovelEmbeddedImage? {
+        embeddedImages[image.imageId]
+            ?? image.pixivIllustId.flatMap { embeddedImages[$0] }
+    }
+
+    func orderedReaderImages() -> [NovelEmbeddedImage] {
+        var out: [NovelEmbeddedImage] = []
+        var seen = Set<String>()
+        for block in blocks {
+            guard case let .image(image) = block,
+                  let resolved = resolvedImage(for: image),
+                  seen.insert(resolved.id).inserted else { continue }
+            out.append(resolved)
+        }
+        return out
+    }
+
+    private func hydrateEmbeddedImages() async {
+        var resolved = embeddedImages
+        var assets = imageAssets
+        var changed = false
+        for block in blocks {
+            guard !Task.isCancelled else { return }
+            guard case let .image(image) = block else { continue }
+            let key = image.imageId
+            var embedded = resolved[key] ?? image.pixivIllustId.flatMap { resolved[$0] }
+            if embedded == nil,
+               image.pixivPage == 1,
+               let illustId = Int64(image.pixivIllustId ?? ""),
+               let detail = await repository.illustDetail(id: illustId) {
+                let url = detail.masterUrl.isEmpty ? detail.coverUrl : detail.masterUrl
+                if !url.isEmpty {
+                guard !Task.isCancelled else { return }
+                let entry = NovelEmbeddedImage(
+                    id: key,
+                    displayUrl: url,
+                    originalUrl: url,
+                    width: detail.width,
+                    height: detail.height
+                )
+                    resolved[key] = entry
+                    embedded = entry
+                    changed = true
+                }
+            }
+            guard let embedded, !embedded.displayUrl.isEmpty else { continue }
+            if assets[key] == nil {
+                let loaded = await ImageLoader.shared.image(for: embedded.displayUrl, maxPixel: 1200)?.value
+                guard !Task.isCancelled else { return }
+                if let loaded {
+                    assets[key] = loaded
+                    changed = true
+                }
+            }
+        }
+        if !Task.isCancelled, changed {
+            embeddedImages = resolved
+            imageAssets = assets
+            imagesRevision &+= 1
+        }
     }
 }

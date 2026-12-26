@@ -14,10 +14,10 @@ struct NovelReaderScreen: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @ObservedObject private var settings = NovelReaderSettings.shared
+    @ObservedObject private var bookmarks = NovelBookmarksStore.shared
     @StateObject private var model: NovelReaderModel
 
     @State private var chrome = true
-    @State private var showSettings = false
     @State private var sliderValue: Double = 0
     @State private var draggingSlider = false
     @State private var scrollTarget: Int?
@@ -27,7 +27,9 @@ struct NovelReaderScreen: View {
     @State private var lastBuildSize = CGSize.zero
     @State private var didRestoreScroll = false
     @State private var lastBuiltStyle: ReaderStyle?
-    @State private var lastBuiltTranslation = false
+    @State private var lastBuiltTranslationMode: NovelTranslationMode?
+    @State private var lastBuiltTranslationRevision = -1
+    @State private var lastBuiltImagesRevision = -1
     @State private var lastBuiltPaged: Bool?
     @State private var hideChromeTask: Task<Void, Never>?
     @State private var scrollSaveTask: Task<Void, Never>?
@@ -149,7 +151,13 @@ struct NovelReaderScreen: View {
             .onChange(of: model.blocks) { _, _ in
                 rebuildIfNeeded(size: contentSize)
             }
-            .onChange(of: model.showingTranslation) { _, _ in
+            .onChange(of: model.translationMode) { _, _ in
+                rebuildIfNeeded(size: contentSize)
+            }
+            .onChange(of: model.translationRevision) { _, _ in
+                rebuildIfNeeded(size: contentSize)
+            }
+            .onChange(of: model.imagesRevision) { _, _ in
                 rebuildIfNeeded(size: contentSize)
             }
             .onChange(of: model.layout.pages.count) { _, _ in
@@ -170,13 +178,6 @@ struct NovelReaderScreen: View {
                     hideChromeImmediately()
                 } else {
                     scheduleAutoHide(after: 1.4)
-                }
-            }
-            .onChange(of: anySheetOpen) { _, open in
-                if open {
-                    hideChromeTask?.cancel()
-                } else if chrome {
-                    scheduleAutoHide(after: 4.0)
                 }
             }
             .onChange(of: model.translating) { _, translating in
@@ -217,12 +218,6 @@ struct NovelReaderScreen: View {
             .task {
                 await model.load()
                 sliderValue = progressFraction
-                #if DEBUG
-                if UserDefaults.standard.bool(forKey: "pexiovReaderSettings") { showSettings = true }
-                #endif
-            }
-            .sheet(isPresented: $showSettings) {
-                NovelReaderSettingsSheet()
             }
         }
         .ignoresSafeArea()
@@ -389,22 +384,15 @@ struct NovelReaderScreen: View {
                     turnPage(by: 1)
                 }
             }
-            HStack(spacing: 16) {
+            HStack(spacing: 12) {
                 tocMenu
                 pageModeMenu
-                readerButton(model.showingTranslation || model.translating ? "character.bubble.fill" : "character.bubble", label: I18n.t("翻译")) {
-                    if model.translating {
-                        model.cancelTranslation()
-                    } else if model.showingTranslation {
-                        model.toggleTranslation()
-                    } else if model.translationProgress?.complete == true {
-                        model.toggleTranslation()
-                    } else if !model.startTranslation() {
-                        router.push(.aiSettings)
-                    }
-                }
+                bookmarkMenu
+                translationMenu
                 themeMenu
-                readerButton("gearshape", label: I18n.t("阅读设置")) { showSettings = true }
+                readerMenu("gearshape", label: I18n.t("阅读设置")) {
+                    readerSettingsMenu
+                }
             }
             .padding(.top, 2)
         }
@@ -483,39 +471,240 @@ struct NovelReaderScreen: View {
         }
     }
 
+    @ViewBuilder
+    private var pageModeOptions: some View {
+        Button {
+            settings.update { $0.paged = true }
+        } label: {
+            Label(I18n.t("左右翻页"), systemImage: settings.style.paged ? "checkmark" : "arrow.left.and.right")
+        }
+        Button {
+            settings.update { $0.paged = false }
+        } label: {
+            Label(I18n.t("上下滚动"), systemImage: settings.style.paged ? "arrow.up.and.down" : "checkmark")
+        }
+    }
+
     private var pageModeMenu: some View {
         readerMenu(
             settings.style.paged ? "arrow.left.and.right" : "arrow.up.and.down",
             label: I18n.t("翻页方式")
         ) {
+            pageModeOptions
+        }
+    }
+
+    @ViewBuilder
+    private var paperOptions: some View {
+        ForEach(ReaderPaper.allCases, id: \.self) { paper in
             Button {
-                settings.update { $0.paged = true }
+                Haptics.shared.impact(.light)
+                settings.update { $0.paper = paper }
             } label: {
-                Label(I18n.t("左右翻页"), systemImage: settings.style.paged ? "checkmark" : "arrow.left.and.right")
-            }
-            Button {
-                settings.update { $0.paged = false }
-            } label: {
-                Label(I18n.t("上下滚动"), systemImage: settings.style.paged ? "arrow.up.and.down" : "checkmark")
+                let selected = settings.style.paper == paper
+                let icon = selected
+                    ? "checkmark"
+                    : (NovelReaderPalette.resolve(paper: paper, appDark: isAppDark).isDark ? "moon.fill" : "sun.max.fill")
+                Label(paper.label, systemImage: icon)
             }
         }
     }
 
     private var themeMenu: some View {
         readerMenu(effectiveDark ? "sun.max.fill" : "moon.fill", label: I18n.t("纸面")) {
-            ForEach(ReaderPaper.allCases, id: \.self) { paper in
+            paperOptions
+        }
+    }
+
+    /// 阅读设置：一级分类 → 二级子菜单 → 三级取值，沿用工具栏其它菜单的原生弹出效果。
+    @ViewBuilder
+    private var readerSettingsMenu: some View {
+        Menu {
+            pageModeOptions
+        } label: {
+            Label(I18n.t("翻页方式"), systemImage: settings.style.paged ? "arrow.left.and.right" : "arrow.up.and.down")
+        }
+
+        Menu {
+            fontSizeMenu
+            lineSpacingMenu
+            paragraphSpacingMenu
+            fontMenu
+            weightMenu
+        } label: {
+            Label(I18n.t("排版"), systemImage: "textformat")
+        }
+
+        Menu {
+            paperOptions
+        } label: {
+            Label(I18n.t("纸面"), systemImage: effectiveDark ? "sun.max.fill" : "moon.fill")
+        }
+
+        Menu {
+            marginSubmenu(
+                title: I18n.t("左右边距"),
+                value: settings.style.horizontalMargin,
+                range: ReaderStyle.minHorizontalMargin...ReaderStyle.maxHorizontalMargin
+            ) { value in
+                updateStyle { $0.horizontalMargin = value }
+            }
+            marginSubmenu(
+                title: I18n.t("上下边距"),
+                value: settings.style.verticalMargin,
+                range: ReaderStyle.minVerticalMargin...ReaderStyle.maxVerticalMargin
+            ) { value in
+                updateStyle { $0.verticalMargin = value }
+            }
+        } label: {
+            Label(I18n.t("边距"), systemImage: "rectangle.dashed")
+        }
+
+        Menu {
+            toggleItem(I18n.t("段首缩进"), isOn: settings.style.indent) {
+                updateStyle { $0.indent.toggle() }
+            }
+            toggleItem(I18n.t("注音与着重号"), isOn: settings.style.showRuby) {
+                updateStyle { $0.showRuby.toggle() }
+            }
+            toggleItem(I18n.t("阅读时常亮"), isOn: settings.style.keepScreenOn) {
+                updateStyle { $0.keepScreenOn.toggle() }
+            }
+        } label: {
+            Label(I18n.t("显示"), systemImage: "eye")
+        }
+
+        Divider()
+
+        Button(role: .destructive) {
+            Haptics.shared.impact(.light)
+            settings.reset()
+        } label: {
+            Label(I18n.t("恢复默认"), systemImage: "arrow.counterclockwise")
+        }
+    }
+
+    private var fontSizeMenu: some View {
+        Menu {
+            ForEach(ReaderStyle.minFont...ReaderStyle.maxFont, id: \.self) { size in
                 Button {
-                    Haptics.shared.impact(.light)
-                    settings.update { $0.paper = paper }
+                    updateStyle { $0.fontSize = size }
                 } label: {
-                    let selected = settings.style.paper == paper
-                    let icon = selected
-                        ? "checkmark"
-                        : (NovelReaderPalette.resolve(paper: paper, appDark: isAppDark).isDark ? "moon.fill" : "sun.max.fill")
-                    Label(paper.label, systemImage: icon)
+                    checkLabel("\(size)", selected: settings.style.fontSize == size)
                 }
             }
+        } label: {
+            Label("\(I18n.t("字号")) · \(settings.style.fontSize)", systemImage: "textformat.size")
         }
+    }
+
+    private var lineSpacingMenu: some View {
+        let labels = [I18n.t("紧"), I18n.t("标准"), I18n.t("松")]
+        let current = nearestIndex(ReaderStyle.lineSpacings, target: settings.style.lineSpacing)
+        return Menu {
+            ForEach(Array(ReaderStyle.lineSpacings.enumerated()), id: \.offset) { index, value in
+                Button {
+                    updateStyle { $0.lineSpacing = value }
+                } label: {
+                    checkLabel(labels[index], selected: settings.style.lineSpacing == value)
+                }
+            }
+        } label: {
+            Label("\(I18n.t("行距")) · \(labels[current])", systemImage: "line.3.horizontal")
+        }
+    }
+
+    private var paragraphSpacingMenu: some View {
+        let labels = [I18n.t("小"), I18n.t("中"), I18n.t("大")]
+        let current = nearestIndex(ReaderStyle.paragraphSpacings, target: settings.style.paragraphSpacing)
+        return Menu {
+            ForEach(Array(ReaderStyle.paragraphSpacings.enumerated()), id: \.offset) { index, value in
+                Button {
+                    updateStyle { $0.paragraphSpacing = value }
+                } label: {
+                    checkLabel(labels[index], selected: settings.style.paragraphSpacing == value)
+                }
+            }
+        } label: {
+            Label("\(I18n.t("段距")) · \(labels[current])", systemImage: "text.alignleft")
+        }
+    }
+
+    private var fontMenu: some View {
+        Menu {
+            ForEach(ReaderFont.allCases, id: \.self) { font in
+                Button {
+                    updateStyle { $0.font = font }
+                } label: {
+                    checkLabel(font.label, selected: settings.style.font == font)
+                }
+            }
+        } label: {
+            Label("\(I18n.t("字体")) · \(settings.style.font.label)", systemImage: "character")
+        }
+    }
+
+    private var weightMenu: some View {
+        let labels = [I18n.t("细"), I18n.t("常规"), I18n.t("中粗"), I18n.t("粗")]
+        let current = nearestIndex(ReaderStyle.weights, target: settings.style.weight)
+        return Menu {
+            ForEach(Array(ReaderStyle.weights.enumerated()), id: \.offset) { index, value in
+                Button {
+                    updateStyle { $0.weight = value }
+                } label: {
+                    checkLabel(labels[index], selected: settings.style.weight == value)
+                }
+            }
+        } label: {
+            Label("\(I18n.t("字重")) · \(labels[current])", systemImage: "bold")
+        }
+    }
+
+    private func marginSubmenu(
+        title: String,
+        value: Int,
+        range: ClosedRange<Int>,
+        onPick: @escaping (Int) -> Void
+    ) -> some View {
+        Menu {
+            ForEach(range, id: \.self) { option in
+                Button {
+                    onPick(option)
+                } label: {
+                    checkLabel("\(option)", selected: value == option)
+                }
+            }
+        } label: {
+            Text("\(title) · \(value)")
+        }
+    }
+
+    private func toggleItem(_ title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            checkLabel(title, selected: isOn)
+        }
+    }
+
+    @ViewBuilder
+    private func checkLabel(_ title: String, selected: Bool) -> some View {
+        if selected {
+            Label(title, systemImage: "checkmark")
+        } else {
+            Text(title)
+        }
+    }
+
+    private func updateStyle(_ transform: (inout ReaderStyle) -> Void) {
+        Haptics.shared.impact(.light)
+        settings.update(transform)
+    }
+
+    private func nearestIndex(_ values: [Double], target: Double) -> Int {
+        values.indices.min(by: { abs(values[$0] - target) < abs(values[$1] - target) }) ?? 0
+    }
+
+    private func nearestIndex(_ values: [Int], target: Int) -> Int {
+        values.indices.min(by: { abs(values[$0] - target) < abs(values[$1] - target) }) ?? 0
     }
 
     private func readerButton(
@@ -541,16 +730,131 @@ struct NovelReaderScreen: View {
 
     // MARK: - 交互
 
+    private var bookmarkMenu: some View {
+        let list = bookmarks.list(for: novel.id)
+        let hasCurrent = list.contains { $0.blockIndex == model.currentBlock }
+        return readerMenu(hasCurrent ? "bookmark.fill" : "bookmark", label: I18n.t("书签")) {
+            Button(hasCurrent ? I18n.t("移除本页书签") : I18n.t("添加本页书签")) {
+                toggleBookmark(list)
+            }
+            if !list.isEmpty {
+                Divider()
+                ForEach(list.prefix(20)) { bookmark in
+                    Button {
+                        jump(toBookmark: bookmark)
+                    } label: {
+                        Text(bookmarkLabel(bookmark))
+                    }
+                }
+                Menu(I18n.t("删除书签")) {
+                    ForEach(list) { bookmark in
+                        Button(I18n.f("删除 · {0}", String(bookmark.excerpt.prefix(24)))) {
+                            bookmarks.remove(id: bookmark.id)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func bookmarkLabel(_ bookmark: NovelBookmark) -> String {
+        let prefix = bookmark.chapterTitle.isEmpty
+            ? String(bookmark.excerpt.prefix(18))
+            : bookmark.chapterTitle
+        let excerpt = bookmark.chapterTitle.isEmpty ? "" : " · \(bookmark.excerpt.prefix(18))"
+        return "\(prefix)\(excerpt)"
+    }
+
+    private func toggleBookmark(_ list: [NovelBookmark]) {
+        if let existing = list.first(where: { $0.blockIndex == model.currentBlock }) {
+            bookmarks.remove(id: existing.id)
+            Haptics.shared.impact(.light)
+            return
+        }
+        let paragraph: Int?
+        if settings.style.paged {
+            paragraph = model.currentParagraphIndex ?? (lastScrollParagraph >= 0 ? lastScrollParagraph : nil)
+        } else {
+            paragraph = lastScrollParagraph >= 0 ? lastScrollParagraph : model.currentParagraphIndex
+        }
+        let paragraphIndex = paragraph ?? 0
+        let excerpt = model.excerpt(forParagraph: paragraphIndex)
+        let chapter = model.chapters.last(where: { $0.blockIndex <= model.currentBlock })?.title ?? ""
+        bookmarks.add(
+            novelId: novel.id,
+            blockIndex: model.currentBlock,
+            paragraphIndex: paragraphIndex,
+            chapterTitle: chapter,
+            excerpt: excerpt.isEmpty
+                ? I18n.f("第 {0} 节", String(describing: model.currentBlock + 1))
+                : excerpt
+        )
+        Haptics.shared.impact(.light)
+    }
+
+    private func jump(toBookmark bookmark: NovelBookmark) {
+        if bookmark.paragraphIndex >= 0, bookmark.paragraphIndex < model.lines.count {
+            jump(toParagraph: bookmark.paragraphIndex)
+        } else {
+            jump(toBlock: bookmark.blockIndex, paged: settings.style.paged)
+        }
+    }
+
+    private var translationMenu: some View {
+        let icon = model.showingTranslation || model.translating
+            ? "character.bubble.fill"
+            : "character.bubble"
+        return readerMenu(icon, label: I18n.t("翻译")) {
+            if model.translating {
+                Button {
+                    model.cancelTranslation()
+                } label: {
+                    Label(I18n.t("取消翻译"), systemImage: "xmark")
+                }
+            } else {
+                Button {
+                    if !model.startTranslation() {
+                        router.push(.aiSettings)
+                    }
+                } label: {
+                    Label(I18n.t("AI 翻译"), systemImage: "sparkles")
+                }
+            }
+            if let progress = model.translationProgress, progress.done > 0 || progress.complete {
+                Divider()
+                ForEach(NovelTranslationMode.allCases, id: \.self) { mode in
+                    Button {
+                        model.setTranslationMode(mode)
+                    } label: {
+                        if model.translationMode == mode {
+                            Label(translationModeTitle(mode), systemImage: "checkmark")
+                        } else {
+                            Text(translationModeTitle(mode))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func translationModeTitle(_ mode: NovelTranslationMode) -> String {
+        switch mode {
+        case .original: return I18n.t("只看原文")
+        case .translated: return I18n.t("只看译文")
+        case .bilingual: return I18n.t("双语对照")
+        }
+    }
+
     private var moreMenu: some View {
         readerMenu("ellipsis", label: I18n.t("更多")) {
-            Button {
-                showSettings = true
+            Menu {
+                readerSettingsMenu
             } label: {
                 Label(I18n.t("阅读设置"), systemImage: "gearshape")
             }
             if let url = URL(string: "https://www.pixiv.net/novel/show.php?id=\(model.shown.id)") {
                 Button {
-                    openURL(url)
+                    WebBrowserPolicy.openExternal(url)
                 } label: {
                     Label(I18n.t("在浏览器打开"), systemImage: "safari")
                 }
@@ -565,10 +869,6 @@ struct NovelReaderScreen: View {
                 }
             }
         }
-    }
-
-    private var anySheetOpen: Bool {
-        showSettings
     }
 
     /// 滚动时延迟落盘断点：拖动过程中只更新内存中的位置，停止约 1.2 秒后再写一次历史记录。
@@ -628,7 +928,7 @@ struct NovelReaderScreen: View {
         guard chrome, !isAtTop else { return }
         hideChromeTask = Task { @MainActor in
             try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000))
-            guard !Task.isCancelled, chrome, !anySheetOpen, !model.translating, !draggingSlider, !isAtTop else { return }
+            guard !Task.isCancelled, chrome, !model.translating, !draggingSlider, !isAtTop else { return }
             withAnimation(chromeHideAnimation) { chrome = false }
         }
     }
@@ -742,21 +1042,60 @@ struct NovelReaderScreen: View {
             }
             return
         }
+        if url.scheme == "pexiov-image" {
+            let id = (url.host ?? url.path.replacingOccurrences(of: "/", with: ""))
+                .removingPercentEncoding ?? ""
+            openInlineImage(id)
+            return
+        }
         UIApplication.shared.open(url)
+    }
+
+    private func openInlineImage(_ imageId: String) {
+        let images = model.orderedReaderImages()
+        var candidates: [String] = [imageId]
+        if let embedded = model.embeddedImages[imageId] {
+            candidates.append(embedded.id)
+        }
+        if let dash = imageId.firstIndex(of: "-") {
+            let base = String(imageId[..<dash])
+            if let embedded = model.embeddedImages[base] {
+                candidates.append(embedded.id)
+            } else {
+                candidates.append(base)
+            }
+        }
+        guard let start = images.firstIndex(where: { candidates.contains($0.id) }) else { return }
+        let urls = images.map { $0.originalUrl.isEmpty ? $0.displayUrl : $0.originalUrl }
+        let thumbs = images.map(\.displayUrl)
+        let spec = ViewerSpec(
+            urls: urls,
+            startIndex: start,
+            aspectRatio: images[start].aspectRatio,
+            thumbs: thumbs,
+            illustId: 0,
+            isManga: false
+        )
+        router.push(.viewer(spec))
     }
 
     private func rebuildIfNeeded(size: CGSize) {
         guard size.width > 1, size.height > 1 else { return }
         let hasLayout = settings.style.paged ? !model.layout.pages.isEmpty : model.layout.scrollText.length > 0
         if size == lastBuildSize, !model.blocks.isEmpty, hasLayout,
-           settings.style == lastBuiltStyle, model.showingTranslation == lastBuiltTranslation {
+           settings.style == lastBuiltStyle,
+           model.translationMode == lastBuiltTranslationMode,
+           model.translationRevision == lastBuiltTranslationRevision,
+           model.imagesRevision == lastBuiltImagesRevision {
             return
         }
         let wasPaged = lastBuiltPaged
         let anchorParagraph = model.layout.pages.first(where: { $0.id == model.currentPage })?.paragraphIndex
         lastBuildSize = size
         lastBuiltStyle = settings.style
-        lastBuiltTranslation = model.showingTranslation
+        lastBuiltTranslationMode = model.translationMode
+        lastBuiltTranslationRevision = model.translationRevision
+        lastBuiltImagesRevision = model.imagesRevision
         model.rebuild(style: settings.style, size: size, appDark: isAppDark)
         lastBuiltPaged = settings.style.paged
         #if DEBUG
