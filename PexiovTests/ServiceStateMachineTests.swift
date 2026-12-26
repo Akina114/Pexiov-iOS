@@ -765,3 +765,178 @@ final class FavoritesStoreStateTests: XCTestCase {
         }
     }
 }
+
+// MARK: - FeedViewModel
+
+@MainActor
+final class FeedViewModelStateTests: XCTestCase {
+
+    func testCloudWatchRefreshCancellationDoesNotClearNewerLoadingState() async {
+        let vm = FeedViewModel()
+        vm.setOwner(101)
+
+        let callCount = LockedBox(0)
+        let firstStarted = AsyncLatch()
+        let firstRelease = AsyncLatch()
+        let secondStarted = AsyncLatch()
+        let secondRelease = AsyncLatch()
+
+        vm.cloudWatchLoader = {
+            let n = callCount.update { v -> Int in
+                v += 1
+                return v
+            }
+            if n == 1 {
+                firstStarted.signal()
+                await firstRelease.wait()
+                return [CloudWatchSeries(ref: SeriesRef(id: 1, title: "old", novel: true))]
+            }
+            secondStarted.signal()
+            await secondRelease.wait()
+            return [CloudWatchSeries(ref: SeriesRef(id: 2, title: "new", novel: true))]
+        }
+
+        let first = Task { await vm.refreshCloudWatchAsync() }
+        await firstStarted.wait()
+        XCTAssertTrue(vm.cloudWatchLoading)
+
+        let second = Task { await vm.refreshCloudWatchAsync() }
+        await secondStarted.wait()
+        XCTAssertTrue(vm.cloudWatchLoading)
+
+        // 放行已被取消的第一次请求，验证它不会把新请求的 loading 状态清成 false 或写入旧数据。
+        firstRelease.signal()
+        await first.value
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertTrue(vm.cloudWatchLoading, "旧云端追更任务取消后不能覆盖新任务的 loading 状态")
+        XCTAssertTrue(vm.cloudWatch.isEmpty)
+
+        secondRelease.signal()
+        await second.value
+        XCTAssertFalse(vm.cloudWatchLoading)
+        XCTAssertTrue(vm.cloudWatchLoaded)
+        XCTAssertEqual(vm.cloudWatch.map(\.ref.id), [2])
+    }
+
+    func testSetOwnerCancelsInFlightMypixivAndLatestJobs() async {
+        let vm = FeedViewModel()
+        vm.setOwner(101)
+
+        let mypixivStarted = AsyncLatch()
+        let mypixivCancelled = LockedBox(false)
+        let newWorksStarted = AsyncLatch()
+        let newWorksCancelled = LockedBox(false)
+
+        let makeIllust: @Sendable (Int64) -> Illust = { id in
+            Illust(
+                rank: 0,
+                id: id,
+                title: "stale",
+                userName: "author",
+                userId: 1,
+                tags: [],
+                width: 800,
+                height: 600,
+                viewCount: 0,
+                thumbUrl: ""
+            )
+        }
+
+        vm.mypixivWorksLoader = { _ in
+            mypixivStarted.signal()
+            do {
+                try await Task.sleep(nanoseconds: 5_000_000_000)
+            } catch {
+                mypixivCancelled.set(true)
+                throw error
+            }
+            return RecommendBatch(items: [makeIllust(99)], nextUrl: nil)
+        }
+        vm.newIllustsLoader = { _, _ in
+            newWorksStarted.signal()
+            do {
+                try await Task.sleep(nanoseconds: 5_000_000_000)
+            } catch {
+                newWorksCancelled.set(true)
+                throw error
+            }
+            return RecommendBatch(items: [makeIllust(88)], nextUrl: nil)
+        }
+
+        let t1 = Task { await vm.refreshMypixivWorksAsync() }
+        let t2 = Task { await vm.refreshNewWorksAsync() }
+        await mypixivStarted.wait()
+        await newWorksStarted.wait()
+
+        // 切号应真正取消这两个在途任务，且不留脏数据。
+        vm.setOwner(202)
+        await t1.value
+        await t2.value
+
+        XCTAssertTrue(mypixivCancelled.get(), "切号必须取消在途 mypixivWorksJob")
+        XCTAssertTrue(newWorksCancelled.get(), "切号必须取消在途 newWorksJob")
+        XCTAssertTrue(vm.mypixivWorks.isEmpty)
+        XCTAssertTrue(vm.newWorks.isEmpty)
+        XCTAssertFalse(vm.mypixivWorksLoading)
+        XCTAssertFalse(vm.newWorksLoading)
+    }
+
+    func testMypixivAndLatestErrorsExposeErrorInsteadOfEndReached() async {
+        let vm = FeedViewModel()
+        vm.setOwner(101)
+        vm.mypixivWorksLoader = { _ in throw PixivError.http(503) }
+        vm.mypixivNovelsLoader = { _ in throw PixivError.http(503) }
+        vm.newIllustsLoader = { _, _ in throw PixivError.http(503) }
+        vm.newNovelsLoader = { _ in throw PixivError.http(503) }
+
+        await vm.refreshMypixivWorksAsync()
+        await vm.refreshMypixivNovelsAsync()
+        await vm.refreshNewWorksAsync()
+        await vm.refreshNewNovelsAsync()
+
+        XCTAssertNotNil(vm.mypixivWorksError)
+        XCTAssertFalse(vm.mypixivWorksEnd, "失败不应伪装成已到底")
+        XCTAssertNotNil(vm.mypixivNovelsError)
+        XCTAssertFalse(vm.mypixivNovelsEnd)
+        XCTAssertNotNil(vm.newWorksError)
+        XCTAssertFalse(vm.newWorksEnd)
+        XCTAssertNotNil(vm.newNovelsError)
+        XCTAssertFalse(vm.newNovelsEnd)
+    }
+}
+
+// MARK: - DiskImageCache
+
+final class DiskImageCacheTrimTests: XCTestCase {
+
+    func testTrimDirectoryEvictsOldestUntilTarget() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("DiskCacheTrim-\(UUID().uuidString)", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: dir) }
+
+        let now = Date()
+        let files: [(String, Int, TimeInterval)] = [
+            ("oldest", 400, -300),
+            ("middle", 400, -200),
+            ("newest", 400, -100),
+        ]
+        for (name, size, offset) in files {
+            let url = dir.appendingPathComponent(name)
+            try Data(repeating: 0xAB, count: size).write(to: url)
+            try fm.setAttributes([.modificationDate: now.addingTimeInterval(offset)], ofItemAtPath: url.path)
+        }
+
+        // 未超限时不应删除任何文件。
+        let unchanged = DiskImageCache.trimDirectory(at: dir, limitBytes: 2000, targetBytes: 1000)
+        XCTAssertEqual(unchanged, 1200)
+        XCTAssertTrue(fm.fileExists(atPath: dir.appendingPathComponent("oldest").path))
+
+        // 超出上限 1000，淘汰到 <= 800：应只删除 oldest，保留 middle 和 newest。
+        let remaining = DiskImageCache.trimDirectory(at: dir, limitBytes: 1000, targetBytes: 800)
+        XCTAssertEqual(remaining, 800)
+        XCTAssertFalse(fm.fileExists(atPath: dir.appendingPathComponent("oldest").path))
+        XCTAssertTrue(fm.fileExists(atPath: dir.appendingPathComponent("middle").path))
+        XCTAssertTrue(fm.fileExists(atPath: dir.appendingPathComponent("newest").path))
+    }
+}
