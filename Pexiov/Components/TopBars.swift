@@ -225,30 +225,28 @@ struct DetailTopBar: View {
             ProgressiveBlurTopBar(height: metrics.safeTop + total + 12, blurAlpha: Double(progress), tintIntensity: 0.12)
                 .offset(y: -metrics.safeTop)
             VStack(spacing: 0) {
-                ZStack {
+                HStack(spacing: 8) {
+                    if let onBack {
+                        GlassIconButton(systemName: "chevron.left", label: I18n.t("返回"), size: 40, iconSize: 20, iconOffset: CGSize(width: -1.5, height: 0)) {
+                            onBack()
+                        }
+                    } else {
+                        Color.clear.frame(width: 40, height: 40)
+                    }
                     Text(title)
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(colors.onSurface)
                         .lineLimit(1)
-                        .padding(.horizontal, 64)
+                        .truncationMode(.tail)
+                        .frame(maxWidth: .infinity, alignment: .center)
                         .opacity(progress)
-                    HStack {
-                        if let onBack {
-                            GlassIconButton(systemName: "chevron.left", label: I18n.t("返回"), size: 40, iconSize: 20, iconOffset: CGSize(width: -1.5, height: 0)) {
-                                onBack()
-                            }
-                        } else {
-                            Color.clear.frame(width: 40, height: 40)
-                        }
-                        Spacer()
-                        if let trailing {
-                            trailing
-                        } else {
-                            Color.clear.frame(width: 40, height: 40)
-                        }
+                    if let trailing {
+                        trailing.layoutPriority(1)
+                    } else {
+                        Color.clear.frame(width: 40, height: 40)
                     }
-                    .padding(.horizontal, 12)
                 }
+                .padding(.horizontal, 12)
                 .frame(height: PexiovLayout.collapsedTopBarHeight)
 
                 if showLargeTitle {

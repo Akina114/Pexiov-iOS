@@ -175,7 +175,7 @@ private struct CollectionCard: View {
                     Text(item.title)
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(colors.onSurface)
-                        .lineLimit(2)
+                        .lineLimit(2, reservesSpace: true)
                         .multilineTextAlignment(.leading)
                     HStack(spacing: 6) {
                         RemoteImage(url: item.userAvatar, contentMode: .fill) {
@@ -303,7 +303,7 @@ struct CollectionDetailScreen: View {
                     Text(work.title.isEmpty ? I18n.f("作品 {0}", String(describing: work.id)) : work.title)
                         .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(colors.onSurface)
-                        .lineLimit(2)
+                        .lineLimit(2, reservesSpace: true)
                         .multilineTextAlignment(.leading)
                     Text(work.userName)
                         .font(.system(size: 10.5))

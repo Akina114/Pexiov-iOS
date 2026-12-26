@@ -15,6 +15,7 @@ struct ImageViewerScreen: View {
     var illustId: Int64 = 0
     var zoomSourceID: String? = nil
     var isManga: Bool = false
+    var autoTranslate: Bool = false
 
     @EnvironmentObject private var router: AppRouter
     @Environment(\.pexMetrics) private var metrics
@@ -31,8 +32,8 @@ struct ImageViewerScreen: View {
     @State private var showPagePicker = false
     @State private var pickerSelection: Set<Int> = []
     @State private var scrollID: Int?
-    @State private var scale: CGFloat = 1
-    @State private var offset: CGSize = .zero
+    @State private var zoomedPages: Set<Int> = []
+    @State private var pageRatios: [Int: CGFloat] = [:]
 
     // 漫画逐页 AI 翻译（视觉模型 + 本机 MangaInk 排字）
     @State private var showTranslated = false
@@ -61,8 +62,25 @@ struct ImageViewerScreen: View {
         pages.count > 1 && settings.readMode == 1
     }
 
-    private var pageRatio: CGFloat {
-        aspectRatio > 0.05 ? aspectRatio : 0.7
+    private func ratio(for index: Int) -> CGFloat {
+        if let value = pageRatios[index], value > 0.05 {
+            return min(max(value, 0.2), 5.0)
+        }
+        return aspectRatio > 0.05 ? min(max(aspectRatio, 0.2), 5.0) : 0.7
+    }
+
+    private func reportRatio(_ index: Int, _ ratio: CGFloat) {
+        guard ratio > 0.05, ratio <= 5.0 else { return }
+        if let old = pageRatios[index], abs(old - ratio) < 0.01 { return }
+        pageRatios[index] = ratio
+    }
+
+    private func setZoomed(_ index: Int, _ zoomed: Bool) {
+        if zoomed {
+            zoomedPages.insert(index)
+        } else {
+            zoomedPages.remove(index)
+        }
     }
 
     private var clampedStart: Int {
@@ -114,7 +132,8 @@ struct ImageViewerScreen: View {
         thumbs: [String] = [],
         illustId: Int64 = 0,
         zoomSourceID: String? = nil,
-        isManga: Bool = false
+        isManga: Bool = false,
+        autoTranslate: Bool = false
     ) {
         self.urls = urls
         self.startIndex = startIndex
@@ -127,6 +146,7 @@ struct ImageViewerScreen: View {
         let start = min(max(startIndex, 0), max(resolved.count - 1, 0))
         _scrollID = State(initialValue: start)
         _mangaProgress = State(initialValue: TranslationProgress(count: resolved.count))
+        _showTranslated = State(initialValue: autoTranslate && isManga)
     }
 
     var body: some View {
@@ -137,7 +157,7 @@ struct ImageViewerScreen: View {
                 Color.black.ignoresSafeArea()
 
                 if vertical {
-                    verticalReader(pageW: pageW)
+                    verticalReader(pageW: pageW, pageH: pageH)
                 } else {
                     horizontalReader(pageW: pageW, pageH: pageH)
                 }
@@ -193,18 +213,13 @@ struct ImageViewerScreen: View {
         .preferredColorScheme(.dark)
         .background(Color.black.ignoresSafeArea())
         .onChange(of: scrollID) { oldValue, newValue in
-            withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .smooth(duration: 0.2)) {
-                scale = 1
-                offset = .zero
-            }
             // 横向翻页落定给一次轻触感；竖读连续滚动不触发。
             if !vertical, let oldValue, let newValue, oldValue != newValue {
                 Haptics.shared.select()
             }
         }
         .onChange(of: settings.readMode) { _, _ in
-            scale = 1
-            offset = .zero
+            zoomedPages = []
         }
         .task(id: cacheKey) {
             await loadMangaCache()
@@ -246,17 +261,19 @@ struct ImageViewerScreen: View {
 
     @ViewBuilder
     private func horizontalReader(pageW: CGFloat, pageH: CGFloat) -> some View {
+        let pageMaxPixel = Int(max(pageW, pageH) * displayScale)
         ScrollView(.horizontal, showsIndicators: false) {
             LazyHStack(spacing: 0) {
                 ForEach(pages.indices, id: \.self) { index in
                     ZoomablePage(
                         url: pages[index],
+                        pageMaxPixel: pageMaxPixel,
                         lettering: lettering(for: index),
                         width: pageW,
                         height: pageH,
-                        scale: $scale,
-                        offset: $offset,
                         onMissed: { plan in recordMissed(index, plan) },
+                        onRatio: { ratio in reportRatio(index, ratio) },
+                        onZoomChange: { zoomed in setZoomed(index, zoomed) },
                         onToggleChrome: toggleChrome
                     )
                     .frame(width: pageW, height: pageH)
@@ -267,40 +284,35 @@ struct ImageViewerScreen: View {
         }
         .scrollTargetBehavior(.paging)
         .scrollPosition(id: $scrollID)
-        .scrollDisabled(scale > 1.01)
+        .scrollDisabled(zoomedPages.contains(currentPage))
     }
 
     @ViewBuilder
-    private func verticalReader(pageW: CGFloat) -> some View {
-        let pageMaxPixel = Int(max(pageW, pageW / max(pageRatio, 1)) * displayScale)
+    private func verticalReader(pageW: CGFloat, pageH: CGFloat) -> some View {
+        // 竖向页高会随按页比例变化；图片最大像素固定按屏幕视口，避免比例回报后触发二次重载。
+        let pageMaxPixel = Int(max(pageW, pageH) * displayScale)
         ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(spacing: 0) {
                 ForEach(pages.indices, id: \.self) { index in
-                    Group {
-                        if let text = lettering(for: index) {
-                            MangaPageImageView(
-                                url: pages[index],
-                                maxPixel: pageMaxPixel,
-                                lettering: text,
-                                onMissed: { plan in recordMissed(index, plan) }
-                            )
-                        } else {
-                            RemoteImage(url: pages[index], contentMode: .fit, maxPixel: pageMaxPixel) {
-                                Color.black
-                            }
-                        }
-                    }
-                    .frame(width: pageW, height: pageW / pageRatio)
-                    .contentShape(Rectangle())
-                    .onTapGesture {
-                        toggleChrome()
-                    }
+                    let pageHeight = max(120, pageW / ratio(for: index))
+                    ZoomablePage(
+                        url: pages[index],
+                        pageMaxPixel: pageMaxPixel,
+                        lettering: lettering(for: index),
+                        width: pageW,
+                        height: pageHeight,
+                        onMissed: { plan in recordMissed(index, plan) },
+                        onRatio: { ratio in reportRatio(index, ratio) },
+                        onZoomChange: { zoomed in setZoomed(index, zoomed) },
+                        onToggleChrome: toggleChrome
+                    )
                     .id(index)
                 }
             }
             .scrollTargetLayout()
         }
         .scrollPosition(id: $scrollID)
+        .scrollDisabled(!zoomedPages.isEmpty)
     }
 
     private func toggleChrome() {
@@ -840,43 +852,91 @@ private struct MangaPageImageView: View {
     }
 }
 
-/// 单页缩放视图：双击 1x ↔ 2.5x、捏合 1x–6x、放大后拖动平移、单击切换顶栏。
+/// 单页缩放视图：每页独立缩放；双击 1x ↔ 2.5x、捏合 1x–6x、放大后拖动平移并夹在页面边界内。
 @MainActor
 private struct ZoomablePage: View {
     let url: String
+    let pageMaxPixel: Int
     let lettering: String?
     let width: CGFloat
     let height: CGFloat
-    @Binding var scale: CGFloat
-    @Binding var offset: CGSize
     let onMissed: (MangaPlan?) -> Void
+    let onRatio: (CGFloat) -> Void
+    let onZoomChange: (Bool) -> Void
     let onToggleChrome: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.displayScale) private var displayScale
+    @State private var scale: CGFloat = 1
+    @State private var offset: CGSize = .zero
     @State private var startScale: CGFloat?
     @State private var dragBase: CGSize = .zero
+    @State private var reportedZoom = false
+    @State private var reportedRatio = false
+    @State private var fittedSize: CGSize = .zero
+
+    private func fitSize(for imageSize: CGSize) -> CGSize {
+        guard imageSize.width > 0, imageSize.height > 0, width > 0, height > 0 else { return .zero }
+        let scale = min(width / imageSize.width, height / imageSize.height)
+        return CGSize(width: imageSize.width * scale, height: imageSize.height * scale)
+    }
+
+    /// 按 `.fit` 实际绘制矩形限制平移范围，避免把上下/左右留白也当成可拖区域。
+    private func clampedOffset(_ value: CGSize, scale: CGFloat) -> CGSize {
+        let baseWidth = fittedSize.width > 0 ? fittedSize.width : width
+        let baseHeight = fittedSize.height > 0 ? fittedSize.height : height
+        let maxX = max(0, (baseWidth * scale - width) / 2)
+        let maxY = max(0, (baseHeight * scale - height) / 2)
+        return CGSize(
+            width: min(max(value.width, -maxX), maxX),
+            height: min(max(value.height, -maxY), maxY)
+        )
+    }
 
     var body: some View {
-        let pageMaxPixel = Int(max(width, height) * displayScale)
-        Group {
-            if let lettering {
-                MangaPageImageView(url: url, maxPixel: pageMaxPixel, lettering: lettering, onMissed: onMissed)
-            } else {
-                RemoteImage(url: url, contentMode: .fit, maxPixel: pageMaxPixel) {
-                    Color.black
+        ZStack {
+            Group {
+                if let lettering {
+                    MangaPageImageView(url: url, maxPixel: pageMaxPixel, lettering: lettering, onMissed: onMissed)
+                } else {
+                    RemoteImage(url: url, contentMode: .fit, maxPixel: pageMaxPixel) {
+                        Color.black
+                    }
                 }
             }
+            .frame(width: width, height: height)
+            .scaleEffect(scale)
+            .offset(offset)
         }
         .frame(width: width, height: height)
-        .scaleEffect(scale)
-        .offset(offset)
+        .clipped()
         .contentShape(Rectangle())
+        .task(id: url) {
+            guard !reportedRatio else { return }
+            guard let image = await ImageLoader.shared.image(for: url, maxPixel: pageMaxPixel)?.value else { return }
+            guard !Task.isCancelled, image.size.height > 0 else { return }
+            let imageRatio = image.size.width / image.size.height
+            fittedSize = fitSize(for: image.size)
+            reportedRatio = true
+            onRatio(imageRatio)
+        }
+        .onChange(of: url) { _, _ in
+            reportedRatio = false
+            fittedSize = .zero
+            if reportedZoom {
+                reportedZoom = false
+                onZoomChange(false)
+            }
+            scale = 1
+            offset = .zero
+            dragBase = .zero
+        }
         .gesture(
             MagnifyGesture()
                 .onChanged { value in
                     if startScale == nil { startScale = scale }
-                    scale = min(max((startScale ?? 1) * value.magnification, 1), 6)
+                    let next = min(max((startScale ?? 1) * value.magnification, 1), 6)
+                    scale = next
+                    offset = clampedOffset(offset, scale: next)
                 }
                 .onEnded { _ in
                     startScale = nil
@@ -885,6 +945,10 @@ private struct ZoomablePage: View {
                             scale = 1
                             offset = .zero
                         }
+                        dragBase = .zero
+                    } else {
+                        offset = clampedOffset(offset, scale: scale)
+                        dragBase = offset
                     }
                 }
         )
@@ -892,13 +956,17 @@ private struct ZoomablePage: View {
             DragGesture()
                 .onChanged { value in
                     guard scale > 1.01 else { return }
-                    offset = CGSize(
-                        width: dragBase.width + value.translation.width,
-                        height: dragBase.height + value.translation.height
+                    offset = clampedOffset(
+                        CGSize(
+                            width: dragBase.width + value.translation.width,
+                            height: dragBase.height + value.translation.height
+                        ),
+                        scale: scale
                     )
                 }
                 .onEnded { _ in
                     if scale > 1.01 {
+                        offset = clampedOffset(offset, scale: scale)
                         dragBase = offset
                     } else {
                         dragBase = .zero
@@ -914,6 +982,8 @@ private struct ZoomablePage: View {
                     dragBase = .zero
                 } else {
                     scale = 2.5
+                    offset = .zero
+                    dragBase = .zero
                 }
             }
         }
@@ -921,9 +991,17 @@ private struct ZoomablePage: View {
             onToggleChrome()
         }
         .onChange(of: scale) { _, newScale in
+            let zoomed = newScale > 1.01
+            if zoomed != reportedZoom {
+                reportedZoom = zoomed
+                onZoomChange(zoomed)
+            }
             if newScale <= 1.01 {
                 dragBase = .zero
                 if offset != .zero { offset = .zero }
+            } else {
+                offset = clampedOffset(offset, scale: newScale)
+                dragBase = offset
             }
         }
     }
