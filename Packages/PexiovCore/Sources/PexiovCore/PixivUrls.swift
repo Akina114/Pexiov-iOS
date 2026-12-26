@@ -338,6 +338,27 @@ public enum PixivUrls {
         "\(webBase)/ajax/novel/\(id)"
     }
 
+    // ── 网页页面地址（浏览器 / 分享 / Referer 跳转用） ──────────────────────
+    public static func artworkPage(_ illustId: Int64) -> String {
+        "\(webBase)/artworks/\(illustId)"
+    }
+
+    public static func novelPage(_ novelId: Int64) -> String {
+        "\(webBase)/novel/show.php?id=\(novelId)"
+    }
+
+    public static func userPage(_ userId: Int64) -> String {
+        "\(webBase)/users/\(userId)"
+    }
+
+    public static let viewingSettingsPage = "\(webBase)/settings/viewing"
+    public static let userSelfStatusWeb = "\(webBase)/touch/ajax/user/self/status"
+    public static let homeWeb = "\(webBase)/"
+
+    public static func userDetailAPI(_ userId: Int64) -> String {
+        "\(appApiBase)/v1/user/detail?user_id=\(userId)&filter=for_android"
+    }
+
     /// 小说正文的 App 内嵌 WebView 接口：R-18 等网页端 `content: null` 的小说走这里。
     public static func appNovelWebview(_ id: Int64) -> String {
         "\(appApiBase)/webview/v2/novel?id=\(id)&font=mincho&font_size=1.0em&line_height=1.8&color=%231F1F1F&background_color=%23FFFFFF&mode=horizontal&theme=light&margin_top=60px&margin_bottom=50px&viewer_version=20221031_ai"

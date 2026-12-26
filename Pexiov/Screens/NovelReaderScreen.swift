@@ -852,7 +852,7 @@ struct NovelReaderScreen: View {
             } label: {
                 Label(I18n.t("阅读设置"), systemImage: "gearshape")
             }
-            if let url = URL(string: "https://www.pixiv.net/novel/show.php?id=\(model.shown.id)") {
+            if let url = URL(string: PixivUrls.novelPage(model.shown.id)) {
                 Button {
                     WebBrowserPolicy.openExternal(url)
                 } label: {

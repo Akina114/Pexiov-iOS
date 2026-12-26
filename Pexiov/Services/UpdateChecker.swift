@@ -16,13 +16,7 @@ enum UpdateChecker {
     private static let latestPageURL = URL(string: ReleasePage.latest)!
     private static let apiURL = URL(string: "https://api.github.com/repos/Akina114/Pexiov-iOS/releases/latest")!
 
-    private static let session: URLSession = {
-        let config = URLSessionConfiguration.ephemeral
-        config.timeoutIntervalForRequest = 15
-        config.timeoutIntervalForResource = 20
-        config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return URLSession(configuration: config)
-    }()
+    private static var session: ThrottledSession { AppHTTP.webPageSession }
 
     /// 返回比当前版本更新的正式版；已是最新返回 nil；网络/解析失败抛错。
     static func latest(currentVersion: String = AppInfo.version) async throws -> Release? {

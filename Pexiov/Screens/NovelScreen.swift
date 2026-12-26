@@ -290,12 +290,12 @@ struct NovelScreen: View {
                 } label: {
                     Label(I18n.t("复制链接"), systemImage: "link")
                 }
-                if let url = URL(string: "https://www.pixiv.net/novel/show.php?id=\(shown.id)") {
+                if let url = URL(string: PixivUrls.novelPage(shown.id)) {
                     ShareLink(item: url) {
                         Label(I18n.t("分享"), systemImage: "square.and.arrow.up")
                     }
                 }
-                if let url = URL(string: "https://www.pixiv.net/novel/show.php?id=\(shown.id)") {
+                if let url = URL(string: PixivUrls.novelPage(shown.id)) {
                     Link(destination: url) {
                         Label(I18n.t("在浏览器打开"), systemImage: "safari")
                     }
@@ -443,7 +443,7 @@ struct NovelScreen: View {
     }
 
     private func copyLink() {
-        UIPasteboard.general.string = "https://www.pixiv.net/novel/show.php?id=\(shown.id)"
+        UIPasteboard.general.string = PixivUrls.novelPage(shown.id)
         Haptics.shared.impact(.light)
         toast.show(I18n.t("已复制链接"))
     }

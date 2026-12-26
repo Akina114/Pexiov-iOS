@@ -49,7 +49,7 @@ enum WebFailureMapping {
     ) -> (String, Bool) {
         let msg = message.trimmingCharacters(in: .whitespacesAndNewlines)
         if code == 429 { return (rateLimit, false) }
-        if isLoginExpired(msg) {
+        if code == 401 || isLoginExpired(msg) {
             return (I18n.t("网页登录态过期了，到「我的」重新用网页登录一次喵"), true)
         }
         if code == 404 { return (I18n.t("作品不存在或已被删除喵"), false) }
@@ -68,7 +68,7 @@ final class PixivWebSession: ObservableObject {
     @Published private(set) var state: PixivWebLoginState = .none
     @Published private(set) var refreshing = false
 
-    private struct PersistedCookie: Codable {
+    struct PersistedCookie: Codable {
         var name: String
         var value: String
         var domain: String
@@ -108,8 +108,9 @@ final class PixivWebSession: ObservableObject {
         }
     }
 
-    private let session = AppHTTP.webSession
-    private let defaults = UserDefaults.standard
+    private let session: ThrottledSession
+    /// 测试注入请求桩；生产为 nil，走 `session`（`AppHTTP.webSession`）。
+    var loader: ((URLRequest) async throws -> (Data, URLResponse))?
     private var cookies: [PersistedCookie] = []
     private var csrfToken: String?
     private var csrfUid: Int64 = 0
@@ -118,12 +119,14 @@ final class PixivWebSession: ObservableObject {
     private var sessionEpoch: UInt64 = 0
 
     private static let base = PixivUrls.webBase
-    private static let home = "https://www.pixiv.net/"
-    private static let statusURL = "https://www.pixiv.net/touch/ajax/user/self/status"
+    private static let home = PixivUrls.homeWeb
+    private static let statusURL = PixivUrls.userSelfStatusWeb
     private static let webUA = AuthCore.userAgentsDesktop
     private static let csrfTTL: TimeInterval = 20 * 60
 
-    private init() {
+    /// 默认走共享 `AppHTTP.webSession`；测试可注入打桩 session（不读全局默认会话）。
+    init(session: ThrottledSession = AppHTTP.webSession) {
+        self.session = session
         loadPersistedCookies()
     }
 
@@ -232,6 +235,13 @@ final class PixivWebSession: ObservableObject {
         await refreshState()
     }
 
+    /// 直接写入一组 Cookie（用于测试与导入场景）；整体替换并落盘 Keychain。
+    func replaceCookies(_ items: [PersistedCookie]) {
+        _ = beginNewSessionEpoch()
+        cookies = items.filter { Self.isPixivDomain($0.domain) }
+        persistCookies()
+    }
+
     /// 立即清理内存 Cookie、Keychain、CSRF 与共享 CookieJar（不发网络请求，不碰 WK 数据仓）。
     func clearCredentials() {
         _ = beginNewSessionEpoch()
@@ -259,16 +269,22 @@ final class PixivWebSession: ObservableObject {
         await clearWebsiteData()
     }
 
+    /// 只清 CSRF 缓存（登录态 401 重试前调用）：不递增 sessionEpoch，
+    /// 避免在途的并发只读请求被误判为「登录状态已更新」而中断。
     func invalidateAuth() {
-        _ = beginNewSessionEpoch()
+        clearCSRF()
     }
 
     private func beginNewSessionEpoch() -> UInt64 {
         sessionEpoch &+= 1
+        clearCSRF()
+        return sessionEpoch
+    }
+
+    private func clearCSRF() {
         csrfToken = nil
         csrfUid = 0
         csrfAt = .distantPast
-        return sessionEpoch
     }
 
     // MARK: - 状态检查
@@ -343,7 +359,7 @@ final class PixivWebSession: ObservableObject {
         if let cookie, !cookie.isEmpty {
             request.setValue(cookie, forHTTPHeaderField: "Cookie")
         }
-        let (data, response) = try await session.data(for: request)
+        let (data, response) = try await send(request)
         guard epoch == sessionEpoch, AuthManager.shared.userId == appUid else {
             throw PixivWebError(message: I18n.t("登录状态已更新，请重试"), needLogin: false)
         }
@@ -493,7 +509,7 @@ final class PixivWebSession: ObservableObject {
             let data: Data
             let response: URLResponse
             do {
-                (data, response) = try await session.data(for: request)
+                (data, response) = try await send(request)
             } catch {
                 throw PixivWebError(message: ErrorText.of(error), needLogin: false)
             }
@@ -518,6 +534,11 @@ final class PixivWebSession: ObservableObject {
             }
             throw PixivWebError(message: mapped.0, needLogin: mapped.1)
         }
+    }
+
+    private func send(_ request: URLRequest) async throws -> (Data, URLResponse) {
+        if let loader { return try await loader(request) }
+        return try await session.data(for: request)
     }
 
     // MARK: - 解析

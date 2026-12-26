@@ -75,6 +75,18 @@ enum AppHTTP {
         return ThrottledSession(session: URLSession(configuration: config), lane: .ai)
     }()
 
+    /// GitHub 更新检查等外部只读网页 / API：15s 请求 / 20s 资源超时，走 `.web` 通道，不带共享 Cookie。
+    static let webPageSession: ThrottledSession = {
+        let config = URLSessionConfiguration.default
+        config.timeoutIntervalForRequest = 15
+        config.timeoutIntervalForResource = 20
+        config.waitsForConnectivity = false
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.urlCache = nil
+        config.httpShouldSetCookies = false
+        return ThrottledSession(session: URLSession(configuration: config), lane: .web)
+    }()
+
     /// 清理旧版本 `imageSession` 遗留的 URLCache 磁盘缓存（升级后一次性释放约 256MB 上限的空间）。
     static func cleanLegacyCachesIfNeeded() {
         URLCache.shared.removeAllCachedResponses()

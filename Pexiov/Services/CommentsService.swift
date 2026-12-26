@@ -6,7 +6,7 @@ import PexiovCore
 actor CommentsService {
     static let shared = CommentsService()
 
-    private static let webBase = "https://www.pixiv.net"
+    private static let webBase = PixivUrls.webBase
     private var stampCache: [Int64: [StampSeries]] = [:]
 
     func roots(novel: Bool, id: Int64, offset: Int, limit: Int = 30) async throws -> CommentsPage {
@@ -47,7 +47,7 @@ actor CommentsService {
         let uid = await MainActor.run { AuthManager.shared.userId }
         if !force, let cached = stampCache[uid] { return cached }
         let body = try await PixivWebSession.shared.getText(
-            "\(Self.webBase)/touch/ajax/user/self/status",
+            PixivUrls.userSelfStatusWeb,
             referer: "\(Self.webBase)/",
             accept: "application/json",
             requireCookie: true
@@ -120,9 +120,7 @@ actor CommentsService {
     }
 
     nonisolated static func workURL(novel: Bool, id: Int64) -> String {
-        novel
-            ? "\(webBase)/novel/show.php?id=\(id)"
-            : "\(webBase)/artworks/\(id)"
+        novel ? PixivUrls.novelPage(id) : PixivUrls.artworkPage(id)
     }
 
     nonisolated static func commentFailureMessage(code: Int, message: String) -> (String, Bool) {

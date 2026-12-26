@@ -8,6 +8,15 @@ import Testing
         #expect(PixivUrls.ranking(.weekly, page: 3, date: "20261215") == "https://www.pixiv.net/ranking.php?mode=weekly&content=illust&p=3&date=20261215&format=json")
     }
 
+    @Test func webPageURLsUseCanonicalPixivPaths() {
+        #expect(PixivUrls.artworkPage(12345) == "https://www.pixiv.net/artworks/12345")
+        #expect(PixivUrls.novelPage(6789) == "https://www.pixiv.net/novel/show.php?id=6789")
+        #expect(PixivUrls.userPage(42) == "https://www.pixiv.net/users/42")
+        #expect(PixivUrls.viewingSettingsPage == "https://www.pixiv.net/settings/viewing")
+        #expect(PixivUrls.userSelfStatusWeb == "https://www.pixiv.net/touch/ajax/user/self/status")
+        #expect(PixivUrls.userDetailAPI(42) == "https://app-api.pixiv.net/v1/user/detail?user_id=42&filter=for_android")
+    }
+
     @Test func originalRankingUsesAllContent() {
         #expect(PixivUrls.ranking(.original, page: 1, date: nil) == "https://www.pixiv.net/ranking.php?mode=original&content=all&p=1&format=json")
         #expect(PixivUrls.ranking(.original, page: 2, date: "20261219") == "https://www.pixiv.net/ranking.php?mode=original&content=all&p=2&date=20261219&format=json")

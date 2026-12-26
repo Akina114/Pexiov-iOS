@@ -99,7 +99,7 @@ enum AppNotifier {
             Task {
                 if let illust = await PixivRepository.shared.illustDetail(id: id) {
                     router.pushDetail(illust)
-                } else if let url = URL(string: "https://www.pixiv.net/artworks/\(id)") {
+                } else if let url = URL(string: PixivUrls.artworkPage(id)) {
                     await UIApplication.shared.open(url)
                 }
             }

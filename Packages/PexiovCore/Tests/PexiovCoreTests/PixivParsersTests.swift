@@ -321,4 +321,14 @@ import Testing
         #expect(PixivParsers.parseUserWorks(body, limit: 1).map(\.id) == [102])
         #expect(PixivParsers.parseUserWorks("{}") == [])
     }
+
+    @Test func parseIsFollowingReadsBooleanFieldStrictly() {
+        #expect(PixivParsers.parseIsFollowing(#"{"is_followed":true}"#) == true)
+        #expect(PixivParsers.parseIsFollowing(#"{ "user_id": "42", "is_followed": false }"#) == false)
+        #expect(PixivParsers.parseIsFollowing(#"{"is_followed":null}"#) == nil)
+        #expect(PixivParsers.parseIsFollowing(#"{"is_followed":"true"}"#) == nil)
+        #expect(PixivParsers.parseIsFollowing(#"{}"#) == nil)
+        #expect(PixivParsers.parseIsFollowing("not json") == nil)
+        #expect(PixivParsers.parseIsFollowing("[]") == nil)
+    }
 }

@@ -19,6 +19,8 @@ final class AuthManager: ObservableObject {
     @Published private(set) var userAvatar = ""
 
     private let defaults = UserDefaults.standard
+    /// 测试注入令牌请求桩；生产为 nil，走 OAuth token 端点。
+    var tokenPoster: (@MainActor ([String: String]) async throws -> AuthToken)?
     private var codeVerifier = ""
     private var webAuthSession: ASWebAuthenticationSession?
     private var refreshTask: Task<Result<AuthToken, Error>, Never>?
@@ -28,7 +30,8 @@ final class AuthManager: ObservableObject {
     private var premiumRefreshAt: Date?
     private let presenter = WebAuthPresenter()
 
-    private init() {
+    init(tokenPoster: (@MainActor ([String: String]) async throws -> AuthToken)? = nil) {
+        self.tokenPoster = tokenPoster
         let refresh = KeychainStore.string(forKey: PrefsKeys.kcRefreshToken) ?? ""
         isLoggedIn = !refresh.isEmpty
         userName = defaults.string(forKey: PrefsKeys.userName) ?? ""
@@ -123,7 +126,7 @@ final class AuthManager: ObservableObject {
     func refreshPremiumStatus() async -> Bool? {
         guard isLoggedIn, let token = await accessToken(), userId > 0 else { return nil }
         if let at = premiumRefreshAt, Date().timeIntervalSince(at) < 60 { return isPremium }
-        guard let url = URL(string: "https://app-api.pixiv.net/v1/user/detail?user_id=\(userId)&filter=for_android") else {
+        guard let url = URL(string: PixivUrls.userDetailAPI(userId)) else {
             return nil
         }
         var request = URLRequest(url: url)
@@ -293,6 +296,7 @@ final class AuthManager: ObservableObject {
     }
 
     private func postToken(form: [String: String]) async throws -> AuthToken {
+        if let tokenPoster { return try await tokenPoster(form) }
         guard let url = URL(string: AuthCore.tokenUrl) else {
             throw PixivError.message(I18n.t("登录地址无效"))
         }

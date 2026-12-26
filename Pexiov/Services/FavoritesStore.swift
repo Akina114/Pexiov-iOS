@@ -31,16 +31,26 @@ final class FavoritesStore: ObservableObject {
     @Published private(set) var persistenceError: String?
     private var localSyncTask: Task<Void, Never>?
 
-    private let defaults = UserDefaults.standard
-    private let snapshotStore = FavoritesSnapshotStore(directory: FavoritesSnapshotStore.defaultDirectory)
+    private let defaults: UserDefaults
+    private let snapshotStore: FavoritesSnapshotStore
     private let snapshotQueue = DispatchQueue(label: "com.nexio.pixiv.ios.favorites-snapshots", qos: .utility)
     private var pendingTasks: [Int64: Task<Void, Never>] = [:]
+    private var pendingTaskTokens: [Int64: UUID] = [:]
+    /// 测试注入书签详情 / 写入桩；生产为 nil，走 `BookmarkService`。
+    var bookmarkDetailHandler: ((Int64, Int64) async throws -> BookmarkDetail)?
+    var bookmarkChangeHandler: ((Int64, Int64, BookmarkSelection?, BookmarkSelection?) async throws -> Void)?
     private var noticeTask: Task<Void, Never>?
     private var revision: Int64 = 0
     private var seenOwner: Int64 = 0
     private var syncInProgress = false
 
-    private init() {
+    /// 默认读写共享收藏存档；测试可注入隔离的 UserDefaults 与临时快照目录。
+    init(
+        defaults: UserDefaults = .standard,
+        snapshotStore: FavoritesSnapshotStore = FavoritesSnapshotStore(directory: FavoritesSnapshotStore.defaultDirectory)
+    ) {
+        self.defaults = defaults
+        self.snapshotStore = snapshotStore
         device = []
         copies = [:]
         privateCopies = [:]
@@ -95,6 +105,7 @@ final class FavoritesStore: ObservableObject {
         if seenOwner != target {
             pendingTasks.values.forEach { $0.cancel() }
             pendingTasks.removeAll()
+            pendingTaskTokens.removeAll()
             pendingIDs.removeAll()
             localSyncTask?.cancel()
             localSyncTask = nil
@@ -163,9 +174,9 @@ final class FavoritesStore: ObservableObject {
                       SettingsStore.shared.autoSyncFavorites,
                       self.device.contains(where: { $0.id == id }) else { break }
                 do {
-                    let detail = try await BookmarkService.shared.detail(account: owner, id: id)
+                    let detail = try await self.fetchBookmarkDetail(account: owner, id: id)
                     if detail.saved == nil {
-                        try await BookmarkService.shared.change(
+                        try await self.applyBookmarkChange(
                             account: owner,
                             id: id,
                             original: nil,
@@ -212,19 +223,21 @@ final class FavoritesStore: ObservableObject {
         rememberUnconfirmed(unconfirmed.union([key]))
         revision += 1
         pendingIDs.insert(id)
+        let taskToken = UUID()
+        pendingTaskTokens[id] = taskToken
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
             var mayHaveChanged = false
             do {
-                let detail = try await BookmarkService.shared.detail(account: owner, id: id)
+                let detail = try await self.fetchBookmarkDetail(account: owner, id: id)
                 if detail.saved == nil {
-                    mayHaveChanged = true
-                    try await BookmarkService.shared.change(
+                    try await self.applyBookmarkChange(
                         account: owner,
                         id: id,
                         original: nil,
                         target: BookmarkSelection(visibility: .private, tags: [])
                     )
+                    mayHaveChanged = true
                     if owner == self.currentOwner {
                         self.addCloudKnown(owner: owner, id: id)
                         self.pendingLocalUpload.remove(id)
@@ -246,8 +259,10 @@ final class FavoritesStore: ObservableObject {
                     self.notify(I18n.t("已存到本地，pixiv 同步未确认，可在本地星标重试"))
                 }
             }
-            if self.pendingTasks[id] != nil {
+            // 只有仍归属当前任务的条目才清理，防止切号后旧任务误删同 ID 新任务的跟踪状态。
+            if self.pendingTaskTokens[id] == taskToken {
                 self.pendingTasks.removeValue(forKey: id)
+                self.pendingTaskTokens.removeValue(forKey: id)
                 self.pendingIDs.remove(id)
                 if mayHaveChanged { self.accountRevision += 1 }
                 self.revision += 1
@@ -262,13 +277,15 @@ final class FavoritesStore: ObservableObject {
         pendingIDs.insert(id)
         revision += 1
         let key = "\(owner)/\(id)"
+        let taskToken = UUID()
+        pendingTaskTokens[id] = taskToken
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
             var removed = false
             do {
-                let detail = try await BookmarkService.shared.detail(account: owner, id: id)
+                let detail = try await self.fetchBookmarkDetail(account: owner, id: id)
                 if let saved = detail.saved {
-                    try await BookmarkService.shared.change(
+                    try await self.applyBookmarkChange(
                         account: owner,
                         id: id,
                         original: saved,
@@ -282,8 +299,9 @@ final class FavoritesStore: ObservableObject {
                     self.notify(I18n.t("同步失败，已保留原有收藏"))
                 }
             }
-            if self.pendingTasks[id] != nil {
+            if self.pendingTaskTokens[id] == taskToken {
                 self.pendingTasks.removeValue(forKey: id)
+                self.pendingTaskTokens.removeValue(forKey: id)
                 self.pendingIDs.remove(id)
                 if removed, owner == self.currentOwner {
                     self.rememberUnconfirmed(self.unconfirmed.subtracting([key]))
@@ -295,6 +313,30 @@ final class FavoritesStore: ObservableObject {
             }
         }
         pendingTasks[id] = task
+    }
+
+    private func fetchBookmarkDetail(account: Int64, id: Int64) async throws -> BookmarkDetail {
+        if let bookmarkDetailHandler { return try await bookmarkDetailHandler(account, id) }
+        let service = BookmarkService.shared
+        return try await service.detail(account: account, id: id)
+    }
+
+    private func applyBookmarkChange(
+        account: Int64,
+        id: Int64,
+        original: BookmarkSelection?,
+        target: BookmarkSelection?
+    ) async throws {
+        if let bookmarkChangeHandler {
+            return try await bookmarkChangeHandler(account, id, original, target)
+        }
+        let service = BookmarkService.shared
+        try await service.change(
+            account: account,
+            id: id,
+            original: original,
+            target: target
+        )
     }
 
     private func removeLocal(owner: Int64, id: Int64) {
@@ -335,7 +377,7 @@ final class FavoritesStore: ObservableObject {
         }
         guard editor?.id == edit.id else { throw PixivError.message(I18n.t("收藏编辑已关闭")) }
         try checkOwner(edit.owner)
-        let result = try await BookmarkService.shared.detail(account: edit.owner, id: edit.work.id)
+        let result = try await self.fetchBookmarkDetail(account: edit.owner, id: edit.work.id)
         try record(edit, saved: result.saved)
         return result
     }
@@ -343,7 +385,7 @@ final class FavoritesStore: ObservableObject {
     func submit(_ edit: BookmarkEdit, original: BookmarkSelection?, target: BookmarkSelection?) async throws {
         guard editor?.id == edit.id else { throw PixivError.message(I18n.t("收藏编辑已关闭")) }
         do {
-            try await BookmarkService.shared.change(
+            try await self.applyBookmarkChange(
                 account: edit.owner,
                 id: edit.work.id,
                 original: original,
@@ -772,13 +814,13 @@ final class FavoritesStore: ObservableObject {
                 break
             }
             do {
-                let detail = try await BookmarkService.shared.detail(account: owner, id: item.id)
+                let detail = try await self.fetchBookmarkDetail(account: owner, id: item.id)
                 guard !Task.isCancelled, owner == currentOwner, accountEpoch == epoch else {
                     failed += targets.count - offset
                     break targetsLoop
                 }
                 if detail.saved == nil {
-                    try await BookmarkService.shared.change(
+                    try await self.applyBookmarkChange(
                         account: owner,
                         id: item.id,
                         original: nil,
@@ -858,13 +900,13 @@ final class FavoritesStore: ObservableObject {
                 break
             }
             do {
-                let detail = try await BookmarkService.shared.detail(account: owner, id: item.id)
+                let detail = try await self.fetchBookmarkDetail(account: owner, id: item.id)
                 guard !Task.isCancelled, owner == currentOwner, accountEpoch == epoch else {
                     failed += targets.count - offset
                     break targetsLoop
                 }
                 if let saved = detail.saved {
-                    try await BookmarkService.shared.change(
+                    try await self.applyBookmarkChange(
                         account: owner,
                         id: item.id,
                         original: saved,

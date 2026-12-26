@@ -4,6 +4,12 @@ import Foundation
 /// 数组缺失 / 结构不符时返回空列表或 nil，不抛异常（字段缺省按 0 / 空串处理）。
 public enum PixivParsers {
 
+    /// app-api `/v1/user/follow/detail` 的 `is_followed`；非 JSON、缺失或类型不符返回 nil。
+    public static func parseIsFollowing(_ body: String) -> Bool? {
+        guard let root = parseObject(body), let value = root["is_followed"] else { return nil }
+        return value as? Bool
+    }
+
     /// 网页排行 `ranking.php?format=json` 的 `contents`。
     public static func parseRankingWeb(_ body: String) -> [Illust] {
         guard let root = parseObject(body),

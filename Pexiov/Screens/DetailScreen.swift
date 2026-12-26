@@ -86,7 +86,7 @@ struct DetailScreen: View {
     }
 
     private var worksUrl: String {
-        "https://www.pixiv.net/artworks/\(detail.id)"
+        PixivUrls.artworkPage(detail.id)
     }
 
     /// 分享文案：标题 + 画师 + PID + 链接（对齐 pixiv 官方客户端口径）。

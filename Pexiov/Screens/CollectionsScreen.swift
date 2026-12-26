@@ -332,11 +332,11 @@ struct CollectionDetailScreen: View {
                 openingIllustId = 0
                 if let illust {
                     router.pushDetail(illust)
-                } else if let target = URL(string: "https://www.pixiv.net/artworks/\(work.id)") {
+                } else if let target = URL(string: PixivUrls.artworkPage(work.id)) {
                     openURL(target)
                 }
             }
-        } else if let target = URL(string: "https://www.pixiv.net/novel/show.php?id=\(work.id)") {
+        } else if let target = URL(string: PixivUrls.novelPage(work.id)) {
             openURL(target)
         }
     }

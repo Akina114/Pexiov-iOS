@@ -348,7 +348,7 @@ struct SettingsPageScreen: View {
                 title: I18n.t("pixiv 网页版浏览设置"),
                 summary: I18n.t("账号年龄限制会随 R-18 / R-18G 开关同步；也可以打开网页版查看喵")
             ) {
-                if let url = URL(string: "https://www.pixiv.net/settings/viewing") {
+                if let url = URL(string: PixivUrls.viewingSettingsPage) {
                     openURL(url)
                 }
             }

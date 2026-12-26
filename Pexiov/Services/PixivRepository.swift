@@ -122,12 +122,7 @@ actor PixivRepository {
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
                 return nil
             }
-            let text = String(data: data, encoding: .utf8) ?? ""
-            let regex = try NSRegularExpression(pattern: #""is_followed"\s*:\s*(true|false)"#)
-            let ns = text as NSString
-            guard let match = regex.firstMatch(in: text, range: NSRange(location: 0, length: ns.length)),
-                  match.numberOfRanges > 1 else { return nil }
-            return ns.substring(with: match.range(at: 1)) == "true"
+            return PixivParsers.parseIsFollowing(String(data: data, encoding: .utf8) ?? "")
         } catch {
             return nil
         }

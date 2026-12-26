@@ -116,8 +116,8 @@ struct AccountScreen: View {
 
                     SettingsGroup(title: "pixiv") {
                         ArrowRow(title: I18n.t("在浏览器打开账号主页"), summary: "pixiv.net/users/\(auth.userId)") {
-                            if let url = URL(string: "https://www.pixiv.net/users/\(auth.userId)") {
-                                openURL(url)
+                            if let url = URL(string: PixivUrls.userPage(auth.userId)) {
+                                WebBrowserPolicy.openExternal(url)
                             }
                         }
                         .preferenceClip(.single)
