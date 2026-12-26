@@ -1,8 +1,8 @@
 # PLAN：Pexiov for iOS 新增与改动代码审查修复清单
 
-> **文档状态**：Ready for Execution  
-> **基准提交**：`81c94cc`（`v2.2.0`）+ 当前工作区新增 18 个文件 / 改动 51 个文件（+3691 / −858）  
-> **当前基线**：`swift test --package-path Packages/PexiovCore` 通过（38 suites / 243 tests）；iOS Simulator 编译退出码 0（存在 4 处编译警告）  
+> **文档状态**：已全部执行并复核通过（2026-12-27）  
+> **基准提交**：`81c94cc`（`v2.2.0`）+ 首批 17 个功能提交（`66be854..c606178`）  
+> **当前基线**：`swift test` 256 条（39 suites）通过；`xcodebuild test` XCTest 95 条通过（0 Swift 编译警告）；真机无签名构建 BUILD SUCCEEDED  
 > **用途**：供后续开发者或 AI 编码模型按阶段勾选执行；每项任务均标注文件行号、根因、修复方案与验收标准。
 
 ---
@@ -24,35 +24,35 @@
 
 | 阶段 | 编号 | 优先级 | 模块 | 概要 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| Phase 1 | R1 | P0 | Network / Security | `ThrottledSession.coalesceKey` 补齐 `Cookie`，消除跨账号串扰 | `[ ]` |
-| Phase 1 | R2 | P0 | Auth / WebSession | 切号/登出同步清理 Web 会话、替换而非合并 Cookie、补 `sessionEpoch` | `[ ]` |
-| Phase 1 | R3 | P0 | WebSession | 校验 `https` + `isPixivDomain` + `path`，固定 `httpShouldHandleCookies = false` | `[ ]` |
-| Phase 1 | R4 | P0 | WebBrowser | 强制调用 `WebBrowserPolicy.shouldOpenInApp`，收紧域名与路径规则 | `[ ]` |
-| Phase 1 | R5 | P0 | Repository | `webGet` 在 `onlyR18` 模式下禁止 400/401/403 匿名重试 | `[ ]` |
-| Phase 1 | R6 | P0 | Storage / Auth | `NovelFavoritesStore` 按账号隔离、接入 `resetAccount()`、串行同步并防静默覆盖 | `[ ]` |
-| Phase 1 | R7 | P0 | Privacy | 修正 `FeatureLog` 实际记录与隐私声明矛盾，清理导出临时文件 | `[ ]` |
-| Phase 2 | R8 | P0 | Build / Warnings | 修复 4 处编译警告（`WKNavigationDelegate`、`openExternal`、未使用 `raw`） | `[ ]` |
-| Phase 2 | R9 | P0 | Navigation | 修复全局 `\.openURL` 吞掉 `app-settings:` 等非 web 协议及劫持外跳浏览器 | `[ ]` |
-| Phase 2 | R10 | P0 | Gesture / MultiSelect | 修复 `FeedCard` 长按秒取消、`IllustCard`/`IllustTile` 吞点击与批量收藏无节流 | `[ ]` |
-| Phase 2 | R11 | P0 | Concurrency | 修复 `FeedViewModel`、`FanboxService`、`SearchScreen`、`LoginScreen` 竞态 | `[ ]` |
-| Phase 2 | R12 | P0 | NovelReader | 修复正文多页/映射插图点击失效 | `[ ]` |
-| Phase 3 | R13 | P1 | WebBrowser | 更新 `currentURL`、不重建 `WKWebView`、补 `dismantleUIView` 与 `about:blank` 处理 | `[ ]` |
-| Phase 3 | R14 | P1 | NovelReader | 翻译进度/完成时刷新已处于译文/双语模式的排版 | `[ ]` |
-| Phase 3 | R15 | P1 | ImageLoader / URL | 收紧 `fanbox` Referer 规则、`imageTasks` 键补 `referer`、校验 `next_url` 边界 | `[ ]` |
-| Phase 3 | R16 | P1 | Repository | 优化 `cloudWatchlist` 并发/取消/错误处理；修复 `searchNovelPage` 游标越权 | `[ ]` |
-| Phase 3 | R17 | P1 | Comments | `stampCache` 登出清理；修复翻页/回复竞态、`expandedReplies` 失步与状态卡死 | `[ ]` |
-| Phase 3 | R18 | P1 | FanboxScreens | `.task(id:)` 补 `auth.userId`、修复分页/翻译竞态与推荐/官方刷新问题 | `[ ]` |
-| Phase 3 | R19 | P1 | GifEncoder / Log / Storage | `GifEncoder` 加 `autoreleasepool` + 临时文件；日志异步轮转；书签全局上限 | `[ ]` |
-| Phase 3 | R20 | P1 | Core / Translate / UI | `Fanbox.swift` 解析边界、`GoogleTranslate` 分块、`MultiSelectState` 渲染副作用 | `[ ]` |
-| Phase 3 | R21 | P1 | Screens | `Detail` / `User` / `Favorites` / `Search` / `ImageViewer` / `SettingsPage` 竞态与状态修复 | `[ ]` |
-| Phase 4 | R22 | P2 | Perf / Polish / I18n | Formatter 复用、`AsyncImage` 替换、无障碍语义、`I18n.f`、`scrollOffset`、去重触发 | `[ ]` |
-| Phase 4 | R23 | P2 | Docs / Tests | 移除 `README.md` 过期参数，补齐新模块单测并拆分 `FanboxTests` | `[ ]` |
+| Phase 1 | R1 | P0 | Network / Security | `ThrottledSession.coalesceKey` 补齐 `Cookie`，消除跨账号串扰 | `[x]` |
+| Phase 1 | R2 | P0 | Auth / WebSession | 切号/登出同步清理 Web 会话、替换而非合并 Cookie、补 `sessionEpoch` | `[x]` |
+| Phase 1 | R3 | P0 | WebSession | 校验 `https` + `isPixivDomain` + `path`，固定 `httpShouldHandleCookies = false` | `[x]` |
+| Phase 1 | R4 | P0 | WebBrowser | 强制调用 `WebBrowserPolicy.shouldOpenInApp`，收紧域名与路径规则 | `[x]` |
+| Phase 1 | R5 | P0 | Repository | `webGet` 在 `onlyR18` 模式下禁止 400/401/403 匿名重试 | `[x]` |
+| Phase 1 | R6 | P0 | Storage / Auth | `NovelFavoritesStore` 按账号隔离、接入 `resetAccount()`、串行同步并防静默覆盖 | `[x]` |
+| Phase 1 | R7 | P0 | Privacy | 修正 `FeatureLog` 实际记录与隐私声明矛盾，清理导出临时文件 | `[x]` |
+| Phase 2 | R8 | P0 | Build / Warnings | 修复 4 处编译警告（`WKNavigationDelegate`、`openExternal`、未使用 `raw`） | `[x]` |
+| Phase 2 | R9 | P0 | Navigation | 修复全局 `\.openURL` 吞掉 `app-settings:` 等非 web 协议及劫持外跳浏览器 | `[x]` |
+| Phase 2 | R10 | P0 | Gesture / MultiSelect | 修复 `FeedCard` 长按秒取消、`IllustCard`/`IllustTile` 吞点击与批量收藏无节流 | `[x]` |
+| Phase 2 | R11 | P0 | Concurrency | 修复 `FeedViewModel`、`FanboxService`、`SearchScreen`、`LoginScreen` 竞态 | `[x]` |
+| Phase 2 | R12 | P0 | NovelReader | 修复正文多页/映射插图点击失效 | `[x]` |
+| Phase 3 | R13 | P1 | WebBrowser | 更新 `currentURL`、不重建 `WKWebView`、补 `dismantleUIView` 与 `about:blank` 处理 | `[x]` |
+| Phase 3 | R14 | P1 | NovelReader | 翻译进度/完成时刷新已处于译文/双语模式的排版 | `[x]` |
+| Phase 3 | R15 | P1 | ImageLoader / URL | 收紧 `fanbox` Referer 规则、`imageTasks` 键补 `referer`、校验 `next_url` 边界 | `[x]` |
+| Phase 3 | R16 | P1 | Repository | 优化 `cloudWatchlist` 并发/取消/错误处理；修复 `searchNovelPage` 游标越权 | `[x]` |
+| Phase 3 | R17 | P1 | Comments | `stampCache` 登出清理；修复翻页/回复竞态、`expandedReplies` 失步与状态卡死 | `[x]` |
+| Phase 3 | R18 | P1 | FanboxScreens | `.task(id:)` 补 `auth.userId`、修复分页/翻译竞态与推荐/官方刷新问题 | `[x]` |
+| Phase 3 | R19 | P1 | GifEncoder / Log / Storage | `GifEncoder` 加 `autoreleasepool` + 临时文件；日志异步轮转；书签全局上限 | `[x]` |
+| Phase 3 | R20 | P1 | Core / Translate / UI | `Fanbox.swift` 解析边界、`GoogleTranslate` 分块、`MultiSelectState` 渲染副作用 | `[x]` |
+| Phase 3 | R21 | P1 | Screens | `Detail` / `User` / `Favorites` / `Search` / `ImageViewer` / `SettingsPage` 竞态与状态修复 | `[x]` |
+| Phase 4 | R22 | P2 | Perf / Polish / I18n | Formatter 复用、`AsyncImage` 替换、无障碍语义、`I18n.f`、`scrollOffset`、去重触发 | `[x]` |
+| Phase 4 | R23 | P2 | Docs / Tests | 移除 `README.md` 过期参数，补齐新模块单测并拆分 `FanboxTests` | `[x]` |
 
 ---
 
 ## 3. Phase 1：安全、Cookie 与多账号隔离（P0，建议最先完成）
 
-### - [ ] R1：`ThrottledSession.coalesceKey` 漏掉 `Cookie`（跨账号串扰）
+### - [x] R1：`ThrottledSession.coalesceKey` 漏掉 `Cookie`（跨账号串扰）
 - **定位**：
   - `Packages/PexiovCore/Sources/PexiovCore/RequestThrottle.swift:507-517`
   - `Pexiov/Services/PixivWebSession.swift:50, 179-203`
@@ -60,7 +60,7 @@
 - **方案**：在 `coalesceKey` 中加入 `Cookie` 头（或其哈希），或在构造 `AppHTTP.webSession` 时显式传 `coalesce: false`。
 - **验收**：在 `ThrottledSessionTests` 新增用例：同 URL 不同 `Cookie` 的并发 GET 不发生合并。
 
-### - [ ] R2：切号/登出 Web Cookie 与 CSRF 清理及 `sessionEpoch`
+### - [x] R2：切号/登出 Web Cookie 与 CSRF 清理及 `sessionEpoch`
 - **定位**：
   - `Pexiov/Services/AuthManager.swift:265-291, 318-389`
   - `Pexiov/Services/PixivWebSession.swift:100-175, 213-259`
@@ -75,7 +75,7 @@
   - 区分 HTTP 401/403（登录失效）与超时/断网/429/5xx（临时错误）。
 - **验收**：切号/登出后不会沿用旧账号 Cookie 或 CSRF；弱网/429 不再误报网页登录过期。
 
-### - [ ] R3：`PixivWebSession` URL/scheme/path 校验与 CookieJar 隔离
+### - [x] R3：`PixivWebSession` URL/scheme/path 校验与 CookieJar 隔离
 - **定位**：
   - `Pexiov/Services/PixivWebSession.swift:42-48, 70-79, 88, 179-204, 293-303`
 - **问题**：
@@ -92,7 +92,7 @@
   - `submit` 校验 `path.hasPrefix("/") && !path.hasPrefix("//")`。
 - **验收**：非 https / 非 pixiv 域 / `evilpixiv.net` / `//evil.com` 均被拒绝。
 
-### - [ ] R4：`WebBrowserScreen` 绕过白名单与 `WebBrowserPolicy` 规则收紧
+### - [x] R4：`WebBrowserScreen` 绕过白名单与 `WebBrowserPolicy` 规则收紧
 - **定位**：
   - `Pexiov/Screens/WebBrowserScreen.swift:170-182, 198-204`
   - `Pexiov/Services/WebBrowserPolicy.swift:8-48`
@@ -107,14 +107,14 @@
   - `isExternalAction` 改用精确子域与路径段匹配，补齐 `login` / `auth` / `pay` 等认证支付域。
 - **验收**：内置浏览器内点击第三方链接自动外跳；`/tags/plans` 等正常标签页不被误拦截；`evilpixiv.net` 不触发 Cookie 同步。
 
-### - [ ] R5：`webGet` 禁止在 `onlyR18` 模式下剥离 Cookie 匿名重试
+### - [x] R5：`webGet` 禁止在 `onlyR18` 模式下剥离 Cookie 匿名重试
 - **定位**：
   - `Pexiov/Services/PixivRepository.swift:691-719, 827, 854`
 - **问题**：Cookie 失效返回 400/401/403 时 `webGet` 去掉 `Cookie` 匿名重试，绕过 `onlyR18` 必须登录的保护。
 - **方案**：给 `webGet` 增加 `allowAnonymousRetry: Bool = true` 参数，并校验 `isPixivDomain` 后再附加 `Cookie`；在 `searchWeb` / `searchNovelWeb` 的 `onlyR18 == true` 分支传入 `false`。
 - **验收**：`onlyR18` 搜索在 Cookie 过期时直接抛出登录过期错误，不再匿名重试。
 
-### - [ ] R6：`NovelFavoritesStore` 多账号隔离与持久化安全
+### - [x] R6：`NovelFavoritesStore` 多账号隔离与持久化安全
 - **定位**：
   - `Pexiov/Services/NovelFavoritesStore.swift:6-55`
   - `Pexiov/App/PexiovApp.swift:74-86`
@@ -125,7 +125,7 @@
   - 写入前剥离大字段并限制总数，迁至 Application Support 原子 JSON 文件；解码失败记日志并备份原文件而非直接覆盖。
 - **验收**：切换账号后小说收藏隔离干净；快速连点收藏/取消不乱序；远端失败有提示或回滚。
 
-### - [ ] R7：`FeatureLog` 隐私脱敏与临时文件清理
+### - [x] R7：`FeatureLog` 隐私脱敏与临时文件清理
 - **定位**：
   - `Pexiov/Screens/FeatureLogScreen.swift:47, 72`
   - `Pexiov/Services/AppRouter.swift:110, 115, 117, 129`
@@ -139,7 +139,7 @@
 
 ## 4. Phase 2：编译警告、显性回归与核心并发竞态（P0）
 
-### - [ ] R8：清零 4 处新增编译警告
+### - [x] R8：清零 4 处新增编译警告
 - **定位**：
   - `Pexiov/Screens/LoginScreen.swift:252-256`
   - `Pexiov/Screens/WebBrowserScreen.swift:185-189`
@@ -151,7 +151,7 @@
   - 删除或使用 `PixivWebSession.swift:332` 的未使用变量 `raw`。
 - **验收**：Simulator 构建不再出现上述 4 条警告。
 
-### - [ ] R9：修复全局 `\.openURL` 覆盖副作用
+### - [x] R9：修复全局 `\.openURL` 覆盖副作用
 - **定位**：
   - `Pexiov/App/PexiovApp.swift:65-68`
   - `Pexiov/Screens/NotifyScreen.swift:50-51`
@@ -162,7 +162,7 @@
 - **方案**：`OpenURLAction` 中对非 `http`/`https` URL 返回 `.systemAction`；显式“在浏览器打开”按钮直接调用 `WebBrowserPolicy.openExternal(url)`。
 - **验收**：`NotifyScreen` 可正常打开系统设置；详情/作者/小说页“在浏览器打开”跳 Safari。
 
-### - [ ] R10：修复多选长按手势回归与批量操作
+### - [x] R10：修复多选长按手势回归与批量操作
 - **定位**：
   - `Pexiov/Screens/FeedScreen.swift:854-863, 921-927`
   - `Pexiov/Components/IllustCard.swift:20, 120-133`
@@ -175,7 +175,7 @@
   - `FavoritesStore` 提供批量收藏/取消方法（合并写盘 + 限流/队列同步），`MultiSelectOverlay` 展示真实成功/跳过/失败统计。
 - **验收**：1 列/2 列长按均可稳定选中 1 项且下一次点击正常响应；批量操作 30+ 项不爆发并发 429。
 
-### - [ ] R11：修复核心异步并发竞态
+### - [x] R11：修复核心异步并发竞态
 - **`FeedViewModel`**（`Pexiov/Services/FeedViewModel.swift:167-239`）：
   - 增加请求 token/UUID；`Task.isCancelled || owner != account` 时在 `do` 和 `catch` 都直接 `return`，**不得**清空新请求的 loading 或置 `followNovelsEnd = true`。
   - `reset: true` 真实失败时暴露错误状态而非 `followNovelsEnd = true`。
@@ -189,7 +189,7 @@
   - 重新网页登录时清旧 Cookie（或依赖 R2 替换逻辑），避免共享 `codeVerifier` 与旧 Cookie 冲突。
 - **验收**：快速切 tab/切号/重搜/滚底翻页/切换登录方式均不串数据、不卡 loading。
 
-### - [ ] R12：修复小说正文插图点击失效
+### - [x] R12：修复小说正文插图点击失效
 - **定位**：
   - `Pexiov/Services/NovelTextLayout.swift:454, 466`
   - `Pexiov/Services/NovelReaderModel.swift:388-401`
@@ -201,15 +201,15 @@
 
 ## 5. Phase 3：稳定性、生命周期与分页完善（P1）
 
-### - [ ] R13：`WebBrowserScreen` 状态与生命周期
+### - [x] R13：`WebBrowserScreen` 状态与生命周期
 - **定位**：`Pexiov/Screens/WebBrowserScreen.swift:16-158, 171-177`
 - **方案**：通过 `onURLChange` 在 `didCommit`/`didFinish` 更新 `currentURL`（防 `lastURL` 重复 load）；去掉 `.id(reloadToken)` 改用 coordinator 调 `webView.reload()`；实现 `dismantleUIView` 调用 `stopLoading()` 并置空 delegate；放行 `about:blank`（继续拦 `javascript:`/`data:`/`blob:`），明确处理非 web scheme；补充下载策略。
 
-### - [ ] R14：小说翻译进度/完成自动刷新排版
+### - [x] R14：小说翻译进度/完成自动刷新排版
 - **定位**：`Pexiov/Services/NovelReaderModel.swift:254-280, 364-370`、`Pexiov/Screens/NovelReaderScreen.swift:153-158, 1066-1079`
 - **方案**：增加 `translationRevision`（检查点/完成时自增），在 `NovelReaderScreen` 的 `.onChange` 与 `rebuildIfNeeded` 中观察该值。
 
-### - [ ] R15：`ImageLoader` Referer 收紧与合并键修正 + `next_url` 边界校验
+### - [x] R15：`ImageLoader` Referer 收紧与合并键修正 + `next_url` 边界校验
 - **定位**：
   - `Pexiov/Services/ImageLoader.swift:96-123, 175-182`
   - `Packages/PexiovCore/Sources/PexiovCore/PixivUrls.swift:101-128`
@@ -219,13 +219,13 @@
   - `imageTasks` 合并键补入 `referer`（与 `dataTasks` 一致）。
   - 所有 `next_url` 校验改用 `URLComponents`（`https` + exact host `app-api.pixiv.net` + exact path），同步补上 `searchBatch` 的校验。
 
-### - [ ] R16：`cloudWatchlist` 并发与取消、`searchNovelPage` 游标越权
+### - [x] R16：`cloudWatchlist` 并发与取消、`searchNovelPage` 游标越权
 - **定位**：`Pexiov/Services/PixivRepository.swift:229-279, 970`
 - **方案**：
   - `cloudWatchlist` 改为有界并发（4–6 路），取消时抛 `CancellationError`，失败项不再静默生成空白标题占位。
   - `searchNovelPage` 在 `sort == 0 && !premium` 时忽略/清空旧 `cursor`，防止绕过非会员分页限制。
 
-### - [ ] R17：`CommentsService` 与 `CommentsView` 收口
+### - [x] R17：`CommentsService` 与 `CommentsView` 收口
 - **定位**：
   - `Pexiov/Services/CommentsService.swift:10, 46-63`
   - `Pexiov/Screens/CommentsView.swift:131-146, 176-178, 305-370, 405, 464-468, 508-555, 769-855`
@@ -235,7 +235,7 @@
   - `loadStampsIfNeeded` / `sendText` / `sendStamp` / `deleteComment` 使用 `defer` 重置状态标志，避免取消后永久卡死；删除时加禁用态/进度提示。
   - 尊重 `comment.editable`；`InlineCommentsView` 按 `(novel, workId)` 过滤变更通知；加载第 2+ 页回复时不隐藏已有回复；auto-compose `sleep` 后检查取消；移除未使用的 `ScrollViewReader`。
 
-### - [ ] R18：`FanboxScreens` 多账号、分页与翻译修复
+### - [x] R18：`FanboxScreens` 多账号、分页与翻译修复
 - **定位**：`Pexiov/Screens/FanboxScreens.swift:80, 124, 252-274, 682, 734-765, 896-920, 995, 1292-1328, 1453-1455`
 - **方案**：
   - `FanboxHomeScreen` 与 `FanboxFollowingScreen` 的 `.task(id:)` 补入 `auth.userId`，切号清空旧状态。
@@ -244,7 +244,7 @@
   - `loadMoreRecommended` 失败回退 `limit` 或显示尾部错误；`followError` 在非空列表刷新失败时也给出非阻塞提示；`loadOfficial` 允许手动刷新。
   - `resolvedImage` 不再回退显示首图（缺失时展示占位）。
 
-### - [ ] R19：`GifEncoder`、`FeatureLogRecorder`、`NovelBookmarksStore` 资源与安全
+### - [x] R19：`GifEncoder`、`FeatureLogRecorder`、`NovelBookmarksStore` 资源与安全
 - **定位**：
   - `Pexiov/Services/GifEncoder.swift:15-55`
   - `Pexiov/Services/FeatureLogRecorder.swift:83-110, 153-183`
@@ -254,7 +254,7 @@
   - `FeatureLogRecorder` 写盘迁至后台串行队列/actor 并复用 `FileHandle`；增加文件大小上限与轮转保留；`recoverIfNeeded` 校验文件名（防 `/`、`..`）并截断至 `maxPreviewEntries`；`combinedLogURL()` 移出主线程。
   - `NovelBookmarksStore` 增加全局条数上限与摘录长度上限，迁出 `UserDefaults` 至原子 JSON 文件，解码失败记录日志并备份而非静默覆盖。
 
-### - [ ] R20：`Fanbox.swift` 解析、`GoogleTranslate` 分块、`MultiSelectState`
+### - [x] R20：`Fanbox.swift` 解析、`GoogleTranslate` 分块、`MultiSelectState`
 - **定位**：
   - `Packages/PexiovCore/Sources/PexiovCore/Fanbox.swift:353-363, 418-441, 483-505, 547, 706-785`
   - `Pexiov/Services/GoogleTranslate.swift:27-65, 84-107`
@@ -264,7 +264,7 @@
   - `GoogleTranslate`：区分硬拆与换行边界（硬拆段以 `""` 拼接）；纯空白分块直接透传；传播 `CancellationError` 并记录非 2xx 错误。
   - `MultiSelectState`：`selectedIllusts(from:)` 改为只读（不在 `body` 中修改 `cache`），在点击闭包内读取；列表变化时清理失效 ID。
 
-### - [ ] R21：其余页面并发、状态与 UX 修正
+### - [x] R21：其余页面并发、状态与 UX 修正
 - **`DetailScreen`**（`Pexiov/Screens/DetailScreen.swift:862-1117`）：保存并取消 `relatedTask` 与 `gifTask`，写入前校验 `illust.id`。
 - **`UserScreen`**（`Pexiov/Screens/UserScreen.swift:93-95, 173, 283-430`）：`load()` / 分页增加代数与取消检查；拆分 `illustLoadFailed` 与 `novelLoadFailed`，插画列表为空且失败时渲染重试按钮。
 - **`FavoritesScreen`**（`Pexiov/Screens/FavoritesScreen.swift:104-139, 284-303`）：切子 tab/标签时调 `selection.cancel()`；`novelRemoteLoading` 加取消/代币校验。
@@ -277,24 +277,24 @@
 
 ## 6. Phase 4：性能、细节打磨、文档与测试（P2）
 
-### - [ ] R22：性能、UI/UX 与本地化打磨
-- [ ] `FanboxComponents.swift:52-66`：静态复用 `ISO8601DateFormatter` / `DateFormatter`，不在 `body` 重复创建。
-- [ ] `FanboxService.swift:286-299`：静态复用 formatter，排序前预计算时间戳。
-- [ ] `NovelParsers.swift:56-60`：先强转再 `??`，避免 JSON `null`（`NSNull`）阻止回退到 `bodyObj`。
-- [ ] `Comments.swift:69-116`：`stampURL` 校验并编码 `stampId`；`parseStamps` 返回 trim 后结果；`parseComments` 对 `userName` 先 trim 再判空。
-- [ ] `SettingsStore.swift:134-137`：`init()` 补齐 `onlyR18` 与 `r18Enabled` 一致性修正。
-- [ ] `PixivWebSession.swift:360`：`parseWebUid` 补 `CFBooleanGetTypeID()`；抽离与 `CommentsService` 重复的错误映射 helper。
-- [ ] `CommentsView.swift:216-225, 741-751`：表情图改用 `RemoteImage`（复用 Referer 与缓存）。
-- [ ] `FanboxScreens.swift:56, 391, 557, 842, 981, 1086`：接入 `trackScrollOffset` 驱动 `DetailTopBar`。
-- [ ] `NovelReaderScreen.swift:731`：`I18n.t("第 \(...) 节")` 改为 `I18n.f("第 {0} 节", ...)`；按需确认单节多书签需求。
-- [ ] `IllustCard.swift:55-134`：补 `.accessibilityAddTraits(.isButton)`。
-- [ ] `PexiovApp.swift:74-86`：合并 `isLoggedIn` 与 `userId` 的两个 `.onChange`，消除启动/切号重复触发 `refreshState()` 与 `resetAccount()`。
-- [ ] `MultiSelect.swift:162`：统一用 `I18n.f(...)` 格式化计数文案。
+### - [x] R22：性能、UI/UX 与本地化打磨
+- [x] `FanboxComponents.swift:52-66`：静态复用 `ISO8601DateFormatter` / `DateFormatter`，不在 `body` 重复创建。
+- [x] `FanboxService.swift:286-299`：静态复用 formatter，排序前预计算时间戳。
+- [x] `NovelParsers.swift:56-60`：先强转再 `??`，避免 JSON `null`（`NSNull`）阻止回退到 `bodyObj`。
+- [x] `Comments.swift:69-116`：`stampURL` 校验并编码 `stampId`；`parseStamps` 返回 trim 后结果；`parseComments` 对 `userName` 先 trim 再判空。
+- [x] `SettingsStore.swift:134-137`：`init()` 补齐 `onlyR18` 与 `r18Enabled` 一致性修正。
+- [x] `PixivWebSession.swift:360`：`parseWebUid` 补 `CFBooleanGetTypeID()`；抽离与 `CommentsService` 重复的错误映射 helper。
+- [x] `CommentsView.swift:216-225, 741-751`：表情图改用 `RemoteImage`（复用 Referer 与缓存）。
+- [x] `FanboxScreens.swift:56, 391, 557, 842, 981, 1086`：接入 `trackScrollOffset` 驱动 `DetailTopBar`。
+- [x] `NovelReaderScreen.swift:731`：`I18n.t("第 \(...) 节")` 改为 `I18n.f("第 {0} 节", ...)`；按需确认单节多书签需求。
+- [x] `IllustCard.swift:55-134`：补 `.accessibilityAddTraits(.isButton)`。
+- [x] `PexiovApp.swift:74-86`：合并 `isLoggedIn` 与 `userId` 的两个 `.onChange`，消除启动/切号重复触发 `refreshState()` 与 `resetAccount()`。
+- [x] `MultiSelect.swift:162`：统一用 `I18n.f(...)` 格式化计数文案。
 
-### - [ ] R23：文档与测试补齐
-- [ ] `README.md:184`：移除代码已不支持的 `-pexiovReaderTOC YES`（或补回实现）。
-- [ ] `Packages/PexiovCore/Tests/PexiovCoreTests/FanboxTests.swift:159-208`：将混入的 `NovelParsers` / `PixivUrls` 用例移回对应测试文件。
-- [ ] 补齐单元测试覆盖：
+### - [x] R23：文档与测试补齐
+- [x] `README.md:184`：移除代码已不支持的 `-pexiovReaderTOC YES`（或补回实现）。
+- [x] `Packages/PexiovCore/Tests/PexiovCoreTests/FanboxTests.swift:159-208`：将混入的 `NovelParsers` / `PixivUrls` 用例移回对应测试文件。
+- [x] 补齐单元测试覆盖：
   - `ThrottledSessionTests`：不同 `Cookie` 不合并。
   - `CommentParsers`（含 `stampURL` 编码、`userName` trim、异常 JSON）。
   - `FanboxLink.parse`（多级子域、Unicode 数字、`/plans`、`http://`、非法 ID）与 `FanboxParsers`（空/`null` 响应、`parseEmbed` 实体与属性边界、`sort` 编码、URL scheme 过滤）。
@@ -321,3 +321,18 @@ xcodebuild -scheme Pexiov -destination 'generic/platform=iOS Simulator' build
 # 4. iOS Simulator 测试
 xcodebuild test -scheme Pexiov -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
+
+---
+
+## 8. 复核与验收记录（2026-12-27）
+
+- 逐项对照源码核实 R1–R23：R1–R8、R10–R23 原代码已实现；R9 剩一处遗漏（`AccountScreen`「在浏览器打开账号主页」仍走全局 `openURL` 进内置浏览器），本轮已改为 `WebBrowserPolicy.openExternal`。
+- 复核中额外发现并修复了 3 个真实状态/竞态缺陷（均已补单测）：
+  1. `PixivWebSession.invalidateAuth()` 原先递增 `sessionEpoch`：写接口 CSRF 失效重试会让并发在途只读请求被误判「登录状态已更新」而失败；现只清 CSRF 缓存、不动会话世代号。
+  2. `WebFailureMapping.generic` 未把 HTTP 401 判为登录失效（无 message 或 HTML 401 时不触发 CSRF 重试）；现 401 与登录文案一并归入 `needLogin = true`。
+  3. `FavoritesStore` 在途任务表只按作品 id 索引：切号后旧任务收尾会误删同 id 新任务的 `pendingTasks`/`pendingIDs`；现按任务 UUID token 归属清理，`mayHaveChanged` 也只在云端写成功后置位。
+- 新增测试与测试接缝（生产默认参数不变）：
+  - `PexiovTests/ServiceStateMachineTests.swift`（13 条）：令牌续期单飞 / 登出或新登录后在途续期与换码结果被丢弃 / `invalid_grant` 登出；网页 Cookie 过滤 / 401 vs 429·5xx·断网分类 / 401 CSRF 强刷重试一次 / 非 JSON 200 不当成功 / `invalidateAuth` 不打断并发只读；收藏失败保留本地与重试 / 取消失败保留本地 / 切号旧任务不误删新任务跟踪状态。
+  - Core 新增 `parseIsFollowing` 与网页页面 URL 构造器单测；`isFollowing` 不再用正则解析 JSON，硬编码 pixiv 页面地址收口到 `PixivUrls`，`UpdateChecker` 改走 `AppHTTP.webPageSession`。
+- 超大 UI 文件纯结构拆分（无行为改动）：`FanboxScreens.swift`（1616 行）拆为 `FanboxScreens.swift`（首页/关注，472 行）、`FanboxDiscoveryScreens.swift`（搜索/标签，376 行）、`FanboxCreatorAndPostScreens.swift`（创作者/投稿详情，774 行）；`CommentsView.swift`（940 行）拆为 `CommentsView.swift`（内嵌评论与通知，172 行）、`CommentsComponents.swift`（评论行，114 行）、`CommentsScreen.swift`（列表状态与完整评论页，658 行）。
+- 验证结果：`swift test`（Packages/PexiovCore）256 条 / 39 suites 通过；`xcodebuild test`（iPhone 17，iOS 27.3）XCTest 95 条通过、0 失败、0 Swift 编译警告；`generic/platform=iOS` 无签名构建 BUILD SUCCEEDED；模拟器 `-pexiovInitialRoute settings` / `fanbox` 启动冒烟正常。
