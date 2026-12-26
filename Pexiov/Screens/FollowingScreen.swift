@@ -7,6 +7,7 @@ struct FollowingScreen: View {
     @EnvironmentObject private var router: AppRouter
     @ObservedObject private var auth = AuthManager.shared
     @ObservedObject private var mutes = MuteStore.shared
+    @ObservedObject private var settings = SettingsStore.shared
     @Environment(\.pexiovColors) private var colors
 
     @State private var selected = 0
@@ -82,11 +83,13 @@ struct FollowingScreen: View {
             retryView
         } else {
             ForEach(authors, id: \.user.userId) { author in
-                FollowingCard(author: author) {
+                FollowingCard(author: author, onOpenUser: {
                     router.push(.user(author.user.userId))
-                } onOpenWork: { work in
+                }, onOpenSettings: {
+                    router.push(.settings)
+                }, onOpenWork: { work in
                     router.pushDetail(work)
-                }
+                })
             }
             tail
         }
@@ -190,13 +193,16 @@ struct FollowingScreen: View {
 private struct FollowingCard: View {
     let author: FollowedAuthor
     let onOpenUser: () -> Void
+    let onOpenSettings: () -> Void
     let onOpenWork: (Illust) -> Void
 
     @Environment(\.pexiovColors) private var colors
 
     var body: some View {
         let user = author.user
-        let works = ContentFilter.visible(author.works).prefix(3)
+        let works = Array(ContentFilter.visible(author.works).prefix(3))
+        let totalPreviewCount = min(author.works.count, 3)
+        let hiddenCount = max(0, totalPreviewCount - works.count)
         NexioCard(cornerRadius: 20, padding: 12) {
             VStack(alignment: .leading, spacing: 12) {
                 Button {
@@ -240,7 +246,8 @@ private struct FollowingCard: View {
                 .buttonStyle(.plain)
 
                 if !works.isEmpty {
-                    let items = Array(works)
+                    let items = works
+                    let hiddenSlots = min(hiddenCount, max(0, 3 - items.count))
                     // 每格尺寸由透明的 1:1 Color.clear 占位撑出，图片只放在 overlay 里：
                     // RemoteImage 在 .fill 下会按原图比例上报超出提议尺寸的大小，
                     // 且加载前后上报尺寸不同；若让它直接参与 HStack 分配宽度会把整行撑爆溢出屏幕。
@@ -263,12 +270,53 @@ private struct FollowingCard: View {
                                             .clipped()
                                         }
                                         .buttonStyle(.plain)
+                                    } else if index < items.count + hiddenSlots {
+                                        Button {
+                                            Haptics.shared.impact(.light)
+                                            onOpenSettings()
+                                        } label: {
+                                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                                .fill(colors.surfaceVariant)
+                                                .overlay {
+                                                    Image(systemName: "eye.slash")
+                                                        .font(.system(size: 16, weight: .medium))
+                                                        .foregroundStyle(colors.onSurfaceVariant)
+                                                }
+                                        }
+                                        .buttonStyle(.plain)
+                                        .accessibilityLabel(I18n.t("作品已被当前设置过滤"))
                                     }
                                 }
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                                 .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                         }
                     }
+                } else if hiddenCount > 0 {
+                    Button {
+                        Haptics.shared.impact(.light)
+                        onOpenSettings()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "eye.slash")
+                                .font(.system(size: 13, weight: .medium))
+                            Text(I18n.t("作品已被当前设置过滤"))
+                                .font(.system(size: 12.5))
+                            Spacer(minLength: 0)
+                            Text(I18n.t("去设置"))
+                                .font(.system(size: 12))
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10, weight: .semibold))
+                        }
+                        .foregroundStyle(colors.onSurfaceVariant)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 12)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .background(
+                            colors.surfaceVariant,
+                            in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        )
+                    }
+                    .buttonStyle(.plain)
                 }
             }
         }

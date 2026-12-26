@@ -10,11 +10,25 @@ final class FeedViewModel: ObservableObject {
     @Published private(set) var refreshing = false
     @Published private(set) var loadingMore = false
     @Published private(set) var failedOffset: Int?
+    @Published private(set) var loadError: String?
     @Published private(set) var manualMore = false
     /// 0 关注者 / 1 追更列表 / 2 好P友 / 3 最新。
     @Published private(set) var tab = 0
+    @Published private(set) var followTab = 0
     @Published private(set) var mypixivTab = 0
     @Published private(set) var newTab = 0
+
+    @Published private(set) var followNovels: [Novel] = []
+    @Published private(set) var followNovelsLoading = false
+    @Published private(set) var followNovelsLoadingMore = false
+    @Published private(set) var followNovelsEnd = false
+    @Published private(set) var followNovelsLoaded = false
+    @Published private(set) var followNovelsError: String?
+
+    @Published private(set) var cloudWatch: [CloudWatchSeries] = []
+    @Published private(set) var cloudWatchLoaded = false
+    @Published private(set) var cloudWatchLoading = false
+    @Published private(set) var cloudWatchError: String?
 
     @Published private(set) var mypixivWorks: [Illust] = []
     @Published private(set) var mypixivWorksLoading = false
@@ -38,6 +52,10 @@ final class FeedViewModel: ObservableObject {
     @Published private(set) var newNovelsEnd = false
     @Published private(set) var newNovelsLoaded = false
 
+    private var followNovelsNext: String?
+    private var followNovelsJob: Task<Void, Never>?
+    private var followNovelsGeneration: UInt64 = 0
+    private var cloudWatchJob: Task<Void, Never>?
     private var mypixivWorksNext: String?
     private var mypixivNovelsNext: String?
     private var mypixivWorksJob: Task<Void, Never>?
@@ -64,18 +82,34 @@ final class FeedViewModel: ObservableObject {
         requestTask?.cancel()
         requestTask = nil
         active = false
+        followNovelsJob?.cancel()
+        cloudWatchJob?.cancel()
         mypixivWorksJob?.cancel()
         mypixivNovelsJob?.cancel()
         newWorksJob?.cancel()
         newNovelsJob?.cancel()
         page = nil
         failedOffset = nil
+        loadError = nil
         refreshing = false
         loadingMore = false
         manualMore = false
         tab = 0
+        followTab = 0
         mypixivTab = 0
         newTab = 0
+        followNovels = []
+        followNovelsNext = nil
+        followNovelsLoading = false
+        followNovelsLoadingMore = false
+        followNovelsEnd = false
+        followNovelsLoaded = false
+        followNovelsError = nil
+        followNovelsGeneration &+= 1
+        cloudWatch = []
+        cloudWatchLoaded = false
+        cloudWatchLoading = false
+        cloudWatchError = nil
         mypixivWorks = []
         mypixivWorksNext = nil
         mypixivWorksLoading = false
@@ -109,10 +143,121 @@ final class FeedViewModel: ObservableObject {
     func selectTab(_ index: Int) {
         tab = min(max(index, 0), 3)
         switch tab {
+        case 1: ensureCloudWatchLoaded()
         case 2: ensureMypixivLoaded()
         case 3: ensureNewLoaded()
         default: break
         }
+    }
+
+    func selectFollowTab(_ index: Int) {
+        followTab = min(max(index, 0), 1)
+        if followTab == 1 { ensureFollowNovelsLoaded() }
+    }
+
+    func ensureFollowNovelsLoaded() {
+        guard owner > 0, followTab == 1, !followNovelsLoaded, !followNovelsLoading else { return }
+        Task { await loadFollowNovels(reset: true) }
+    }
+
+    func loadMoreFollowNovels() {
+        guard owner > 0, followNovelsLoaded, !followNovelsLoading, !followNovelsLoadingMore,
+              !followNovelsEnd, followNovelsNext != nil else { return }
+        Task { await loadFollowNovels(reset: false) }
+    }
+
+    func refreshFollowNovelsAsync() async {
+        await loadFollowNovels(reset: true)
+    }
+
+    private func loadFollowNovels(reset: Bool) async {
+        let account = owner
+        guard account > 0 else { return }
+        if reset {
+            followNovelsGeneration &+= 1
+            followNovelsJob?.cancel()
+            followNovelsNext = nil
+            followNovelsEnd = false
+            followNovelsLoading = true
+            followNovelsLoadingMore = false
+            followNovelsError = nil
+        } else {
+            followNovelsLoadingMore = true
+            followNovelsError = nil
+        }
+        let generation = followNovelsGeneration
+        let cursor = reset ? nil : followNovelsNext
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let batch = try await PixivRepository.shared.followNovels(nextUrl: cursor)
+                guard !Task.isCancelled,
+                      self.owner == account,
+                      self.followNovelsGeneration == generation else { return }
+                if reset {
+                    self.followNovels = batch.items
+                } else {
+                    var seen = Set(self.followNovels.map(\.id))
+                    self.followNovels.append(contentsOf: batch.items.filter { seen.insert($0.id).inserted })
+                }
+                self.followNovelsLoaded = true
+                self.followNovelsNext = batch.nextUrl
+                self.followNovelsEnd = batch.nextUrl == nil
+                self.followNovelsError = nil
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled,
+                      self.owner == account,
+                      self.followNovelsGeneration == generation else { return }
+                self.followNovelsError = (error as? PixivWebError)?.message ?? ErrorText.of(error)
+                // 真实失败不伪装成「到底」；保留已有结果，展示错误状态供重试。
+            }
+            guard self.owner == account, self.followNovelsGeneration == generation else { return }
+            self.followNovelsLoading = false
+            self.followNovelsLoadingMore = false
+        }
+        followNovelsJob = task
+        await task.value
+    }
+
+    // MARK: - pixiv 云端追更
+
+    func ensureCloudWatchLoaded() {
+        guard owner > 0, !cloudWatchLoaded, !cloudWatchLoading else { return }
+        Task { await loadCloudWatch() }
+    }
+
+    func refreshCloudWatchAsync() async {
+        await loadCloudWatch()
+    }
+
+    private func loadCloudWatch() async {
+        let account = owner
+        guard account > 0 else { return }
+        cloudWatchJob?.cancel()
+        cloudWatchLoading = true
+        cloudWatchError = nil
+        cloudWatchJob = Task { @MainActor in
+            do {
+                let list = try await PixivRepository.shared.cloudWatchlist()
+                guard !Task.isCancelled, owner == account else {
+                    cloudWatchLoading = false
+                    return
+                }
+                cloudWatch = list
+                cloudWatchLoaded = true
+            } catch {
+                guard !Task.isCancelled, owner == account else {
+                    cloudWatchLoading = false
+                    return
+                }
+                cloudWatchError = (error as? PixivWebError)?.message ?? ErrorText.of(error)
+                cloudWatchLoaded = false
+            }
+            cloudWatchLoading = false
+        }
+        await cloudWatchJob?.value
     }
 
     func selectMypixivTab(_ index: Int) {
@@ -128,7 +273,11 @@ final class FeedViewModel: ObservableObject {
     func refreshCurrentAsync() async {
         switch tab {
         case 0:
-            await refreshAsync()
+            if followTab == 1 {
+                await refreshFollowNovelsAsync()
+            } else {
+                await refreshAsync()
+            }
         case 2:
             if mypixivTab == 0 {
                 mypixivWorksLoaded = false
@@ -382,6 +531,7 @@ final class FeedViewModel: ObservableObject {
         guard account > 0, account == currentOwner else { return }
         requestTask?.cancel()
         failedOffset = nil
+        loadError = nil
         refreshing = offset == 0 && page != nil
         loadingMore = offset > 0
         let id = UUID()
@@ -393,6 +543,7 @@ final class FeedViewModel: ObservableObject {
                 let result = try await FollowService.shared.feed(account: account, offset: offset)
                 try Task.checkCancellation()
                 guard self.owner == account else { return }
+                self.loadError = nil
                 if offset == 0 {
                     self.page = result
                     self.manualMore = false
@@ -407,6 +558,7 @@ final class FeedViewModel: ObservableObject {
             } catch {
                 if !Task.isCancelled, self.owner == account, account == self.currentOwner {
                     self.failedOffset = offset
+                    self.loadError = ErrorText.of(error)
                 }
             }
             if self.requestID == id {
