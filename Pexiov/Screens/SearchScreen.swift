@@ -38,6 +38,7 @@ struct SearchScreen: View {
     @State private var recommendedUsersEnd = false
     @State private var recommendedUsersNext: String?
     @State private var recommendedUsersTask: Task<Void, Never>?
+    @State private var recommendedUsersGeneration: UInt64 = 0
     @State private var didConsumePending = false
     @State private var searchTask: Task<Void, Never>?
     @State private var searchFieldFrame: CGRect = .zero
@@ -137,6 +138,9 @@ struct SearchScreen: View {
             selection.cancel()
             scheduleSuggestions()
         }
+        .onDisappear {
+            cancelAllTasks()
+        }
         .environment(\.pexiovZoomContext, ZoomContext.search)
         .task(id: "\(auth.isLoggedIn)-\(session.searchType)") {
             await loadTags()
@@ -145,8 +149,11 @@ struct SearchScreen: View {
             if session.searchType == 1, !session.searched, auth.isLoggedIn {
                 ensureRecommendedUsers()
             } else if session.searchType != 1 || !auth.isLoggedIn {
+                recommendedUsersGeneration &+= 1
                 recommendedUsersTask?.cancel()
+                recommendedUsersTask = nil
                 recommendedUsers = []
+                recommendedUsersLoading = false
                 recommendedUsersLoaded = false
                 recommendedUsersEnd = false
                 recommendedUsersNext = nil
@@ -831,9 +838,37 @@ struct SearchScreen: View {
         Task { await loadRecommendedUsers(reset: false) }
     }
 
+    private func cancelAllTasks() {
+        searchGeneration &+= 1
+        recommendedUsersGeneration &+= 1
+        searchTask?.cancel()
+        searchTask = nil
+        loadMoreTask?.cancel()
+        loadMoreTask = nil
+        tagFillTask?.cancel()
+        tagFillTask = nil
+        novelTagFillTask?.cancel()
+        novelTagFillTask = nil
+        recommendedUsersTask?.cancel()
+        recommendedUsersTask = nil
+        suggestionTask?.cancel()
+        suggestionTask = nil
+        tagInfoTask?.cancel()
+        tagInfoTask = nil
+        filterDismissTask?.cancel()
+        filterDismissTask = nil
+        loading = false
+        loadingMore = false
+        recommendedUsersLoading = false
+        filterClosing = false
+        showFilter = false
+        expandedFilterGroup = nil
+    }
+
     private func loadRecommendedUsers(reset: Bool) async {
         guard auth.isLoggedIn else { return }
         if reset {
+            recommendedUsersGeneration &+= 1
             recommendedUsersTask?.cancel()
             recommendedUsersNext = nil
             recommendedUsersEnd = false
@@ -842,23 +877,34 @@ struct SearchScreen: View {
         } else {
             recommendedUsersLoading = true
         }
+        let generation = recommendedUsersGeneration
         let cursor = reset ? nil : recommendedUsersNext
-        do {
-            let batch = try await repository.recommendedUsers(nextUrl: cursor)
-            if reset {
-                recommendedUsers = batch.items
-            } else {
-                var seen = Set(recommendedUsers.map(\.userId))
-                recommendedUsers.append(contentsOf: batch.items.filter { seen.insert($0.userId).inserted })
+        let repo = repository
+        let task = Task { @MainActor in
+            do {
+                let batch = try await repo.recommendedUsers(nextUrl: cursor)
+                guard !Task.isCancelled, generation == recommendedUsersGeneration, auth.isLoggedIn else { return }
+                if reset {
+                    recommendedUsers = batch.items
+                } else {
+                    var seen = Set(recommendedUsers.map(\.userId))
+                    recommendedUsers.append(contentsOf: batch.items.filter { seen.insert($0.userId).inserted })
+                }
+                recommendedUsersLoaded = true
+                recommendedUsersNext = batch.nextUrl
+                if batch.nextUrl == nil { recommendedUsersEnd = true }
+            } catch is CancellationError {
+                return
+            } catch {
+                guard !Task.isCancelled, generation == recommendedUsersGeneration, auth.isLoggedIn else { return }
+                recommendedUsersLoaded = true
+                recommendedUsersEnd = true
             }
-            recommendedUsersLoaded = true
-            recommendedUsersNext = batch.nextUrl
-            if batch.nextUrl == nil { recommendedUsersEnd = true }
-        } catch {
-            recommendedUsersLoaded = true
-            recommendedUsersEnd = true
+            guard generation == recommendedUsersGeneration else { return }
+            recommendedUsersLoading = false
         }
-        recommendedUsersLoading = false
+        recommendedUsersTask = task
+        await task.value
     }
 
     /// 首屏封面偶发被限流拉空：低并发逐张补图，谁先回来谁先显示。
