@@ -15,9 +15,12 @@ struct SearchScreen: View {
     @ObservedObject private var material = AppMaterialSettings.shared
     @ObservedObject private var mutes = MuteStore.shared
     @ObservedObject private var tagFavorites = TagFavorites.shared
+    @StateObject private var selection = MultiSelectState()
 
     @State private var loading = false
     @State private var loadingMore = false
+    @State private var searchGeneration: UInt64 = 0
+    @State private var loadMoreTask: Task<Void, Never>?
     @State private var showFilter = false
     @State private var filterClosing = false
     @State private var expandedFilterGroup: FilterMenuGroup?
@@ -53,20 +56,33 @@ struct SearchScreen: View {
         "Fate/GrandOrder", "女の子", "風景", "東方Project",
     ]
 
+    private var onlyR18Active: Bool {
+        auth.isLoggedIn && settings.onlyR18
+    }
+
     private var activeFilters: Int {
-        let thresholdCount = auth.isLoggedIn
-            ? (settings.minBookmarks > 0 ? 1 : 0) + (settings.minViews > 0 ? 1 : 0)
-            : 0
-        return thresholdCount + (settings.searchPeriod != SearchPeriod.all ? 1 : 0)
+        guard session.searchType != 1 else { return 0 }
+        var count = settings.searchPeriod != SearchPeriod.all ? 1 : 0
+        if onlyR18Active { count += 1 }
+        if session.searchType == 0 && auth.isLoggedIn {
+            if settings.minBookmarks > 0 { count += 1 }
+            if settings.minViews > 0 { count += 1 }
+        }
+        return count
     }
 
     /// 列表实际展示的结果：统一过 R-18 / R-18G / AI / 本地屏蔽过滤。
     private var shownResults: [Illust] {
-        ContentFilter.visible(session.results)
+        let visible = ContentFilter.visible(session.results)
+        guard onlyR18Active else { return visible }
+        return visible.filter { ContentFilter.rating(of: $0) >= 1 }
     }
 
     private var shownNovels: [Novel] {
-        session.novels.filter { ContentFilter.visible($0) }
+        session.novels.filter { novel in
+            guard ContentFilter.visible(novel) else { return false }
+            return !onlyR18Active || ContentFilter.rating(of: novel) >= 1
+        }
     }
 
     var body: some View {
@@ -89,6 +105,18 @@ struct SearchScreen: View {
         .overlay {
             filterOverlay
         }
+        .overlay {
+            if session.searchType == 0 {
+                MultiSelectOverlay(
+                    state: selection,
+                    allItems: shownResults,
+                    favoriteTitle: I18n.t("收藏"),
+                    onFavorite: { await MultiSelectActions.favorite($0) },
+                    onDownload: { await MultiSelectActions.download($0) },
+                    bottomInset: 20
+                )
+            }
+        }
         .onPreferenceChange(FilterButtonFrameKey.self) { frame in
             filterButtonFrame = frame
         }
@@ -106,6 +134,7 @@ struct SearchScreen: View {
             }
         }
         .onChange(of: session.searchType) { _, _ in
+            selection.cancel()
             scheduleSuggestions()
         }
         .environment(\.pexiovZoomContext, ZoomContext.search)
@@ -214,6 +243,7 @@ struct SearchScreen: View {
 
                 Button {
                     closeFilterMenu()
+                    selection.cancel()
                     session.query = ""
                     session.resetResults()
                     searchFocused = false
@@ -251,7 +281,7 @@ struct SearchScreen: View {
                         }
                     }
                 )
-                if session.searchType == 0 {
+                if session.searchType == 0 || session.searchType == 2 {
                     filterButton
                 }
             }
@@ -334,7 +364,9 @@ struct SearchScreen: View {
                     minBookmarks: settings.minBookmarks,
                     minViews: settings.minViews,
                     period: settings.searchPeriod,
+                    onlyR18: settings.onlyR18,
                     isLoggedIn: auth.isLoggedIn,
+                    isNovel: session.searchType == 2,
                     availableHeight: available,
                     expanded: $expandedFilterGroup,
                     onSort: { value in
@@ -348,6 +380,9 @@ struct SearchScreen: View {
                     },
                     onPeriod: { value in
                         applyFilterChange { settings.updateSearchPeriod(value) }
+                    },
+                    onOnlyR18: { value in
+                        applyFilterChange { settings.updateOnlyR18(value) }
                     },
                     onRefresh: {
                         refreshResults()
@@ -385,6 +420,7 @@ struct SearchScreen: View {
 
     /// 点选筛选项立即生效：写设置、关菜单、重搜当前关键词。
     private func applyFilterChange(_ change: () -> Void) {
+        selection.cancel()
         closeFilterMenu()
         change()
         if session.searched && !session.lastQuery.isEmpty {
@@ -470,10 +506,27 @@ struct SearchScreen: View {
             } else {
                 ScrollView(showsIndicators: false) {
                     LazyVStack(spacing: 10) {
-                        ForEach(shownNovels) { novel in
+                        ForEach(Array(shownNovels.enumerated()), id: \.element.id) { index, novel in
                             NovelCard(novel: novel) {
                                 router.push(.novel(novel))
                             }
+                            .onAppear {
+                                if index >= shownNovels.count - 3 { loadMore() }
+                            }
+                        }
+                        if loadingMore {
+                            ProgressView().padding(16)
+                        } else if !session.endReached {
+                            FlatTextButton(text: I18n.t("加载更多")) {
+                                loadMore()
+                            }
+                            .padding(.vertical, 8)
+                        } else {
+                            Text(novelEndText)
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(colors.onSurfaceVariant)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(16)
                         }
                     }
                     .padding(.horizontal, 16)
@@ -527,6 +580,11 @@ struct SearchScreen: View {
     }
 
     private var endText: String {
+        if onlyR18Active {
+            if settings.searchSort == 1 { return I18n.t("已按 R-18 · 最新排序加载到底") }
+            if settings.searchSort == 2 { return I18n.t("已按 R-18 · 最早排序加载到底") }
+            return I18n.t("已按网页端 R-18 筛选加载到底")
+        }
         switch settings.searchSort {
         case 1: return I18n.t("已按最新排序加载到底")
         case 2: return I18n.t("已按最早排序加载到底")
@@ -535,6 +593,23 @@ struct SearchScreen: View {
         if !auth.isLoggedIn { return I18n.t("到底啦") }
         if auth.isPremium { return I18n.t("已加载全部热度结果") }
         return I18n.t("热度前 30 条已加载完 · 会员可看全部")
+    }
+
+    private var novelEndText: String {
+        if onlyR18Active {
+            if settings.searchSort == 1 { return I18n.t("已按 R-18 · 最新排序加载到底") }
+            if settings.searchSort == 2 { return I18n.t("已按 R-18 · 最早排序加载到底") }
+            return I18n.t("已按网页端 R-18 筛选加载到底")
+        }
+        switch settings.searchSort {
+        case 1: return I18n.t("已按最新排序加载到底")
+        case 2: return I18n.t("已按最早排序加载到底")
+        default: break
+        }
+        if auth.isLoggedIn && !auth.isPremium && settings.searchSort == 0 {
+            return I18n.t("热度前 30 条已加载完 · 会员可看全部")
+        }
+        return I18n.t("到底啦")
     }
 
     @ViewBuilder
@@ -552,9 +627,20 @@ struct SearchScreen: View {
                     )
                 }
                 if columns <= 1 {
-                    ForEach(Array(items.enumerated()), id: \.offset) { index, illust in
-                        IllustCard(illust: illust, showRank: false, showBookmarks: true) {
-                            router.pushDetail(illust, sourceContext: ZoomContext.search)
+                    ForEach(Array(items.enumerated()), id: \.element.id) { index, illust in
+                        IllustCard(
+                            illust: illust,
+                            showRank: false,
+                            showBookmarks: true,
+                            selectionMode: selection.editing,
+                            isSelected: selection.selectedIds.contains(illust.id),
+                            onLongPress: { selection.begin(illust) }
+                        ) {
+                            if selection.editing {
+                                selection.toggle(illust)
+                            } else {
+                                router.pushDetail(illust, sourceContext: ZoomContext.search)
+                            }
                         }
                         .onAppear {
                             if index >= items.count - 3 {
@@ -571,8 +657,17 @@ struct SearchScreen: View {
                         spacing: 10,
                         rowScale: settings.gridRowScale
                     ) { illust in
-                        IllustTile(illust: illust) {
-                            router.pushDetail(illust, sourceContext: ZoomContext.search)
+                        IllustTile(
+                            illust: illust,
+                            selectionMode: selection.editing,
+                            isSelected: selection.selectedIds.contains(illust.id),
+                            onLongPress: { selection.begin(illust) }
+                        ) {
+                            if selection.editing {
+                                selection.toggle(illust)
+                            } else {
+                                router.pushDetail(illust, sourceContext: ZoomContext.search)
+                            }
                         }
                         .onAppear {
                             guard let index = items.firstIndex(where: { $0.id == illust.id }) else { return }
@@ -964,9 +1059,17 @@ struct SearchScreen: View {
     }
 
     private func doSearch(_ word: String) {
-        if loading { return }
         let w = word.trimmingCharacters(in: .whitespacesAndNewlines)
         if w.isEmpty { return }
+        searchGeneration &+= 1
+        let generation = searchGeneration
+        searchTask?.cancel()
+        searchTask = nil
+        loadMoreTask?.cancel()
+        loadMoreTask = nil
+        loading = false
+        loadingMore = false
+        selection.cancel()
         searchFocused = false
         clearSuggestions()
         if showFilter || expandedFilterGroup != nil {
@@ -979,6 +1082,7 @@ struct SearchScreen: View {
             session.lastQuery = w
             session.searched = true
             session.results = []
+            session.novels = []
             session.error = I18n.t("请输入关键词，或用 #标签 搜索")
             return
         }
@@ -996,9 +1100,9 @@ struct SearchScreen: View {
            only.count >= 6,
            only.allSatisfy({ $0.isNumber }) {
             loading = true
-            searchTask?.cancel()
-            searchTask = Task {
+            searchTask = Task { @MainActor in
                 let illust = await repository.illustDetail(id: Int64(only) ?? 0)
+                guard !Task.isCancelled, generation == searchGeneration else { return }
                 loading = false
                 if let illust {
                     router.pushDetail(illust)
@@ -1009,6 +1113,7 @@ struct SearchScreen: View {
             return
         }
         history.add(w)
+        FeatureLogRecorder.shared.record("搜索", detail: "type=\(session.searchType)")
         session.lastQuery = w
         if !wantUser && !wantNovel && parsed.isTagOnly && parsed.tags.count == 1 {
             let tag = parsed.tags[0]
@@ -1028,34 +1133,58 @@ struct SearchScreen: View {
         session.novels = []
         session.rangeStart = nil
         session.rangeEnd = nil
-        searchTask?.cancel()
-        searchTask = Task {
-            // 小说走独立接口，没有排序 / 收藏数 / 时间范围筛选
-            if wantNovel {
-                do {
-                    session.novels = try await repository.searchNovels(query: w)
-                } catch {
-                    session.error = ErrorText.of(error)
-                }
-                loading = false
-                return
-            }
+        searchTask = Task { @MainActor in
             // 现读设置：刚点完排序 / 筛选时组合还没重组，读旧值会导致要点两下
             let sort = SettingsStore.shared.searchSort
             let minBookmarks = auth.isLoggedIn ? SettingsStore.shared.minBookmarks : 0
             let minViews = auth.isLoggedIn ? SettingsStore.shared.minViews : 0
             let range = SearchPeriod.range(SettingsStore.shared.searchPeriod)
+            if wantNovel {
+                guard !Task.isCancelled, generation == searchGeneration else { return }
+                session.rangeStart = range?.start
+                session.rangeEnd = range?.end
+                do {
+                    let batch = try await repository.searchNovelPage(
+                        query: w,
+                        page: 1,
+                        sort: sort,
+                        startDate: range?.start,
+                        endDate: range?.end
+                    )
+                    guard !Task.isCancelled, generation == searchGeneration else { return }
+                    session.novels = batch.items
+                    session.page = batch.nextPage
+                    session.endReached = batch.endReached
+                    session.nextUrl = batch.nextUrl
+                } catch is CancellationError {
+                    return
+                } catch {
+                    guard !Task.isCancelled, generation == searchGeneration else { return }
+                    session.error = ErrorText.of(error)
+                }
+                guard !Task.isCancelled, generation == searchGeneration else { return }
+                loading = false
+                return
+            }
             if wantUser {
+                guard !Task.isCancelled, generation == searchGeneration else { return }
                 do {
                     let found = try await repository.searchUsers(query: w)
+                    guard !Task.isCancelled, generation == searchGeneration else { return }
                     session.users = found
                     if !found.isEmpty {
-                        session.users = await repository.fillUserAvatars(found)
+                        let filled = await repository.fillUserAvatars(found)
+                        guard !Task.isCancelled, generation == searchGeneration else { return }
+                        session.users = filled
                     }
+                } catch is CancellationError {
+                    return
                 } catch {
+                    guard !Task.isCancelled, generation == searchGeneration else { return }
                     session.error = ErrorText.of(error)
                 }
             } else {
+                guard !Task.isCancelled, generation == searchGeneration else { return }
                 session.rangeStart = range?.start
                 session.rangeEnd = range?.end
                 do {
@@ -1068,14 +1197,19 @@ struct SearchScreen: View {
                         startDate: range?.start,
                         endDate: range?.end
                     )
+                    guard !Task.isCancelled, generation == searchGeneration else { return }
                     session.results = batch.items
                     session.page = batch.nextPage
                     session.endReached = batch.endReached
                     session.nextUrl = batch.nextUrl
+                } catch is CancellationError {
+                    return
                 } catch {
+                    guard !Task.isCancelled, generation == searchGeneration else { return }
                     session.error = ErrorText.of(error)
                 }
             }
+            guard !Task.isCancelled, generation == searchGeneration else { return }
             loading = false
         }
     }
@@ -1084,36 +1218,73 @@ struct SearchScreen: View {
         if loading || loadingMore || !session.searched || session.endReached || session.error != nil {
             return
         }
-        if session.searchType == 2 { return }
+        if session.searchType == 1 { return }
         loadingMore = true
-        Task {
+        let generation = searchGeneration
+        let searchType = session.searchType
+        let query = session.lastQuery
+        let page = session.page
+        let nextUrl = session.nextUrl
+        let rangeStart = session.rangeStart
+        let rangeEnd = session.rangeEnd
+        loadMoreTask?.cancel()
+        loadMoreTask = Task { @MainActor in
+            let sort = SettingsStore.shared.searchSort
+            let minBookmarks = auth.isLoggedIn ? SettingsStore.shared.minBookmarks : 0
+            let minViews = auth.isLoggedIn ? SettingsStore.shared.minViews : 0
             var keepLoadingWhenFilteredOut = false
-            do {
-                let batch = try await repository.searchFiltered(
-                    query: session.lastQuery,
-                    startPage: session.page,
-                    sort: settings.searchSort,
-                    minBookmarks: auth.isLoggedIn ? settings.minBookmarks : 0,
-                    minViews: auth.isLoggedIn ? settings.minViews : 0,
-                    startDate: session.rangeStart,
-                    endDate: session.rangeEnd,
-                    startNextUrl: session.nextUrl
-                )
-                var seen = Set(session.results.map(\.id))
-                session.results.append(contentsOf: batch.items.filter { seen.insert($0.id).inserted })
-                session.page = batch.nextPage
-                session.nextUrl = batch.nextUrl
-                if batch.endReached {
-                    session.endReached = true
+            if searchType == 2 {
+                do {
+                    let batch = try await repository.searchNovelPage(
+                        query: query,
+                        page: page,
+                        sort: sort,
+                        startDate: rangeStart,
+                        endDate: rangeEnd,
+                        startNextUrl: nextUrl
+                    )
+                    guard !Task.isCancelled, generation == searchGeneration else { return }
+                    var seen = Set(session.novels.map(\.id))
+                    session.novels.append(contentsOf: batch.items.filter { seen.insert($0.id).inserted })
+                    session.page = batch.nextPage
+                    session.nextUrl = batch.nextUrl
+                    if batch.endReached { session.endReached = true }
+                } catch is CancellationError {
+                    return
+                } catch {
+                    guard !Task.isCancelled, generation == searchGeneration else { return }
                 }
-                keepLoadingWhenFilteredOut = !session.endReached
-                    && !session.results.isEmpty
-                    && ContentFilter.visible(session.results).isEmpty
-            } catch {
-                // 加载更多失败保持原样，不打断已有结果
+            } else {
+                do {
+                    let batch = try await repository.searchFiltered(
+                        query: query,
+                        startPage: page,
+                        sort: sort,
+                        minBookmarks: minBookmarks,
+                        minViews: minViews,
+                        startDate: rangeStart,
+                        endDate: rangeEnd,
+                        startNextUrl: nextUrl
+                    )
+                    guard !Task.isCancelled, generation == searchGeneration else { return }
+                    var seen = Set(session.results.map(\.id))
+                    session.results.append(contentsOf: batch.items.filter { seen.insert($0.id).inserted })
+                    session.page = batch.nextPage
+                    session.nextUrl = batch.nextUrl
+                    if batch.endReached {
+                        session.endReached = true
+                    }
+                    keepLoadingWhenFilteredOut = !session.endReached
+                        && !session.results.isEmpty
+                        && ContentFilter.visible(session.results).isEmpty
+                } catch is CancellationError {
+                    return
+                } catch {
+                    guard !Task.isCancelled, generation == searchGeneration else { return }
+                }
             }
+            guard !Task.isCancelled, generation == searchGeneration else { return }
             loadingMore = false
-            // 追加的一批全部被内容过滤/屏蔽时继续往后翻，不让人对着空白等。
             if keepLoadingWhenFilteredOut {
                 loadMore()
             }
@@ -1298,10 +1469,10 @@ private struct TagInfoCard: View {
         .onChange(of: info.tag) { _, _ in
             expanded = false
         }
-        .task(id: "\(info.tag)|\(info.abstract)|\(ai.targetLang)|\(ai.isReady)") {
+        .task(id: "\(info.tag)|\(info.abstract)|\(ai.targetLang)") {
             let cached = TagAbstractTranslation.cached(text: info.abstract, language: ai.targetLang)
             translated = cached
-            guard cached == nil, ai.isReady, !info.abstract.isEmpty else { return }
+            guard cached == nil, !info.abstract.isEmpty else { return }
             let result = await TagAbstractTranslation.translate(text: info.abstract, language: ai.targetLang)
             guard !Task.isCancelled else { return }
             if let result, !result.isEmpty {

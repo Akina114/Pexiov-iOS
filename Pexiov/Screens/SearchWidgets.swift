@@ -195,7 +195,9 @@ struct SearchFilterMenu: View {
     let minBookmarks: Int
     let minViews: Int
     let period: Int
+    let onlyR18: Bool
     let isLoggedIn: Bool
+    let isNovel: Bool
     /// 菜单顶部到屏幕底部可用的高度（用于子菜单限高滚动）。
     let availableHeight: CGFloat
     @Binding var expanded: FilterMenuGroup?
@@ -203,6 +205,7 @@ struct SearchFilterMenu: View {
     let onMinBookmarks: (Int) -> Void
     let onMinViews: (Int) -> Void
     let onPeriod: (Int) -> Void
+    let onOnlyR18: (Bool) -> Void
     let onRefresh: () -> Void
 
     @Environment(\.pexiovColors) private var colors
@@ -284,8 +287,14 @@ struct SearchFilterMenu: View {
             divider
 
             if isLoggedIn {
-                groupHeader(.bookmarks, title: I18n.t("收藏筛选"), summary: SearchRules.levelLabel(minBookmarks))
-                groupHeader(.views, title: I18n.t("浏览筛选"), summary: minViews > 0 ? "≥ \(minViews)" : I18n.t("不限"))
+                optionRow(label: I18n.t("仅显示 R-18"), selected: onlyR18) {
+                    onOnlyR18(!onlyR18)
+                }
+                divider
+                if !isNovel {
+                    groupHeader(.bookmarks, title: I18n.t("收藏筛选"), summary: SearchRules.levelLabel(minBookmarks))
+                    groupHeader(.views, title: I18n.t("浏览筛选"), summary: minViews > 0 ? "≥ \(minViews)" : I18n.t("不限"))
+                }
             }
             groupHeader(.period, title: I18n.t("时间范围"), summary: Self.periodLabel(period))
 

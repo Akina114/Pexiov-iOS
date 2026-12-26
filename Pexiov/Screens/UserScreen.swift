@@ -2,7 +2,8 @@ import SwiftUI
 import PexiovCore
 
 /// 画师主页（对应原版 `UserScreen.kt`）：
-/// 资料卡 + 插画 / 漫画 / 小说按发布时间倒序混排；插画两列，小说整行，两边各自续页。
+/// 资料卡 + 插画 / 小说分段（作者发过小说时才出现；只写小说的作者默认停在小说页）；
+/// 插画走瀑布流，小说整行，两边各自续页。
 @MainActor
 struct UserScreen: View {
     let userId: Int64
@@ -11,8 +12,10 @@ struct UserScreen: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.pexMetrics) private var metrics
     @Environment(\.pexiovColors) private var colors
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ObservedObject private var auth = AuthManager.shared
     @ObservedObject private var mutes = MuteStore.shared
+    @ObservedObject private var settings = SettingsStore.shared
 
     @State private var profile: UserProfile?
     @State private var works: [Illust] = []
@@ -26,9 +29,20 @@ struct UserScreen: View {
     @State private var novelIds: [Int64] = []
     @State private var novelCursor = 0
     @State private var error: String?
+    @State private var totalWorks: Int?
+    @State private var loadMoreFailed = false
+    @State private var illustLoadFailed = false
+    @State private var novelLoadFailed = false
+    @State private var loadGeneration: UInt64 = 0
     @State private var scrollOffset: CGFloat = 0
+    @State private var selectedKind: UserContentKind = .illust
+    @StateObject private var selection = MultiSelectState()
 
     private let repository = PixivRepository.shared
+
+    private enum UserContentKind {
+        case illust, novel
+    }
 
     private var shownWorks: [Illust] {
         ContentFilter.visible(works)
@@ -38,32 +52,12 @@ struct UserScreen: View {
         novels.filter { ContentFilter.visible($0) }
     }
 
-    private var mixedItems: [UserMixedItem] {
-        let arts = shownWorks.map { UserMixedItem.art($0, time: Self.isoMillis($0.createDate)) }
-        let books = shownNovels.map { UserMixedItem.book($0, time: Self.isoMillis($0.createDate)) }
-        return (arts + books).sorted { $0.time > $1.time }
+    private var hasNovels: Bool {
+        !novelIds.isEmpty
     }
 
-    private var mixedRows: [UserMixedRow] {
-        var out: [UserMixedRow] = []
-        var buffer: [Illust] = []
-        func flush() {
-            guard !buffer.isEmpty else { return }
-            out.append(.arts(buffer))
-            buffer.removeAll()
-        }
-        for item in mixedItems {
-            switch item {
-            case .art(let illust, _):
-                buffer.append(illust)
-                if buffer.count == 2 { flush() }
-            case .book(let novel, _):
-                flush()
-                out.append(.novel(novel))
-            }
-        }
-        flush()
-        return out
+    private var showingNovels: Bool {
+        hasNovels && selectedKind == .novel
     }
 
     private var metaText: String {
@@ -71,7 +65,7 @@ struct UserScreen: View {
         if let profile {
             text += I18n.f(" · 关注 {0}", String(describing: profile.following))
         }
-        let total = shownWorks.count + shownNovels.count
+        let total = max(totalWorks ?? 0, shownWorks.count + shownNovels.count)
         if total > 0 {
             text += I18n.f(" · 作品 {0}", String(describing: total))
         }
@@ -80,82 +74,159 @@ struct UserScreen: View {
 
     var body: some View {
         let horizontal: CGFloat = 16
-        let items = mixedItems
-        let rows = mixedRows
+        let columns = settings.gridColumns
+        let availWidth = max(1, metrics.contentWidth - horizontal * 2)
+        let showBackToTop = scrollOffset > 280
         ZStack(alignment: .top) {
             colors.pageBackground.ignoresSafeArea()
 
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 0) {
-                    ScrollOffsetReporter()
-                    LazyVStack(alignment: .leading, spacing: 12) {
-                        profileCard
+            ScrollViewReader { proxy in
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 0) {
+                        ScrollOffsetReporter()
+                            .id("user-top")
+                        LazyVStack(alignment: .leading, spacing: 12) {
+                            profileCard
 
-                        if loading {
-                            ProgressView()
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 48)
-                                .transition(.opacity)
-                        }
+                            if hasNovels && !loading {
+                                NexioSegmentedControl(
+                                    options: [I18n.t("插画"), I18n.t("小说")],
+                                    selectedIndex: showingNovels ? 1 : 0,
+                                    selectOnPress: true,
+                                    onSelect: { index in
+                                        selection.cancel()
+                                        selectedKind = index == 0 ? .illust : .novel
+                                    }
+                                )
+                            }
 
-                        if let error {
-                            Text(error)
-                                .font(.system(size: 14))
-                                .foregroundStyle(colors.onSurfaceVariant)
-                        }
+                            if loading {
+                                ProgressView()
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 48)
+                                    .transition(.opacity)
+                            }
 
-                        if !loading && items.isEmpty && error == nil {
-                            VStack(alignment: .leading, spacing: 8) {
-                                Text(!works.isEmpty || !novels.isEmpty
-                                     ? I18n.t("当前过滤设置下没有可显示的作品")
-                                     : (auth.isLoggedIn
-                                        ? I18n.t("这位画师没有公开的作品")
-                                        : I18n.t("登录后才能拉取画师的作品列表")))
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(colors.onSurfaceVariant)
-                                if !auth.isLoggedIn {
-                                    FlatTextButton(text: I18n.t("去登录"), primary: true) {
-                                        router.push(.login)
+                            if let error {
+                                VStack(alignment: .leading, spacing: 8) {
+                                    Text(error)
+                                        .font(.system(size: 14))
+                                        .foregroundStyle(colors.onSurfaceVariant)
+                                    FlatTextButton(text: I18n.t("重试"), primary: true) {
+                                        Task { await load() }
                                     }
                                 }
                             }
-                        }
 
-                        ForEach(rows) { row in
-                            switch row {
-                            case .arts(let arts):
-                                HStack(alignment: .top, spacing: 10) {
-                                    ForEach(arts) { illust in
-                                        IllustTile(illust: illust) {
-                                            router.pushDetail(illust, sourceContext: ZoomContext.user(userId))
+                            if !loading && currentRawIsEmpty && error == nil {
+                                if showingNovels ? novelLoadFailed : illustLoadFailed {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        Text(I18n.t("加载失败，请重试。"))
+                                            .font(.system(size: 12))
+                                            .foregroundStyle(colors.onSurfaceVariant)
+                                        FlatTextButton(text: I18n.t("重试"), primary: true) {
+                                            Task { await load() }
                                         }
-                                        .frame(maxWidth: .infinity)
                                     }
-                                    if arts.count == 1 {
-                                        Spacer(minLength: 0)
-                                            .frame(maxWidth: .infinity)
+                                } else {
+                                    VStack(alignment: .leading, spacing: 8) {
+                                        Text(currentEmptyText)
+                                            .font(.system(size: 12))
+                                            .foregroundStyle(colors.onSurfaceVariant)
+                                        if !auth.isLoggedIn && !showingNovels {
+                                            FlatTextButton(text: I18n.t("去登录"), primary: true) {
+                                                router.push(.login)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            if !showingNovels {
+                                if columns <= 1 {
+                                    LazyVStack(spacing: 10) {
+                                        ForEach(shownWorks) { illust in
+                                            IllustCard(
+                                                illust: illust,
+                                                selectionMode: selection.editing,
+                                                isSelected: selection.selectedIds.contains(illust.id),
+                                                onLongPress: { selection.begin(illust) }
+                                            ) {
+                                                if selection.editing {
+                                                    selection.toggle(illust)
+                                                } else {
+                                                    router.pushDetail(illust, sourceContext: ZoomContext.user(userId))
+                                                }
+                                            }
+                                        }
+                                    }
+                                    .transition(.opacity)
+                                } else {
+                                    MasonryGrid(
+                                        items: shownWorks,
+                                        columns: columns,
+                                        availableWidth: availWidth,
+                                        spacing: 10,
+                                        rowScale: settings.gridRowScale
+                                    ) { illust in
+                                        IllustTile(
+                                            illust: illust,
+                                            selectionMode: selection.editing,
+                                            isSelected: selection.selectedIds.contains(illust.id),
+                                            onLongPress: { selection.begin(illust) }
+                                        ) {
+                                            if selection.editing {
+                                                selection.toggle(illust)
+                                            } else {
+                                                router.pushDetail(illust, sourceContext: ZoomContext.user(userId))
+                                            }
+                                        }
+                                    }
+                                    .transition(.opacity)
+                                }
+                                if !shownWorks.isEmpty {
+                                    tail
+                                }
+                            } else {
+                                LazyVStack(spacing: 10) {
+                                    ForEach(shownNovels) { novel in
+                                        NovelCard(novel: novel) {
+                                            router.push(.novel(novel))
+                                        }
                                     }
                                 }
                                 .transition(.opacity)
-                            case .novel(let novel):
-                                NovelCard(novel: novel) {
-                                    router.push(.novel(novel))
+                                if !shownNovels.isEmpty {
+                                    tail
                                 }
-                                .transition(.opacity)
+                            }
+
+                            Spacer().frame(height: 24)
+                        }
+                        .padding(.horizontal, horizontal)
+                        .padding(.top, DetailLayout.contentTopPadding(showLargeTitle: false, hasOverlayBar: true))
+                    }
+                }
+                .trackScrollOffset { scrollOffset = $0 }
+                .overlay(alignment: .bottomTrailing) {
+                    if showBackToTop {
+                        GlassIconButton(systemName: "arrow.up", label: I18n.t("回到顶部"), size: 36, iconSize: 15) {
+                            if reduceMotion {
+                                proxy.scrollTo("user-top", anchor: .top)
+                            } else {
+                                withAnimation(.easeInOut(duration: 0.32)) {
+                                    proxy.scrollTo("user-top", anchor: .top)
+                                }
                             }
                         }
-
-                        if !items.isEmpty {
-                            tail(loadingMore: loadingMore || novelsLoadingMore)
-                        }
-
-                        Spacer().frame(height: 24)
+                        .padding(.trailing, 16)
+                        // ScrollView 内容已避让底部安全区，这里留 56pt 视觉边距，位置继续上移。
+                        .padding(.bottom, 56)
+                        .transition(.opacity.combined(with: .scale(scale: 0.85)))
                     }
-                    .padding(.horizontal, horizontal)
-                    .padding(.top, DetailLayout.contentTopPadding(showLargeTitle: false, hasOverlayBar: true))
                 }
+                .animation(.easeOut(duration: 0.18), value: showBackToTop)
             }
-            .trackScrollOffset { scrollOffset = $0 }
 
             DetailTopBar(
                 title: profile?.name ?? I18n.t("画师"),
@@ -165,12 +236,24 @@ struct UserScreen: View {
                 trailing: AnyView(
                     GlassIconButton(systemName: "safari", label: I18n.t("在浏览器打开")) {
                         if let url = URL(string: "https://www.pixiv.net/users/\(userId)") {
-                            openURL(url)
+                            WebBrowserPolicy.openExternal(url)
                         }
                     }
                 )
             )
             .frame(maxWidth: .infinity, alignment: .top)
+        }
+        .overlay {
+            if !showingNovels {
+                MultiSelectOverlay(
+                    state: selection,
+                    allItems: shownWorks,
+                    favoriteTitle: I18n.t("收藏"),
+                    onFavorite: { await MultiSelectActions.favorite($0) },
+                    onDownload: { await MultiSelectActions.download($0) },
+                    bottomInset: 20
+                )
+            }
         }
         .environment(\.pexiovZoomContext, ZoomContext.user(userId))
         .task(id: userId) {
@@ -178,32 +261,80 @@ struct UserScreen: View {
         }
     }
 
+    private var currentRawIsEmpty: Bool {
+        showingNovels ? novels.isEmpty : works.isEmpty
+    }
+
+    private var currentEmptyText: String {
+        if showingNovels {
+            return !novels.isEmpty
+                ? I18n.t("当前过滤设置下没有可显示的小说")
+                : I18n.t("这位画师没有公开的小说")
+        }
+        if !works.isEmpty {
+            return I18n.t("当前过滤设置下没有可显示的作品")
+        }
+        if hasNovels {
+            return I18n.t("这位画师没有公开的插画")
+        }
+        return auth.isLoggedIn
+            ? I18n.t("这位画师没有公开的作品")
+            : I18n.t("登录后才能拉取画师的作品列表")
+    }
+
+    private var currentEnd: Bool {
+        showingNovels ? novelsEnd : illustEnd
+    }
+
+    private var currentLoadingMore: Bool {
+        showingNovels ? novelsLoadingMore : loadingMore
+    }
+
     @ViewBuilder
-    private func tail(loadingMore: Bool) -> some View {
-        if loadingMore {
+    private var tail: some View {
+        if currentLoadingMore {
             ProgressView()
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
-        } else if illustEnd && novelsEnd {
+        } else if currentEnd {
             Text(I18n.t("作品都在这儿了喵"))
                 .font(.system(size: 10.5))
                 .foregroundStyle(colors.onSurfaceVariant)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
+        } else if loadMoreFailed {
+            VStack(spacing: 8) {
+                Text(I18n.t("加载失败，请重试。"))
+                    .font(.system(size: 12))
+                    .foregroundStyle(colors.onSurfaceVariant)
+                FlatTextButton(text: I18n.t("重试")) {
+                    Task { await loadMoreSelected() }
+                }
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
         } else {
             ProgressView()
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 12)
-                .task {
-                    await loadMoreIllusts()
-                    await loadMoreNovels()
+                .onAppear {
+                    Task { await loadMoreSelected() }
                 }
         }
     }
 
     private func load() async {
+        loadGeneration &+= 1
+        let token = loadGeneration
+        let targetUser = userId
+        selection.cancel()
         loading = true
+        selectedKind = .illust
         error = nil
+        totalWorks = nil
+        loadMoreFailed = false
+        illustLoadFailed = false
+        novelLoadFailed = false
         illustNext = nil
         illustEnd = false
         novelIds = []
@@ -213,43 +344,107 @@ struct UserScreen: View {
         loadingMore = false
         novelsLoadingMore = false
 
-        let loadedProfile = await repository.userProfile(userId: userId)
-        let batch = (try? await repository.userIllustsBatch(userId: userId)) ?? RecommendBatch(items: [], nextUrl: nil)
-        let ids = await repository.userNovelIds(userId: userId)
+        let loadedProfile = await repository.userProfile(userId: targetUser)
+        guard !Task.isCancelled, token == loadGeneration, userId == targetUser else { return }
+        let batch: RecommendBatch
+        var illustFailure: Error?
+        do {
+            batch = try await repository.userIllustsBatch(userId: targetUser)
+        } catch is CancellationError {
+            return
+        } catch {
+            batch = RecommendBatch(items: [], nextUrl: nil)
+            illustFailure = error
+        }
+        guard !Task.isCancelled, token == loadGeneration, userId == targetUser else { return }
+        let summary = await repository.userWorkSummary(userId: targetUser)
+        guard !Task.isCancelled, token == loadGeneration, userId == targetUser else { return }
+        let ids = summary?.novelIds ?? []
         let first = Array(ids.prefix(30))
-        let loadedNovels = await repository.userNovels(userId: userId, ids: first)
+        let loadedNovels: [Novel]
+        var novelsFailure: Error?
+        do {
+            loadedNovels = try await repository.userNovels(userId: targetUser, ids: first)
+        } catch is CancellationError {
+            return
+        } catch {
+            loadedNovels = []
+            novelsFailure = error
+        }
+        guard !Task.isCancelled, token == loadGeneration, userId == targetUser else { return }
 
         HistoryStore.shared.record(
             kind: .user,
-            id: String(userId),
-            title: loadedProfile?.name ?? I18n.f("画师 {0}", String(describing: userId)),
+            id: String(targetUser),
+            title: loadedProfile?.name ?? I18n.f("画师 {0}", String(describing: targetUser)),
             cover: loadedProfile?.avatarUrl ?? ""
         )
         withAnimation(.easeOut(duration: 0.2)) {
             profile = loadedProfile
+            totalWorks = summary.map { $0.illustCount + $0.novelIds.count }
             works = batch.items
-            illustNext = batch.nextUrl
-            illustEnd = batch.nextUrl == nil
+            illustNext = illustFailure == nil ? batch.nextUrl : PixivUrls.userIllusts(targetUser)
+            illustEnd = (illustFailure == nil && batch.nextUrl == nil) || (!auth.isLoggedIn && illustFailure != nil)
+            illustLoadFailed = illustFailure != nil && auth.isLoggedIn
             novelIds = ids
             novels = loadedNovels
-            novelCursor = first.count
-            novelsEnd = novelCursor >= ids.count
-            if loadedProfile == nil && batch.items.isEmpty && loadedNovels.isEmpty {
-                error = ErrorText.of(message: I18n.t("加载失败"))
+            novelCursor = novelsFailure == nil ? first.count : 0
+            novelsEnd = ids.isEmpty || (novelsFailure == nil && novelCursor >= ids.count)
+            novelLoadFailed = novelsFailure != nil
+            selectedKind = (!ids.isEmpty && batch.items.isEmpty) ? .novel : .illust
+            if batch.items.isEmpty && loadedNovels.isEmpty {
+                if illustLoadFailed || novelLoadFailed {
+                    error = nil
+                } else if loadedProfile == nil {
+                    error = ErrorText.of(message: I18n.t("加载失败"))
+                }
             }
             loading = false
         }
     }
 
+    /// 按当前分段触发一次续页：插画按 next_url 翻页，小说按 id 分批水合。
+    private func loadMoreSelected() async {
+        loadMoreFailed = false
+        if showingNovels {
+            await loadMoreNovels()
+        } else {
+            await loadMoreIllusts()
+        }
+    }
+
     private func loadMoreIllusts() async {
         guard let cursor = illustNext, !loadingMore, !illustEnd else { return }
+        let token = loadGeneration
+        let targetUser = userId
         loadingMore = true
-        let batch = (try? await repository.userIllustsBatch(userId: userId, nextUrl: cursor)) ?? RecommendBatch(items: [], nextUrl: nil)
-        var seen = Set(works.map(\.id))
-        works.append(contentsOf: batch.items.filter { seen.insert($0.id).inserted })
-        illustNext = batch.nextUrl == cursor ? nil : batch.nextUrl
-        if illustNext == nil { illustEnd = true }
-        loadingMore = false
+        defer {
+            if token == loadGeneration { loadingMore = false }
+        }
+        do {
+            let batch = try await repository.userIllustsBatch(userId: targetUser, nextUrl: cursor)
+            guard !Task.isCancelled, token == loadGeneration, userId == targetUser else { return }
+            var seen = Set(works.map(\.id))
+            var nextRank = works.count + 1
+            for item in batch.items where seen.insert(item.id).inserted {
+                var ranked = item
+                ranked.rank = nextRank
+                works.append(ranked)
+                nextRank += 1
+            }
+            if let next = batch.nextUrl, next != cursor {
+                illustNext = next
+            } else {
+                illustNext = nil
+                illustEnd = true
+            }
+        } catch is CancellationError {
+            return
+        } catch {
+            guard !Task.isCancelled, token == loadGeneration, userId == targetUser else { return }
+            AppLog.network.error("artist illusts page failed: \(String(describing: error), privacy: .public)")
+            loadMoreFailed = true
+        }
     }
 
     private func loadMoreNovels() async {
@@ -259,22 +454,25 @@ struct UserScreen: View {
             novelsEnd = true
             return
         }
+        let token = loadGeneration
+        let targetUser = userId
         novelsLoadingMore = true
-        let loaded = await repository.userNovels(userId: userId, ids: batchIds)
-        var seen = Set(novels.map(\.id))
-        novels.append(contentsOf: loaded.filter { seen.insert($0.id).inserted })
-        novelCursor += batchIds.count
-        novelsEnd = novelCursor >= novelIds.count
-        novelsLoadingMore = false
-    }
-
-    private static func isoMillis(_ date: String) -> Double {
-        guard !date.isEmpty else { return 0 }
-        let formatter = ISO8601DateFormatter()
-        formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let value = formatter.date(from: date)?.timeIntervalSince1970 { return value }
-        formatter.formatOptions = [.withInternetDateTime]
-        return formatter.date(from: date)?.timeIntervalSince1970 ?? 0
+        defer {
+            if token == loadGeneration { novelsLoadingMore = false }
+        }
+        do {
+            let loaded = try await repository.userNovels(userId: targetUser, ids: batchIds)
+            guard !Task.isCancelled, token == loadGeneration, userId == targetUser else { return }
+            var seen = Set(novels.map(\.id))
+            novels.append(contentsOf: loaded.filter { seen.insert($0.id).inserted })
+            novelCursor += batchIds.count
+            novelsEnd = novelCursor >= novelIds.count
+        } catch is CancellationError {
+            return
+        } catch {
+            guard !Task.isCancelled, token == loadGeneration, userId == targetUser else { return }
+            loadMoreFailed = true
+        }
     }
 
     @ViewBuilder
@@ -335,26 +533,3 @@ struct UserScreen: View {
     }
 }
 
-private enum UserMixedItem {
-    case art(Illust, time: Double)
-    case book(Novel, time: Double)
-
-    var time: Double {
-        switch self {
-        case .art(_, let time): return time
-        case .book(_, let time): return time
-        }
-    }
-}
-
-private enum UserMixedRow: Identifiable {
-    case arts([Illust])
-    case novel(Novel)
-
-    var id: String {
-        switch self {
-        case .arts(let items): return "a-" + items.map { String($0.id) }.joined(separator: "-")
-        case .novel(let novel): return "n-\(novel.id)"
-        }
-    }
-}
