@@ -376,6 +376,8 @@ struct FeedScreen: View {
                         loadingMore: viewModel.mypixivNovelsLoadingMore,
                         end: viewModel.mypixivNovelsEnd,
                         loaded: viewModel.mypixivNovelsLoaded,
+                        error: viewModel.mypixivNovelsError,
+                        onRetry: { Task { await viewModel.refreshMypixivNovelsAsync() } },
                         onLoadMore: { viewModel.loadMoreMypixiv() }
                     )
                 } else {
@@ -386,6 +388,8 @@ struct FeedScreen: View {
                         end: viewModel.mypixivWorksEnd,
                         loaded: viewModel.mypixivWorksLoaded,
                         emptyText: I18n.t("好P友暂时没发新作喵"),
+                        error: viewModel.mypixivWorksError,
+                        onRetry: { Task { await viewModel.refreshMypixivWorksAsync() } },
                         onLoadMore: { viewModel.loadMoreMypixiv() }
                     )
                 }
@@ -411,6 +415,8 @@ struct FeedScreen: View {
                         loadingMore: viewModel.newNovelsLoadingMore,
                         end: viewModel.newNovelsEnd,
                         loaded: viewModel.newNovelsLoaded,
+                        error: viewModel.newNovelsError,
+                        onRetry: { Task { await viewModel.refreshNewNovelsAsync() } },
                         onLoadMore: { viewModel.loadMoreNew() }
                     )
                 } else {
@@ -421,6 +427,8 @@ struct FeedScreen: View {
                         end: viewModel.newWorksEnd,
                         loaded: viewModel.newWorksLoaded,
                         emptyText: I18n.t("暂时没有最新作品喵"),
+                        error: viewModel.newWorksError,
+                        onRetry: { Task { await viewModel.refreshNewWorksAsync() } },
                         onLoadMore: { viewModel.loadMoreNew() }
                     )
                 }
@@ -440,6 +448,8 @@ struct FeedScreen: View {
         end: Bool,
         loaded: Bool,
         emptyText: String,
+        error: String? = nil,
+        onRetry: (() -> Void)? = nil,
         onLoadMore: @escaping () -> Void
     ) -> some View {
         let columns = settings.gridColumns
@@ -447,10 +457,30 @@ struct FeedScreen: View {
         if loading && items.isEmpty {
             SkeletonGrid(columns: max(columns, 1))
                 .padding(.top, 8)
-        } else if items.isEmpty && loaded {
+        } else if let error, items.isEmpty {
+            VStack(spacing: 10) {
+                StateCard(text: error)
+                if let onRetry {
+                    FlatTextButton(text: I18n.t("重试"), primary: true) {
+                        onRetry()
+                    }
+                }
+            }
+            .padding(.vertical, 24)
+        } else if items.isEmpty && loaded && error == nil {
             StateCard(text: emptyText).padding(.vertical, 24)
         } else if columns <= 1 {
             LazyVStack(spacing: 10) {
+                if let error, let onRetry {
+                    HStack(spacing: 8) {
+                        Text(error)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(colors.onSurfaceVariant)
+                            .lineLimit(2)
+                        FlatTextButton(text: I18n.t("重试")) { onRetry() }
+                    }
+                    .padding(.horizontal, 4)
+                }
                 ForEach(Array(items.enumerated()), id: \.element.id) { index, illust in
                     IllustCard(
                         illust: illust,
@@ -471,6 +501,17 @@ struct FeedScreen: View {
             }
             .padding(.top, 8)
         } else {
+            if let error, let onRetry {
+                HStack(spacing: 8) {
+                    Text(error)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(colors.onSurfaceVariant)
+                        .lineLimit(2)
+                    FlatTextButton(text: I18n.t("重试")) { onRetry() }
+                }
+                .padding(.horizontal, 4)
+                .padding(.top, 8)
+            }
             MasonryGrid(
                 items: items,
                 columns: columns,
@@ -499,7 +540,9 @@ struct FeedScreen: View {
             }
             .padding(.top, 8)
         }
-        FeedTail(loading: loadingMore, end: end, empty: items.isEmpty, onLoadMore: onLoadMore)
+        if error == nil || !items.isEmpty {
+            FeedTail(loading: loadingMore, end: end, empty: items.isEmpty, onLoadMore: onLoadMore)
+        }
     }
 
     @ViewBuilder

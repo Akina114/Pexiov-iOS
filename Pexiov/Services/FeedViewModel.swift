@@ -35,33 +35,49 @@ final class FeedViewModel: ObservableObject {
     @Published private(set) var mypixivWorksLoadingMore = false
     @Published private(set) var mypixivWorksEnd = false
     @Published private(set) var mypixivWorksLoaded = false
+    @Published private(set) var mypixivWorksError: String?
     @Published private(set) var mypixivNovels: [Novel] = []
     @Published private(set) var mypixivNovelsLoading = false
     @Published private(set) var mypixivNovelsLoadingMore = false
     @Published private(set) var mypixivNovelsEnd = false
     @Published private(set) var mypixivNovelsLoaded = false
+    @Published private(set) var mypixivNovelsError: String?
 
     @Published private(set) var newWorks: [Illust] = []
     @Published private(set) var newWorksLoading = false
     @Published private(set) var newWorksLoadingMore = false
     @Published private(set) var newWorksEnd = false
     @Published private(set) var newWorksLoaded = false
+    @Published private(set) var newWorksError: String?
     @Published private(set) var newNovels: [Novel] = []
     @Published private(set) var newNovelsLoading = false
     @Published private(set) var newNovelsLoadingMore = false
     @Published private(set) var newNovelsEnd = false
     @Published private(set) var newNovelsLoaded = false
+    @Published private(set) var newNovelsError: String?
+
+    /// 测试注入加载桩；生产为 nil，走 `PixivRepository.shared`。
+    var cloudWatchLoader: (@Sendable () async throws -> [CloudWatchSeries])?
+    var mypixivWorksLoader: (@Sendable (String?) async throws -> RecommendBatch)?
+    var mypixivNovelsLoader: (@Sendable (String?) async throws -> NovelBatch)?
+    var newIllustsLoader: (@Sendable (String, Int64?) async throws -> RecommendBatch)?
+    var newNovelsLoader: (@Sendable (Int64?) async throws -> NovelBatch)?
 
     private var followNovelsNext: String?
     private var followNovelsJob: Task<Void, Never>?
     private var followNovelsGeneration: UInt64 = 0
     private var cloudWatchJob: Task<Void, Never>?
+    private var cloudWatchGeneration: UInt64 = 0
     private var mypixivWorksNext: String?
     private var mypixivNovelsNext: String?
     private var mypixivWorksJob: Task<Void, Never>?
+    private var mypixivWorksGeneration: UInt64 = 0
     private var mypixivNovelsJob: Task<Void, Never>?
+    private var mypixivNovelsGeneration: UInt64 = 0
     private var newWorksJob: Task<Void, Never>?
+    private var newWorksGeneration: UInt64 = 0
     private var newNovelsJob: Task<Void, Never>?
+    private var newNovelsGeneration: UInt64 = 0
     private var illustCursor: Int64?
     private var mangaCursor: Int64?
     private var illustDone = false
@@ -83,11 +99,17 @@ final class FeedViewModel: ObservableObject {
         requestTask = nil
         active = false
         followNovelsJob?.cancel()
+        followNovelsJob = nil
         cloudWatchJob?.cancel()
+        cloudWatchJob = nil
         mypixivWorksJob?.cancel()
+        mypixivWorksJob = nil
         mypixivNovelsJob?.cancel()
+        mypixivNovelsJob = nil
         newWorksJob?.cancel()
+        newWorksJob = nil
         newNovelsJob?.cancel()
+        newNovelsJob = nil
         page = nil
         failedOffset = nil
         loadError = nil
@@ -110,28 +132,37 @@ final class FeedViewModel: ObservableObject {
         cloudWatchLoaded = false
         cloudWatchLoading = false
         cloudWatchError = nil
+        cloudWatchGeneration &+= 1
         mypixivWorks = []
         mypixivWorksNext = nil
         mypixivWorksLoading = false
         mypixivWorksLoadingMore = false
         mypixivWorksEnd = false
         mypixivWorksLoaded = false
+        mypixivWorksError = nil
+        mypixivWorksGeneration &+= 1
         mypixivNovels = []
         mypixivNovelsNext = nil
         mypixivNovelsLoading = false
         mypixivNovelsLoadingMore = false
         mypixivNovelsEnd = false
         mypixivNovelsLoaded = false
+        mypixivNovelsError = nil
+        mypixivNovelsGeneration &+= 1
         newWorks = []
         newWorksLoading = false
         newWorksLoadingMore = false
         newWorksEnd = false
         newWorksLoaded = false
+        newWorksError = nil
+        newWorksGeneration &+= 1
         newNovels = []
         newNovelsLoading = false
         newNovelsLoadingMore = false
         newNovelsEnd = false
         newNovelsLoaded = false
+        newNovelsError = nil
+        newNovelsGeneration &+= 1
         illustCursor = nil
         mangaCursor = nil
         illustDone = false
@@ -235,29 +266,41 @@ final class FeedViewModel: ObservableObject {
     private func loadCloudWatch() async {
         let account = owner
         guard account > 0 else { return }
+        cloudWatchGeneration &+= 1
+        let generation = cloudWatchGeneration
         cloudWatchJob?.cancel()
         cloudWatchLoading = true
         cloudWatchError = nil
-        cloudWatchJob = Task { @MainActor in
+        let loader = cloudWatchLoader
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
             do {
-                let list = try await PixivRepository.shared.cloudWatchlist()
-                guard !Task.isCancelled, owner == account else {
-                    cloudWatchLoading = false
-                    return
+                let list: [CloudWatchSeries]
+                if let loader {
+                    list = try await loader()
+                } else {
+                    list = try await PixivRepository.shared.cloudWatchlist()
                 }
-                cloudWatch = list
-                cloudWatchLoaded = true
+                guard !Task.isCancelled,
+                      self.owner == account,
+                      self.cloudWatchGeneration == generation else { return }
+                self.cloudWatch = list
+                self.cloudWatchLoaded = true
+                self.cloudWatchError = nil
+            } catch is CancellationError {
+                return
             } catch {
-                guard !Task.isCancelled, owner == account else {
-                    cloudWatchLoading = false
-                    return
-                }
-                cloudWatchError = (error as? PixivWebError)?.message ?? ErrorText.of(error)
-                cloudWatchLoaded = false
+                guard !Task.isCancelled,
+                      self.owner == account,
+                      self.cloudWatchGeneration == generation else { return }
+                self.cloudWatchError = (error as? PixivWebError)?.message ?? ErrorText.of(error)
+                self.cloudWatchLoaded = false
             }
-            cloudWatchLoading = false
+            guard self.owner == account, self.cloudWatchGeneration == generation else { return }
+            self.cloudWatchLoading = false
         }
-        await cloudWatchJob?.value
+        cloudWatchJob = task
+        await task.value
     }
 
     func selectMypixivTab(_ index: Int) {
@@ -280,21 +323,15 @@ final class FeedViewModel: ObservableObject {
             }
         case 2:
             if mypixivTab == 0 {
-                mypixivWorksLoaded = false
-                mypixivWorksEnd = false
-                mypixivWorksNext = nil
-                await loadMypixivWorks(reset: true)
+                await refreshMypixivWorksAsync()
             } else {
-                mypixivNovelsLoaded = false
-                mypixivNovelsEnd = false
-                mypixivNovelsNext = nil
-                await loadMypixivNovels(reset: true)
+                await refreshMypixivNovelsAsync()
             }
         case 3:
             if newTab == 0 {
-                await loadNewWorks(refresh: true)
+                await refreshNewWorksAsync()
             } else {
-                await loadNewNovels(refresh: true)
+                await refreshNewNovelsAsync()
             }
         default:
             break
@@ -353,74 +390,132 @@ final class FeedViewModel: ObservableObject {
         }
     }
 
+    func refreshMypixivWorksAsync() async {
+        await loadMypixivWorks(reset: true)
+    }
+
+    func refreshMypixivNovelsAsync() async {
+        await loadMypixivNovels(reset: true)
+    }
+
+    func refreshNewWorksAsync() async {
+        await loadNewWorks(refresh: true)
+    }
+
+    func refreshNewNovelsAsync() async {
+        await loadNewNovels(refresh: true)
+    }
+
     private func loadMypixivWorks(reset: Bool) async {
         let account = owner
         guard account > 0 else { return }
         if reset {
+            mypixivWorksGeneration &+= 1
             mypixivWorksJob?.cancel()
             mypixivWorksNext = nil
             mypixivWorksEnd = false
             mypixivWorksLoading = true
+            mypixivWorksLoadingMore = false
+            mypixivWorksError = nil
         } else {
             mypixivWorksLoadingMore = true
+            mypixivWorksError = nil
         }
+        let generation = mypixivWorksGeneration
         let cursor = reset ? nil : mypixivWorksNext
-        do {
-            let batch = try await PixivRepository.shared.mypixivIllusts(nextUrl: cursor)
-            guard owner == account else {
-                mypixivWorksLoading = false
-                mypixivWorksLoadingMore = false
+        let loader = mypixivWorksLoader
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let batch: RecommendBatch
+                if let loader {
+                    batch = try await loader(cursor)
+                } else {
+                    batch = try await PixivRepository.shared.mypixivIllusts(nextUrl: cursor)
+                }
+                guard !Task.isCancelled,
+                      self.owner == account,
+                      self.mypixivWorksGeneration == generation else { return }
+                if reset {
+                    self.mypixivWorks = batch.items
+                } else {
+                    var seen = Set(self.mypixivWorks.map(\.id))
+                    self.mypixivWorks.append(contentsOf: batch.items.filter { seen.insert($0.id).inserted })
+                }
+                self.mypixivWorksLoaded = true
+                self.mypixivWorksNext = batch.nextUrl
+                self.mypixivWorksEnd = batch.nextUrl == nil
+                self.mypixivWorksError = nil
+            } catch is CancellationError {
                 return
+            } catch {
+                guard !Task.isCancelled,
+                      self.owner == account,
+                      self.mypixivWorksGeneration == generation else { return }
+                self.mypixivWorksError = (error as? PixivWebError)?.message ?? ErrorText.of(error)
             }
-            if reset {
-                mypixivWorks = batch.items
-            } else {
-                var seen = Set(mypixivWorks.map(\.id))
-                mypixivWorks.append(contentsOf: batch.items.filter { seen.insert($0.id).inserted })
-            }
-            mypixivWorksLoaded = true
-            mypixivWorksNext = batch.nextUrl
-            if batch.nextUrl == nil { mypixivWorksEnd = true }
-        } catch {
-            if reset { mypixivWorksEnd = true }
+            guard self.owner == account, self.mypixivWorksGeneration == generation else { return }
+            self.mypixivWorksLoading = false
+            self.mypixivWorksLoadingMore = false
         }
-        mypixivWorksLoading = false
-        mypixivWorksLoadingMore = false
+        mypixivWorksJob = task
+        await task.value
     }
 
     private func loadMypixivNovels(reset: Bool) async {
         let account = owner
         guard account > 0 else { return }
         if reset {
+            mypixivNovelsGeneration &+= 1
             mypixivNovelsJob?.cancel()
             mypixivNovelsNext = nil
             mypixivNovelsEnd = false
             mypixivNovelsLoading = true
+            mypixivNovelsLoadingMore = false
+            mypixivNovelsError = nil
         } else {
             mypixivNovelsLoadingMore = true
+            mypixivNovelsError = nil
         }
+        let generation = mypixivNovelsGeneration
         let cursor = reset ? nil : mypixivNovelsNext
-        do {
-            let batch = try await PixivRepository.shared.mypixivNovels(nextUrl: cursor)
-            guard owner == account else {
-                mypixivNovelsLoading = false
-                mypixivNovelsLoadingMore = false
+        let loader = mypixivNovelsLoader
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let batch: NovelBatch
+                if let loader {
+                    batch = try await loader(cursor)
+                } else {
+                    batch = try await PixivRepository.shared.mypixivNovels(nextUrl: cursor)
+                }
+                guard !Task.isCancelled,
+                      self.owner == account,
+                      self.mypixivNovelsGeneration == generation else { return }
+                if reset {
+                    self.mypixivNovels = batch.items
+                } else {
+                    var seen = Set(self.mypixivNovels.map(\.id))
+                    self.mypixivNovels.append(contentsOf: batch.items.filter { seen.insert($0.id).inserted })
+                }
+                self.mypixivNovelsLoaded = true
+                self.mypixivNovelsNext = batch.nextUrl
+                self.mypixivNovelsEnd = batch.nextUrl == nil
+                self.mypixivNovelsError = nil
+            } catch is CancellationError {
                 return
+            } catch {
+                guard !Task.isCancelled,
+                      self.owner == account,
+                      self.mypixivNovelsGeneration == generation else { return }
+                self.mypixivNovelsError = (error as? PixivWebError)?.message ?? ErrorText.of(error)
             }
-            if reset {
-                mypixivNovels = batch.items
-            } else {
-                var seen = Set(mypixivNovels.map(\.id))
-                mypixivNovels.append(contentsOf: batch.items.filter { seen.insert($0.id).inserted })
-            }
-            mypixivNovelsLoaded = true
-            mypixivNovelsNext = batch.nextUrl
-            if batch.nextUrl == nil { mypixivNovelsEnd = true }
-        } catch {
-            if reset { mypixivNovelsEnd = true }
+            guard self.owner == account, self.mypixivNovelsGeneration == generation else { return }
+            self.mypixivNovelsLoading = false
+            self.mypixivNovelsLoadingMore = false
         }
-        mypixivNovelsLoading = false
-        mypixivNovelsLoadingMore = false
+        mypixivNovelsJob = task
+        await task.value
     }
 
     // MARK: - 最新
@@ -451,79 +546,169 @@ final class FeedViewModel: ObservableObject {
         let account = owner
         guard account > 0 else { return }
         if refresh {
+            newWorksGeneration &+= 1
+            newWorksJob?.cancel()
             illustCursor = nil
             mangaCursor = nil
             illustDone = false
             mangaDone = false
-            newWorks = []
             newWorksEnd = false
             newWorksLoading = true
+            newWorksLoadingMore = false
+            newWorksError = nil
         } else {
             newWorksLoadingMore = true
+            newWorksError = nil
         }
+        let generation = newWorksGeneration
         let illustId = refresh ? nil : illustCursor
         let mangaId = refresh ? nil : mangaCursor
-        async let illustBatch = illustDone
-            ? RecommendBatch(items: [], nextUrl: nil)
-            : (try? await PixivRepository.shared.newIllusts(contentType: "illust", maxId: illustId)) ?? RecommendBatch(items: [], nextUrl: nil)
-        async let mangaBatch = mangaDone
-            ? RecommendBatch(items: [], nextUrl: nil)
-            : (try? await PixivRepository.shared.newIllusts(contentType: "manga", maxId: mangaId)) ?? RecommendBatch(items: [], nextUrl: nil)
-        let (illusts, mangas) = await (illustBatch, mangaBatch)
-        guard owner == account else {
-            newWorksLoading = false
-            newWorksLoadingMore = false
-            return
+        let fetchIllust = refresh || !illustDone
+        let fetchManga = refresh || !mangaDone
+        let loader = newIllustsLoader
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            async let illustResult: Result<RecommendBatch, Error>? = fetchIllust ? {
+                do {
+                    if let loader {
+                        return .success(try await loader("illust", illustId))
+                    }
+                    return .success(try await PixivRepository.shared.newIllusts(contentType: "illust", maxId: illustId))
+                } catch {
+                    return .failure(error)
+                }
+            }() : nil
+            async let mangaResult: Result<RecommendBatch, Error>? = fetchManga ? {
+                do {
+                    if let loader {
+                        return .success(try await loader("manga", mangaId))
+                    }
+                    return .success(try await PixivRepository.shared.newIllusts(contentType: "manga", maxId: mangaId))
+                } catch {
+                    return .failure(error)
+                }
+            }() : nil
+            let (iRes, mRes) = await (illustResult, mangaResult)
+            guard !Task.isCancelled,
+                  self.owner == account,
+                  self.newWorksGeneration == generation else { return }
+
+            var incoming: [Illust] = []
+            var anySuccess = false
+            var firstError: Error?
+
+            if let iRes {
+                switch iRes {
+                case .success(let batch):
+                    anySuccess = true
+                    if batch.items.isEmpty {
+                        self.illustDone = true
+                    } else {
+                        self.illustCursor = batch.items.map(\.id).min()
+                        incoming.append(contentsOf: batch.items)
+                    }
+                case .failure(let error):
+                    if !(error is CancellationError) {
+                        firstError = firstError ?? error
+                    }
+                }
+            }
+            if let mRes {
+                switch mRes {
+                case .success(let batch):
+                    anySuccess = true
+                    if batch.items.isEmpty {
+                        self.mangaDone = true
+                    } else {
+                        self.mangaCursor = batch.items.map(\.id).min()
+                        incoming.append(contentsOf: batch.items)
+                    }
+                case .failure(let error):
+                    if !(error is CancellationError) {
+                        firstError = firstError ?? error
+                    }
+                }
+            }
+
+            if anySuccess {
+                let sorted = incoming.sorted { $0.id > $1.id }
+                if refresh {
+                    var seen = Set<Int64>()
+                    self.newWorks = sorted.filter { seen.insert($0.id).inserted }
+                } else {
+                    var seen = Set(self.newWorks.map(\.id))
+                    self.newWorks.append(contentsOf: sorted.filter { seen.insert($0.id).inserted })
+                }
+                self.newWorksLoaded = true
+                self.newWorksError = nil
+                if self.illustDone && self.mangaDone { self.newWorksEnd = true }
+            } else if let firstError {
+                self.newWorksError = (firstError as? PixivWebError)?.message ?? ErrorText.of(firstError)
+            }
+            self.newWorksLoading = false
+            self.newWorksLoadingMore = false
         }
-        if illusts.items.isEmpty {
-            illustDone = true
-        } else {
-            illustCursor = illusts.items.map(\.id).min()
-        }
-        if mangas.items.isEmpty {
-            mangaDone = true
-        } else {
-            mangaCursor = mangas.items.map(\.id).min()
-        }
-        var seen = Set(newWorks.map(\.id))
-        let incoming = (illusts.items + mangas.items).sorted { $0.id > $1.id }
-        newWorks.append(contentsOf: incoming.filter { seen.insert($0.id).inserted })
-        newWorksLoaded = true
-        if illustDone && mangaDone { newWorksEnd = true }
-        newWorksLoading = false
-        newWorksLoadingMore = false
+        newWorksJob = task
+        await task.value
     }
 
     private func loadNewNovels(refresh: Bool) async {
         let account = owner
         guard account > 0 else { return }
         if refresh {
+            newNovelsGeneration &+= 1
+            newNovelsJob?.cancel()
             novelCursor = nil
-            newNovels = []
             newNovelsEnd = false
             newNovelsLoading = true
+            newNovelsLoadingMore = false
+            newNovelsError = nil
         } else {
             newNovelsLoadingMore = true
+            newNovelsError = nil
         }
-        do {
-            let batch = try await PixivRepository.shared.newNovels(maxId: refresh ? nil : novelCursor)
-            guard owner == account else {
-                newNovelsLoading = false
-                newNovelsLoadingMore = false
+        let generation = newNovelsGeneration
+        let cursor = refresh ? nil : novelCursor
+        let loader = newNovelsLoader
+        let task = Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                let batch: NovelBatch
+                if let loader {
+                    batch = try await loader(cursor)
+                } else {
+                    batch = try await PixivRepository.shared.newNovels(maxId: cursor)
+                }
+                guard !Task.isCancelled,
+                      self.owner == account,
+                      self.newNovelsGeneration == generation else { return }
+                if refresh {
+                    var seen = Set<Int64>()
+                    self.newNovels = batch.items.filter { seen.insert($0.id).inserted }
+                } else {
+                    var seen = Set(self.newNovels.map(\.id))
+                    self.newNovels.append(contentsOf: batch.items.filter { seen.insert($0.id).inserted })
+                }
+                self.novelCursor = batch.items.map(\.id).min() ?? self.novelCursor
+                self.newNovelsLoaded = true
+                self.newNovelsError = nil
+                if batch.items.isEmpty || (batch.nextUrl == nil && batch.items.count < 20) {
+                    self.newNovelsEnd = true
+                }
+            } catch is CancellationError {
                 return
+            } catch {
+                guard !Task.isCancelled,
+                      self.owner == account,
+                      self.newNovelsGeneration == generation else { return }
+                self.newNovelsError = (error as? PixivWebError)?.message ?? ErrorText.of(error)
             }
-            var seen = Set(newNovels.map(\.id))
-            newNovels.append(contentsOf: batch.items.filter { seen.insert($0.id).inserted })
-            novelCursor = batch.items.map(\.id).min()
-            if batch.items.isEmpty || (batch.nextUrl == nil && batch.items.count < 20) {
-                newNovelsEnd = true
-            }
-        } catch {
-            newNovelsEnd = true
+            guard self.owner == account, self.newNovelsGeneration == generation else { return }
+            self.newNovelsLoading = false
+            self.newNovelsLoadingMore = false
         }
-        newNovelsLoaded = true
-        newNovelsLoading = false
-        newNovelsLoadingMore = false
+        newNovelsJob = task
+        await task.value
     }
 
     private func load(offset: Int) {
