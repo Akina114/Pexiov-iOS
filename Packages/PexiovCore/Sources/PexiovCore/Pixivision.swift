@@ -207,6 +207,7 @@ public enum ArticleNode: Hashable, Sendable {
     case image(url: String)
     case link(text: String, url: String)
     case work(ArticleWork)
+    case articleCard(PixivisionItem)
 }
 
 /// 抓下来的文章：标题 + 按顺序的节点 + 本文标签 + 底部相关特辑。
@@ -269,6 +270,14 @@ public enum ArticleHtmlParser {
         options: [.dotMatchesLineSeparators, .caseInsensitive]
     )
     private static let relatedHrefRegex = try! NSRegularExpression(pattern: "href=\"([^\"]+)\"")
+    private static let articleCardTitleRegex = try! NSRegularExpression(
+        pattern: "<h[1-3][^>]*class=\"[^\"]*arc__title[^\"]*\"[^>]*>.*?<a[^>]*>(.*?)</a>",
+        options: [.dotMatchesLineSeparators, .caseInsensitive]
+    )
+    private static let articleCardCategoryRegex = try! NSRegularExpression(
+        pattern: "_category-label[^>]*>([^<]+)<",
+        options: [.caseInsensitive]
+    )
 
     private static let decorativeMarks = ["mark", "logo", "icon", "effect", "placeholder", "loading", "avatar"]
     private static let blockTags: Set<String> = [
@@ -350,6 +359,12 @@ public enum ArticleHtmlParser {
             case "pixiv_illust":
                 if let work = parseWork(block, baseUrl: baseUrl) {
                     out.append(.work(work))
+                } else {
+                    out.append(contentsOf: parseFragment(block, baseUrl: baseUrl))
+                }
+            case "article_card":
+                if let card = parseArticleCard(block, baseUrl: baseUrl) {
+                    out.append(.articleCard(card))
                 } else {
                     out.append(contentsOf: parseFragment(block, baseUrl: baseUrl))
                 }
@@ -531,6 +546,25 @@ public enum ArticleHtmlParser {
         )
     }
 
+    /// 解析正文内嵌的 `_article-card` 特辑卡片。
+    private static func parseArticleCard(_ block: String, baseUrl: String) -> PixivisionItem? {
+        guard let id = firstIntCapture(articleIdRegex, in: block), id > 0,
+              let titleRaw = firstCapture(articleCardTitleRegex, in: block) else { return nil }
+        let title = PixivisionParsers.clean(titleRaw)
+        guard !title.isEmpty else { return nil }
+        let category = firstCapture(articleCardCategoryRegex, in: block).map { PixivisionParsers.clean($0) } ?? ""
+        let href = firstCapture(hrefRegex, in: block).map { absolute($0, base: baseUrl) } ?? ""
+        let url = href.contains("/a/\(id)") ? href : "\(pixivisionRoot(baseUrl))/a/\(id)"
+        var cover = ""
+        if let raw = firstCapture(bgImageRegex, in: block)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .trimmingCharacters(in: CharacterSet(charactersIn: "'\"")),
+           !raw.isEmpty {
+            cover = absolute(raw, base: baseUrl)
+        }
+        return PixivisionItem(id: id, title: title, category: category, coverUrl: cover, url: url)
+    }
+
     /// 解析正文底部的 `_related-articles` 卡片列表；按 id 去重，最多 12 条。
     private static func parseRelated(_ html: String, baseUrl: String) -> [PixivisionItem] {
         guard let marker = html.range(of: "class=\"_related-articles\"")?.lowerBound else { return [] }
@@ -576,7 +610,12 @@ public enum ArticleHtmlParser {
             let cls = firstCapture(classRegex, in: tag)?.lowercased() ?? ""
             guard cls.contains(className) else { continue }
             if let src = firstCapture(imgSrcRegex, in: tag) {
-                return src.trimmingCharacters(in: .whitespacesAndNewlines)
+                let trimmed = src.trimmingCharacters(in: .whitespacesAndNewlines)
+                // 季节特效活动会在真实作品图前叠一张透明雪花/落叶 PNG，跳过它，取真实作品图。
+                if cls.contains("seasonal-effect") || trimmed.contains("/special/seasonal-effect-tag/") {
+                    continue
+                }
+                return trimmed
             }
         }
         return nil
@@ -608,6 +647,7 @@ public enum ArticleHtmlParser {
 
     private static func isContentImage(_ rawTag: String, src: String) -> Bool {
         if src.hasSuffix(".svg") || src.hasPrefix("data:") { return false }
+        if src.contains("/special/seasonal-effect-tag/") { return false }
         let cls = firstCapture(classRegex, in: rawTag)?.lowercased() ?? ""
         if decorativeMarks.contains(where: { cls.contains($0) }) { return false }
         if rawTag.contains("alt=\"&ldquo;") || rawTag.contains("alt=\"&rdquo;") { return false }

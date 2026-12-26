@@ -504,6 +504,10 @@ struct PixivisionDetailScreen: View {
                 onOpenArtwork: { openWork(work) },
                 onOpenArtist: { openArtist(work) }
             )
+        case .articleCard(let item):
+            EmbeddedArticleCard(item: item) {
+                router.push(.pixivision(item))
+            }
         }
     }
 
@@ -615,6 +619,70 @@ private struct ArticleImageView: View {
                 image = loaded
             }
         }
+    }
+}
+
+/// 正文内嵌的特辑卡片（`article_card`）：缩略图 + 分类 + 标题。
+@MainActor
+private struct EmbeddedArticleCard: View {
+    let item: PixivisionItem
+    let onOpen: () -> Void
+
+    @Environment(\.pexiovColors) private var colors
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.displayScale) private var displayScale
+
+    var body: some View {
+        Button {
+            Haptics.shared.impact(.light)
+            onOpen()
+        } label: {
+            NexioCard(cornerRadius: 20, padding: 10) {
+                HStack(spacing: 12) {
+                    RemoteImage(
+                        url: item.coverUrl,
+                        contentMode: .fill,
+                        maxPixel: Int(120 * displayScale)
+                    ) {
+                        ZStack {
+                            colors.surfaceVariant
+                            TilePulseOverlay(isDark: colorScheme == .dark)
+                        }
+                    }
+                    .frame(width: 120, height: 76)
+                    .clipped()
+                    .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+
+                    VStack(alignment: .leading, spacing: 5) {
+                        if !item.category.isEmpty {
+                            Text(item.category)
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(colors.primary)
+                                .lineLimit(1)
+                        }
+                        Text(item.title)
+                            .font(.system(size: 14, weight: .semibold))
+                            .foregroundStyle(colors.onSurface)
+                            .lineLimit(2)
+                            .multilineTextAlignment(.leading)
+                        HStack(spacing: 5) {
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 9, weight: .semibold))
+                            Text("pixivision")
+                                .font(.system(size: 10, weight: .semibold))
+                            Spacer(minLength: 0)
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(colors.onSurfaceVariant.opacity(0.7))
+                        }
+                        .foregroundStyle(colors.primary)
+                    }
+                    Spacer(minLength: 0)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(item.title)
     }
 }
 

@@ -64,6 +64,7 @@ import Testing
           <img src="//i.pximg.net/a.jpg">
           <img src="https://i.pximg.net/icon.svg" class="icon">
           <img src="data:image/png;base64,xx">
+          <img src="https://source.pixiv.net/special/seasonal-effect-tag/pixiv-snow-2024/effect.png">
           <blockquote>引用内容</blockquote>
           <ul><li>条目一</li><li>条目二</li></ul>
           <a href="https://example.com/x">外链</a>
@@ -83,6 +84,7 @@ import Testing
         #expect(article.tags == ["漫画", "插画"])
         #expect(article.nodes.contains(.image(url: "https://i.pximg.net/a.jpg")))
         #expect(!article.nodes.contains(.image(url: "https://i.pximg.net/icon.svg")))
+        #expect(!article.nodes.contains(.image(url: "https://source.pixiv.net/special/seasonal-effect-tag/pixiv-snow-2024/effect.png")))
         #expect(article.nodes.contains(.link(text: "看作品", url: "https://www.pixiv.net/artworks/777")))
         #expect(article.nodes.contains(.link(text: "外链", url: "https://example.com/x")))
         #expect(article.nodes.contains(.quote("引用内容")))
@@ -124,7 +126,8 @@ import Testing
               </div>
               <div class="am__work__main">
                 <a href="https://www.pixiv.net/artworks/777" class="inner-link">
-                  <img src="https://i.pximg.net/work.jpg" class="am__work__illust">
+                  <img src="https://source.pixiv.net/special/seasonal-effect-tag/pixiv-snow-2024/effect.png" class="am__work__illust am__work__illust--seasonal-effect-animation" />
+                  <img src="https://i.pximg.net/work.jpg" class="am__work__illust ">
                 </a>
               </div>
             </div>
@@ -162,6 +165,50 @@ import Testing
         #expect(!article.nodes.contains(.image(url: "https://embed.pixiv.net/pixivision/zh/a/1/ogimage.jpg")))
         #expect(!article.nodes.contains(.image(url: "https://i.pximg.net/related.jpg")))
         #expect(!article.nodes.contains(.link(text: "相关文章", url: "https://www.pixivision.net/zh/a/2")))
+    }
+
+    @Test func parseEmbeddedArticleCard() {
+        let html = """
+        <html><body>
+        <div class="_feature-article-body">
+          <div class="article-item _feature-article-body__paragraph"><p>正文</p></div>
+          <div class="article-item _feature-article-body__article_card">
+            <article class="_article-card spotlight">
+              <div class="arc__thumbnail-container">
+                <a href="https://www.pixivision.net/zh/a/11318">
+                  <div class="_thumbnail" style="background-image: url(https://i.pximg.net/cover.png)"></div>
+                </a>
+                <a href="https://www.pixivision.net/zh/c/illustration">
+                  <span class="arc__thumbnail-label _category-label large spotlight">插画</span>
+                </a>
+              </div>
+              <div class="arc__title-container">
+                <h2 class="arc__title"><a href="https://www.pixivision.net/zh/a/11318">【期間限定】雪花纷飞</a></h2>
+              </div>
+              <ul class="am__header-tags">
+                <li><a href="/zh/t/8">pixiv</a></li>
+                <li><a href="/zh/t/320">雪</a></li>
+              </ul>
+              <time class="_date">2025.12.24</time>
+            </article>
+          </div>
+        </div>
+        </body></html>
+        """
+        let article = ArticleHtmlParser.parseArticle(html: html, url: "https://www.pixivision.net/zh/a/12341")
+        let expected = PixivisionItem(
+            id: 11318,
+            title: "【期間限定】雪花纷飞",
+            category: "插画",
+            coverUrl: "https://i.pximg.net/cover.png",
+            url: "https://www.pixivision.net/zh/a/11318"
+        )
+        #expect(article.nodes.contains(.articleCard(expected)))
+        #expect(!article.nodes.contains { node in
+            if case .link = node { return true }
+            if case .text(let text) = node { return text == "pixiv" || text == "雪" || text == "2025.12.24" }
+            return false
+        })
     }
 
     @Test func malformedIllustBlockFallsBackToGenericParse() {
