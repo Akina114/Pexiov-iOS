@@ -32,6 +32,21 @@ public func seriesRefFromLink(_ raw: String) -> SeriesRef? {
     return SeriesRef(id: id, title: "", novel: novel)
 }
 
+/// pixiv 云端追更列表（小说系列）里的一项。
+public struct CloudWatchSeries: Hashable, Sendable, Identifiable {
+    public var ref: SeriesRef
+    public var latest: SeriesLatest?
+    public var authorId: Int64
+
+    public var id: String { ref.key }
+
+    public init(ref: SeriesRef, latest: SeriesLatest? = nil, authorId: Int64 = 0) {
+        self.ref = ref
+        self.latest = latest
+        self.authorId = authorId
+    }
+}
+
 /// 目录、最新篇和本地快照都使用同一份显示设置。
 public struct SeriesFilter: Equatable, Sendable {
     public var mature: Bool

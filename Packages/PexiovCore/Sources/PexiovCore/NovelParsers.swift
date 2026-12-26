@@ -39,6 +39,7 @@ public enum NovelParsers {
         base.readingTime = PixivParsers.intOrZero(obj, "readingTime")
         base.viewCount = PixivParsers.intOrZero(obj, "viewCount")
         base.bookmarkCount = PixivParsers.intOrZero(obj, "bookmarkCount")
+        base.embeddedImages = readEmbeddedImages(obj)
         let seriesId = series.map { PixivParsers.int64OrZero($0, "seriesId") } ?? 0
         base.seriesId = seriesId > 0 ? seriesId : nil
         let seriesTitle = series.map { PixivParsers.stringOrEmpty($0, "title") } ?? ""
@@ -50,10 +51,20 @@ public enum NovelParsers {
 
     /// app-api 小说列表（推荐 / 最新 / 好P友）：`novels[]` + `next_url`。
     public static func parseAppNovels(_ body: String) -> NovelBatch {
-        guard let root = PixivParsers.parseObject(body),
-              let array = root["novels"] as? [Any] else { return NovelBatch(items: [], nextUrl: nil) }
+        guard let root = PixivParsers.parseObject(body) else { return NovelBatch(items: [], nextUrl: nil) }
+        let bodyObj = root["body"] as? [String: Any]
+        guard let array: [Any] = {
+            if let top = root["novels"] as? [Any], !(root["novels"] is NSNull) { return top }
+            if let inner = bodyObj?["novels"] as? [Any], !(bodyObj?["novels"] is NSNull) { return inner }
+            return nil
+        }() else {
+            return NovelBatch(items: [], nextUrl: nil)
+        }
         var next: String?
-        if let raw = root["next_url"], !(raw is NSNull), let value = raw as? String,
+        let rootNext: Any? = (root["next_url"] is NSNull) ? nil : root["next_url"]
+        let bodyNext: Any? = (bodyObj?["next_url"] is NSNull) ? nil : bodyObj?["next_url"]
+        let rawNext = rootNext ?? bodyNext
+        if let raw = rawNext, !(raw is NSNull), let value = raw as? String,
            !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             next = value
         }
@@ -299,6 +310,57 @@ public enum NovelParsers {
             isOriginal: isOriginal,
             xRestrict: rating(in: obj, tags: tags)
         )
+    }
+
+    /// 正文内嵌图：`textEmbeddedImages`（上传图）与 `illusts`（pixiv 插画）两种结构。
+    private static func readEmbeddedImages(_ obj: [String: Any]) -> [String: NovelEmbeddedImage] {
+        var out: [String: NovelEmbeddedImage] = [:]
+        func firstURL(_ urls: [String: Any], _ keys: [String]) -> String {
+            for key in keys {
+                let value = PixivParsers.stringOrEmpty(urls, key)
+                if !value.isEmpty { return value }
+            }
+            return ""
+        }
+        if let embedded = obj["textEmbeddedImages"] as? [String: Any] {
+            for (key, value) in embedded {
+                guard let row = value as? [String: Any] else { continue }
+                let urls = row["urls"] as? [String: Any] ?? [:]
+                let display = firstURL(urls, ["480mw", "240mw", "600x600", "1200x1200", "250x250", "original"])
+                let original = firstURL(urls, ["1200x1200", "original", "480mw"])
+                guard !display.isEmpty else { continue }
+                let id = PixivParsers.stringOrEmpty(row, "novelImageId").isEmpty
+                    ? key
+                    : PixivParsers.stringOrEmpty(row, "novelImageId")
+                let image = NovelEmbeddedImage(
+                    id: id,
+                    displayUrl: display,
+                    originalUrl: original.isEmpty ? display : original,
+                    width: PixivParsers.intOrZero(row, "width"),
+                    height: PixivParsers.intOrZero(row, "height")
+                )
+                out[id] = image
+                if key != id { out[key] = image }
+            }
+        }
+        if let illusts = obj["illusts"] as? [String: Any] {
+            for (key, value) in illusts {
+                guard let row = value as? [String: Any] else { continue }
+                let images = row["images"] as? [String: Any] ?? row["urls"] as? [String: Any] ?? [:]
+                let display = firstURL(images, ["medium", "small", "regular", "large", "original", "480mw"])
+                let original = firstURL(images, ["original", "large", "regular", "medium", "1200x1200"])
+                guard !display.isEmpty else { continue }
+                let id = key
+                out[id] = NovelEmbeddedImage(
+                    id: id,
+                    displayUrl: display,
+                    originalUrl: original.isEmpty ? display : original,
+                    width: PixivParsers.intOrZero(row, "width"),
+                    height: PixivParsers.intOrZero(row, "height")
+                )
+            }
+        }
+        return out
     }
 
     /// 分级优先取接口字段，缺省时退回 R-18 / R-18G 标签。

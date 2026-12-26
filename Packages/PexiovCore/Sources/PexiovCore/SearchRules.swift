@@ -66,6 +66,26 @@ public enum SearchRules {
         return added
     }
 
+    /// 小说搜索的混合 #标签过滤 + 去重追加。
+    @discardableResult
+    public static func appendFilteredNovels(
+        _ out: inout [Novel],
+        seen: inout Set<Int64>,
+        batch: [Novel],
+        requiredTags: [String] = []
+    ) -> Int {
+        var added = 0
+        for item in batch where seen.insert(item.id).inserted {
+            if !requiredTags.isEmpty {
+                let own = Set(item.tags.map { $0.lowercased() })
+                guard requiredTags.allSatisfy({ own.contains($0.lowercased()) }) else { continue }
+            }
+            out.append(item)
+            added += 1
+        }
+        return added
+    }
+
     /// 这一页是不是最后一页。
     public static func isLastPage(_ batchSize: Int) -> Bool {
         batchSize < MIN_PAGE_SIZE

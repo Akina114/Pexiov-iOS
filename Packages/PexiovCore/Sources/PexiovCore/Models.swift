@@ -227,6 +227,21 @@ public struct NovelBatch: Hashable, Sendable {
     }
 }
 
+/// 一次小说搜索批量：结果 + 下一页页码 + 是否到底 + app-api 游标。
+public struct NovelSearchBatch: Hashable, Sendable {
+    public var items: [Novel]
+    public var nextPage: Int
+    public var endReached: Bool
+    public var nextUrl: String?
+
+    public init(items: [Novel], nextPage: Int, endReached: Bool, nextUrl: String? = nil) {
+        self.items = items
+        self.nextPage = nextPage
+        self.endReached = endReached
+        self.nextUrl = nextUrl
+    }
+}
+
 /// 用户预览缩略图：作品封面 + 分级（1 = R-18，2 = R-18G）。
 public struct UserPreviewThumb: Codable, Hashable, Sendable {
     public var url: String
@@ -346,6 +361,27 @@ public enum RankingMode: String, CaseIterable, Codable, Hashable, Sendable {
     }
 }
 
+/// 小说正文内嵌插画（`textEmbeddedImages` / `illusts`）。
+public struct NovelEmbeddedImage: Codable, Hashable, Sendable, Identifiable {
+    public var id: String
+    public var displayUrl: String
+    public var originalUrl: String
+    public var width: Int
+    public var height: Int
+
+    public var aspectRatio: CGFloat {
+        width > 0 && height > 0 ? CGFloat(width) / CGFloat(height) : 0.7
+    }
+
+    public init(id: String, displayUrl: String, originalUrl: String = "", width: Int = 0, height: Int = 0) {
+        self.id = id
+        self.displayUrl = displayUrl
+        self.originalUrl = originalUrl
+        self.width = width
+        self.height = height
+    }
+}
+
 /// pixiv 小说：搜索列表项与详情共用一套字段，`content` 只有详情接口才带正文。
 public struct Novel: Codable, Hashable, Sendable, Identifiable {
     public var id: Int64
@@ -371,6 +407,8 @@ public struct Novel: Codable, Hashable, Sendable, Identifiable {
     public var characterCount: Int
     public var readingTime: Int
     public var viewCount: Int
+    /// 正文内嵌插画：imageId（`[uploadedimage:ID]` 的 ID，或 `[pixivimage:ID]` 的插画 ID）→ 图片。
+    public var embeddedImages: [String: NovelEmbeddedImage]
 
     public init(
         id: Int64,
@@ -392,7 +430,8 @@ public struct Novel: Codable, Hashable, Sendable, Identifiable {
         content: String = "",
         characterCount: Int = 0,
         readingTime: Int = 0,
-        viewCount: Int = 0
+        viewCount: Int = 0,
+        embeddedImages: [String: NovelEmbeddedImage] = [:]
     ) {
         self.id = id
         self.title = title
@@ -414,12 +453,13 @@ public struct Novel: Codable, Hashable, Sendable, Identifiable {
         self.characterCount = characterCount
         self.readingTime = readingTime
         self.viewCount = viewCount
+        self.embeddedImages = embeddedImages
     }
 
     enum CodingKeys: String, CodingKey {
         case id, title, userName, userId, description, tags, tagTranslations, textCount, bookmarkCount
         case coverUrl, createDate, isOriginal, xRestrict, seriesId, seriesTitle, seriesOrder
-        case content, characterCount, readingTime, viewCount
+        case content, characterCount, readingTime, viewCount, embeddedImages
     }
 
     public init(from decoder: Decoder) throws {
@@ -444,6 +484,7 @@ public struct Novel: Codable, Hashable, Sendable, Identifiable {
         characterCount = try c.decodeIfPresent(Int.self, forKey: .characterCount) ?? 0
         readingTime = try c.decodeIfPresent(Int.self, forKey: .readingTime) ?? 0
         viewCount = try c.decodeIfPresent(Int.self, forKey: .viewCount) ?? 0
+        embeddedImages = try c.decodeIfPresent([String: NovelEmbeddedImage].self, forKey: .embeddedImages) ?? [:]
     }
 
     /// 字数文案（`5613 字`），没有数据时为空串。
@@ -524,6 +565,19 @@ public struct MyProfile: Codable, Hashable, Sendable {
         self.comment = comment
         self.totalIllusts = totalIllusts
         self.followingCount = followingCount
+    }
+}
+
+/// 画师全部投稿索引摘要：`ajax/user/{id}/profile/all`。
+public struct UserWorkSummary: Codable, Hashable, Sendable {
+    /// 插画 + 漫画总数。
+    public var illustCount: Int
+    /// 小说 id，按 id 倒序。
+    public var novelIds: [Int64]
+
+    public init(illustCount: Int, novelIds: [Int64]) {
+        self.illustCount = illustCount
+        self.novelIds = novelIds
     }
 }
 

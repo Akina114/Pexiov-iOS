@@ -199,6 +199,44 @@ import Testing
         #expect(NovelParsers.parseDetail("not json") == nil)
         #expect(NovelParsers.parseSearch("{}").isEmpty)
     }
+
+    @Test func novelDetailParsesEmbeddedImagesFromBothMaps() throws {
+        let json = """
+        {"body":{
+          "id":"123","title":"Novel","userName":"Author","userId":"456",
+          "content":"[uploadedimage:111]\\n[插图1]\\n[pixivimage:987654-1]\\n",
+          "textEmbeddedImages":{
+            "111":{"novelImageId":"111","width":800,"height":600,
+                   "urls":{"480mw":"https://i.example/111_480.jpg","1200x1200":"https://i.example/111.jpg"}}
+          },
+          "illusts":{
+            "987654":{"width":1000,"height":500,
+                      "images":{"medium":"https://i.example/987_medium.jpg","original":"https://i.example/987_original.jpg"}}
+          }
+        }}
+        """
+        let novel = try #require(NovelParsers.parseDetail(json))
+        #expect(novel.embeddedImages["111"]?.displayUrl == "https://i.example/111_480.jpg")
+        #expect(novel.embeddedImages["111"]?.originalUrl == "https://i.example/111.jpg")
+        #expect(novel.embeddedImages["111"]?.width == 800)
+        #expect(novel.embeddedImages["987654"]?.displayUrl == "https://i.example/987_medium.jpg")
+        #expect(novel.embeddedImages["987654"]?.originalUrl == "https://i.example/987_original.jpg")
+    }
+
+    @Test func parseAppNovelsFallsBackWhenTopLevelIsNull() throws {
+        let body = """
+        {"novels":null,
+         "next_url":null,
+         "body":{
+           "novels":[{"id":"8","title":"回退","user":{"id":"3","name":"作者"}}],
+           "next_url":"https://app-api.pixiv.net/v1/novel/recommended?offset=30"
+         }}
+        """
+        let batch = NovelParsers.parseAppNovels(body)
+        #expect(batch.items.count == 1)
+        #expect(batch.items.first?.id == 8)
+        #expect(batch.nextUrl == "https://app-api.pixiv.net/v1/novel/recommended?offset=30")
+    }
 }
 
 @Suite struct PixivOriginalTests {

@@ -340,6 +340,18 @@ public enum PixivParsers {
         )
     }
 
+    /// 画师作品索引摘要：`ajax/user/{id}/profile/all` 的 `body.illusts` / `manga` / `novels`。
+    /// 公开资料接口不返回作品数，这里直接数索引键，避免头部「作品 N」只显示已加载页数。
+    public static func parseUserWorkSummary(_ body: String) -> UserWorkSummary? {
+        guard let root = parseObject(body),
+              let b = root["body"] as? [String: Any] else { return nil }
+        let illusts = (b["illusts"] as? [String: Any])?.count ?? 0
+        let manga = (b["manga"] as? [String: Any])?.count ?? 0
+        let novels = b["novels"] as? [String: Any] ?? [:]
+        let novelIds = novels.keys.compactMap { Int64($0) }.sorted(by: >)
+        return UserWorkSummary(illustCount: illusts + manga, novelIds: novelIds)
+    }
+
     /// 自己的资料：`v2/user/detail` 的 `user` + `profile`。
     public static func parseMyProfile(
         _ body: String,

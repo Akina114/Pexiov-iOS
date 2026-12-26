@@ -114,16 +114,44 @@ public struct DownloadState: Equatable, Sendable {
     }
 
     public func enqueue(_ requests: [DownloadPage]) -> DownloadState {
-        var known = Set(pages.map(\.key))
-        var added: [DownloadPage] = []
+        enqueueCount(requests).state
+    }
+
+    /// 加入下载队列并返回实际生效页数：
+    /// - 已保存 / 等待中的页不重复加入；
+    /// - 之前失败的页再次被请求（重新点保存）会清掉失败、按原位置重新排队；
+    /// - 新页追加在队尾。
+    public func enqueueCount(_ requests: [DownloadPage]) -> (state: DownloadState, added: Int) {
+        var existing: [String: DownloadPage] = [:]
+        for page in pages { existing[page.key] = page }
+        var retryKeys = Set<String>()
+        var fresh: [DownloadPage] = []
+        var seenRequests = Set<String>()
         for request in requests where request.index >= 0
             && !request.url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            if known.insert(request.key).inserted {
-                added.append(request)
+            guard seenRequests.insert(request.key).inserted else { continue }
+            if let old = existing[request.key] {
+                if old.failure != nil {
+                    retryKeys.insert(old.key)
+                }
+            } else {
+                fresh.append(request)
             }
         }
-        if added.isEmpty { return self }
-        return DownloadState(pages: pages + added, paused: paused)
+        guard !retryKeys.isEmpty || !fresh.isEmpty else { return (self, 0) }
+        let updated = pages.map { page -> DownloadPage in
+            guard retryKeys.contains(page.key) else { return page }
+            var copy = page
+            copy.failure = nil
+            copy.pendingUri = nil
+            return copy
+        } + fresh
+        return (DownloadState(pages: updated, paused: paused), retryKeys.count + fresh.count)
+    }
+
+    /// 移除一条下载记录（等待/失败/已保存均可移除；已保存文件的清理由调用方决定）。
+    public func remove(_ key: String) -> DownloadState {
+        DownloadState(pages: pages.filter { $0.key != key }, paused: paused)
     }
 
     public func retry(_ key: String? = nil) -> DownloadState {
