@@ -6,6 +6,7 @@ import PexiovCore
 struct PexiovApp: App {
     init() {
         _ = LanguageSettings.shared
+        _ = FeatureLogRecorder.shared
         AppNotifier.setup()
         BackgroundRefreshManager.shared.register()
         BackgroundRefreshManager.shared.scheduleNextIfNeeded()
@@ -28,6 +29,7 @@ struct RootView: View {
     @ObservedObject private var auth = AuthManager.shared
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.colorScheme) private var systemColorScheme
     @State private var didApplyLaunchRoute = false
     @State private var didCheckAutoUpdate = false
     @State private var didEvaluateGuide = false
@@ -46,7 +48,7 @@ struct RootView: View {
                 isWide: geo.size.width >= 600,
                 isPortrait: geo.size.height >= geo.size.width
             )
-            let isDark = settings.darkTheme
+            let isDark = settings.resolvedDark(system: systemColorScheme)
             let palette = PexiovPalette.resolve(isDark: isDark)
             NavigationStack(path: $router.path) {
                 MainContainer()
@@ -60,21 +62,26 @@ struct RootView: View {
             .environment(\.pexiovIsDark, isDark)
             .environment(\.locale, LanguageSettings.shared.resolvedLocale)
             .environmentObject(router)
+            .environment(\.openURL, OpenURLAction { url in
+                let scheme = url.scheme?.lowercased() ?? ""
+                guard scheme == "http" || scheme == "https" else { return .systemAction }
+                router.openLink(url)
+                return .handled
+            })
             .environment(\.pexiovTransitionNamespace, zoomNamespace)
             .tint(palette.primary)
-            .preferredColorScheme(isDark ? .dark : .light)
+            .preferredColorScheme(settings.themeMode.colorScheme)
             .background { palette.pageBackground.ignoresSafeArea() }
             .overlay { BookmarkEditorHost() }
-            .onChange(of: auth.isLoggedIn) { _, _ in
+            .onChange(of: "\(auth.isLoggedIn)-\(auth.userId)") { _, _ in
                 FavoritesStore.shared.resetAccount()
+                NovelFavoritesStore.shared.resetAccount()
                 FavoritesStore.shared.syncLocalStarsIfNeeded()
-            }
-            .onChange(of: auth.userId) { _, _ in
-                FavoritesStore.shared.resetAccount()
-                FavoritesStore.shared.syncLocalStarsIfNeeded()
+                Task { await PixivWebSession.shared.refreshState() }
             }
             .task {
                 evaluateGuideIfNeeded()
+                Task { await PixivWebSession.shared.refreshState() }
                 #if DEBUG
                 await applyLaunchRouteIfNeeded()
                 #endif
@@ -93,7 +100,10 @@ struct RootView: View {
             .onChange(of: scenePhase) { oldPhase, newPhase in
                 // 从后台回到前台时再检查一次更新（对应原版「打开应用或从后台返回时」）。
                 if newPhase == .active, oldPhase == .background {
+                    FeatureLogRecorder.shared.record("应用回到前台")
                     Task { await checkAutoUpdateIfNeeded(force: true) }
+                } else if newPhase == .background {
+                    FeatureLogRecorder.shared.record("应用进入后台")
                 }
             }
             .alert(
@@ -207,6 +217,10 @@ struct RootView: View {
             if let id = Int64(arg), let novel = await PixivRepository.shared.novelDetail(id: id) {
                 router.push(.novelReader(novel))
             }
+        case "webbrowser":
+            if let url = URL(string: arg) {
+                router.openLink(url)
+            }
         case "viewer":
             if let id = Int64(arg), let illust = await PixivRepository.shared.illustDetail(id: id) {
                 let spec = ViewerSpec(
@@ -219,6 +233,18 @@ struct RootView: View {
                 )
                 router.push(.viewer(spec))
             }
+        case "fanbox":
+            router.push(.fanboxHome)
+        case "fanboxsearch":
+            router.push(.fanboxSearch(arg))
+        case "fanboxcreator":
+            if !arg.isEmpty { router.push(.fanboxCreator(arg)) }
+        case "fanboxtag":
+            if !arg.isEmpty { router.push(.fanboxTag(arg)) }
+        case "fanboxpost":
+            if !arg.isEmpty { router.push(.fanboxPost(arg, "")) }
+        case "fanboxfollowing":
+            router.push(.fanboxFollowing)
         default:
             break
         }
@@ -242,7 +268,9 @@ struct RootView: View {
                     aspectRatio: spec.aspectRatio,
                     thumbs: spec.thumbs,
                     illustId: spec.illustId,
-                    zoomSourceID: spec.zoomSourceID
+                    zoomSourceID: spec.zoomSourceID,
+                    isManga: spec.isManga,
+                    autoTranslate: spec.autoTranslate
                 )
             case .aiSettings:
                 AiScreen()
@@ -299,6 +327,24 @@ struct RootView: View {
                 AboutScreen()
             case .search:
                 SearchScreen()
+            case .webBrowser(let url):
+                WebBrowserScreen(url: url)
+            case .featureLog:
+                FeatureLogScreen()
+            case .comments(let route):
+                CommentsScreen(route: route)
+            case .fanboxHome:
+                FanboxHomeScreen()
+            case .fanboxSearch(let query):
+                FanboxSearchScreen(initialQuery: query)
+            case .fanboxCreator(let creatorId):
+                FanboxCreatorScreen(creatorId: creatorId)
+            case .fanboxTag(let tag):
+                FanboxTagScreen(tag: tag)
+            case .fanboxPost(let postId, let title):
+                FanboxPostScreen(postId: postId, initialTitle: title)
+            case .fanboxFollowing:
+                FanboxFollowingScreen()
             }
         }
         .toolbar(.hidden, for: .navigationBar)
