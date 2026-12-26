@@ -8,16 +8,16 @@ Pexiov iOS 使用独立 SemVer 版本号（当前 `2.2.0`）和日期构建号�
   - `xcodebuild -scheme Pexiov -destination 'generic/platform=iOS Simulator' build`：BUILD SUCCEEDED
   - `xcodebuild -scheme Pexiov -destination 'generic/platform=iOS' build CODE_SIGNING_ALLOWED=NO`：BUILD SUCCEEDED
   - `xcodebuild test`（iPhone 17 模拟器）：XCTest 78 条全部通过
-  - `swift test --package-path Packages/PexiovCore`：238 条通过
+  - `swift test --package-path Packages/PexiovCore`：243 条通过（含 FANBOX / 小说内嵌图与收藏 URL 测试）
   - `Shaders.metal` 经 Metal Toolchain 编译进 `default.metallib` 成功
-- 模拟器冒烟截图对照：排行页（含倒影玻璃卡片 / 热门标签）、搜索标签墙与结果页、作品详情、全屏看图、画师页、小说阅读页、AI 翻译设置、关于页、设置页、星标空态、深色排行页。
+- 模拟器冒烟截图对照：排行页（含倒影玻璃卡片 / 热门标签）、搜索标签墙与结果页、作品详情、全屏看图、画师页、小说阅读页、AI 翻译设置、关于页、设置页、星标空态、深色排行页，以及 FANBOX 首页 / 搜索 / 标签 / 创作者 / 投稿页与小说阅读器页。
 - 详情页主图在本机网络下需 ~17s 下载（master1200 约 1.7MB），属于网络耗时；卡片与搜索缩略图正常。
 - 平板宽屏（iPad 侧栏 / 避让）代码已实现 `PexiovNavigationRail` 与宽屏布局，但本轮暂不继续适配与截图验收。
-- DEBUG 构建支持启动参数直达页面（验收用）：`-pexiovInitialTab 1..3`、`-pexiovInitialRoute search|about|ai|login|user:<uid>|detail:<pid>|novel:<id>|pixivision:<id>|viewer:<pid>`、`-pexiovInitialQuery <词>`。
+- DEBUG 构建支持启动参数直达页面（验收用）：`-pexiovInitialTab 1..3`、`-pexiovInitialRoute search|about|ai|settings|account|following|login|user:<uid>|detail:<pid>|novel:<id>|reader:<id>|pixivision:<id>|viewer:<pid>|fanbox|fanboxsearch:<q>|fanboxcreator:<id>|fanboxtag:<tag>|fanboxpost:<id>|fanboxfollowing`、`-pexiovInitialQuery <词>`。
 
 ## 登录
-- Android 是内嵌 WebView 截获 `pixiv://` 回调里的 `code`；iOS 改用 `ASWebAuthenticationSession`（`callbackURLScheme = "pixiv"`）拉起系统授权页，
-  本页只做宿主与状态提示（不再有内嵌网页）。回调 scheme 依赖 pixiv 登录页重定向到 `pixiv://`，需真机再核。
+- Android 是内嵌 WebView 截获 `pixiv://` 回调里的 `code`；iOS 默认同样在应用内 `WKWebView` 打开登录页并截获 `pixiv://` 回调，成功后同步网页 Cookie 到 Keychain（`PixivWebSession`）。
+- 另保留「浏览器登录」（`ASWebAuthenticationSession`）与「Refresh Token 登录」回退；Cookie 过期时公开网页接口会自动去掉旧 Cookie 重试，R-18 / 评论 / 云端追更等需登录态网页接口仍要求有效网页登录。
 - 令牌存储：Android 放 SharedPreferences；iOS 把 access / refresh / expires_at 放 Keychain（更安全），用户资料放 UserDefaults。
 - OAuth refresh 返回 `invalid_grant`（refresh token 失效）时自动清理本地登录态并回到登录提示；推荐 / app-api 取不到可用 token 时不再静默返回空列表，而是提示「登录已失效，请重新登录」或「无法验证登录状态，请检查网络或重新登录」。
 
@@ -66,21 +66,29 @@ Pexiov iOS 使用独立 SemVer 版本号（当前 `2.2.0`）和日期构建号�
   模糊层（`ultraThinMaterial` + 渐变遮罩 + 表面色轻染）覆盖状态栏 + 顶栏区域实时模糊。二级页（详情 / 小说 / 画师 / AI）
   仍限制在安全区内滚动，顶栏折叠与模糊只作用于状态栏以下区域。
 - 日历弹层用系统 `.sheet`（50% detent + ultraThinMaterial 背景），选项行高与按钮布局按原版数值迁移。
-- 原版「莫奈取色」已按需改为「深色主题」手动开关（设置 → 外观首行）：开启为深色、关闭为浅色，通过 `preferredColorScheme` 联动语板、状态栏与系统材质；不再跟随系统外观，也没有壁纸动态取色。
+- 原版「莫奈取色」已按需改为三态主题模式（设置 → 外观首行 / 引导页可选）：跟随系统 / 浅色 / 深色，默认跟随系统，通过 `preferredColorScheme` 联动语板、状态栏与系统材质；不实现壁纸动态取色。
 - 多语言：简体中文 / 繁體中文 / English / 日本語 + 跟随系统（默认跟随系统）；繁體缺词条时按常用简繁字表逐字转换，English / 日本語缺词条回落简体中文。
-- 标签词条卡 / 详情页标签胶囊与译文 / 圆形关注按钮 / 简介链接可点击按上游 1.6.116 移植；详情信息卡改为默认展开、去掉「展开 / 收起」交互；标签词条摘要的 AI 翻译与小说共用所选引擎，译文按「语言 + 原文」摘要缓存在 UserDefaults（最多 300 条，失败不缓存）。
+- 标签词条卡 / 详情页标签胶囊与译文 / 圆形关注按钮 / 简介链接可点击按上游 1.6.116 移植；详情信息卡改为默认展开、去掉「展开 / 收起」交互；短文本与小说翻译按「官方译文（若提供）→ Google 翻译 → AI 兜底」顺序，失败不缓存，标签摘要按「语言 + 原文」摘要缓存在 UserDefaults（最多 300 条）。
 - Pixivision 特辑正文：把 `_feature-article-body__pixiv_illust` 作品块解析成结构化 `ArticleWork` 卡片（完整插画 + 标题 + 画师），不再拆成标题/画师链接卡与孤立的 `by` 文本；每张作品卡左上角带收藏爱心（复用 `FavoriteBadge`，登录后与 pixiv 云端双向同步，未登录只写本地；特辑精简作品会异步补全分级/标签/尺寸）；正文跳过与封面重复的 `article_thumbnail` eyecatch，过滤末尾的 pixiv 注册推广块，并在 `_related-articles` 前截断，相关特辑改为解析成底部「相关特辑」横向卡片区（最多 12 条）；封面改为与首页特辑轮播一致的 16:9，正文图片/链接/引用/原文入口统一 20 圆角卡片表面；顶栏分享按钮改为玻璃 Menu（分享 / 复制链接 / 在浏览器打开），弹窗材质与其它二级页菜单一致。
 - 收藏同步口径：爱心在已登录时代表 pixiv 收藏 — 加收藏先写本地再同步（云端无收藏则建私密收藏，已有公开/私密收藏则保持原样和标签）；取消收藏先删 pixiv 收藏、确认后清本地/公开/私密快照，失败保留本地并提示；收藏编辑器提交公开/私密/标签/删除后同步更新本地爱心与公开 / 私密快照；「我的 → 账号」提供「同步公开收藏」「同步私密收藏」两个全量分页拉取动作（失败不发布部分结果，公开 / 私密快照按账号落本地；本地列表合并公开快照 + 私密快照 + 本地星标）；未登录时加的本地星标记为待同步，登录/启动时若「登录后自动同步本地星标」开启（默认开）则逐个补存为 pixiv 私密收藏（云端已有收藏/标签保持原样，失败保留待同步下次重试；关闭开关则只留本地）；旧版本升级时现有本地星标会先视为待同步并逐个核对云端。
 - 筛选弹层、日期弹层的玻璃质感是系统 sheet 材质，不是原版 `BlurBottomSheet` 的全屏模糊采样。
 - 全屏看图：竖读用 `ScrollView` + `.scrollPosition`，侧翻用分页 `ScrollView`（`.scrollTargetBehavior(.paging)`）；
   手势复刻了双击 1x↔2.5x、捏合 1–6x、放大后拖动、单击切顶栏，未实现 Android 的越界回弹细节。
 - 小说页复制 / 保存结果用自绘 Toast 替代 Android `Toast`。
-- 官方风格改版按上游 1.6.122 落地：推荐三栏、动态四栏（含动态设置）、搜索「插画·漫画 / 小说 / 用户」、推荐用户卡、画师主页插画 / 小说混排续页、标签封面热门第一 + R-18 过滤。差异：动态设置暂从动态页齿轮进入，等第 3 批设置分层时再挂到设置二级页。
-- 小说阅读器按上游 1.6.122 口径移植：章节 / 目录、左右翻页与上下滚动、排版与纸面、注音 / 着重号、插图占位、内链外链、阅读进度。差异：
-  - 书签功能暂未移植（上游 `NovelBookmarks`）。
+- 官方风格改版按上游 1.6.122 起步，并继续对齐到 1.6.135：推荐三栏、动态四栏（含动态设置）、搜索「插画·漫画 / 小说 / 用户」、推荐用户卡、画师主页改为「插画 / 小说」分段续页、标签封面热门第一 + R-18 过滤。差异：动态设置仍从动态页齿轮进入。
+- 动态「关注者」拆为「插画·漫画 / 小说」二级分段，并接入 pixiv 云端追更（`watchlist`，需网页登录 Cookie）；「追更列表」底部同时展示本地追更与云端追更区块。小说搜索接入排序 / 时间范围 / 关键词同义词 / 首屏重试 / 续页（仅未实现借号热度）。
+- 评论区：插画与小说详情内嵌可折叠评论区（默认折叠可设置），完整评论页支持只读分页、回复、贴纸、删除自己的评论；写 / 贴纸 / 删除依赖网页登录 Cookie，匿名可只读。未登录去写时引导应用内网页登录。
+- FANBOX：原生首页（关注 / 推荐）、搜索（创作者 / 标签）、创作者主页（资料 / 方案 / 推荐标签 / 最新·最早分页）、标签页、投稿详情（正文块 / 图片 / 文件 / 引用 / 上一篇下一篇）与我关注的作者页；`fanbox.cc` 链接在 `AppRouter.openLink` 直入原生页，方案 / 订阅 / 外部链接 / 文件继续交系统浏览器。FANBOX 公开接口匿名读取，关注作者通过 pixiv 关注列表 + `creator.listByIds` 推导（官网匿名关注接口 401）；FANBOX 图片统一带 `Referer: https://www.fanbox.cc/`。
+- 长按多选：排行 / 推荐 / 搜索插画列表 / 画师插画区 / 星标插画区 / 动态（含单列 FeedCard 与瀑布流）支持长按进入多选，顶栏全选、底部收藏 / 取消收藏 / 下载；星标页小说分段支持本地喜欢与云端「喜欢 / 公开 / 私密」分页。
+- 下载队列修复：失败页重新保存会清失败标记重新排队，单项可取消活动下载 / 移除等待页 / 移除记录；相关推荐失败自动重试一次并提供重试入口，续页失败保留队首来源与展开状态。本地文件保存按页号命名，不需要照搬 Android 媒体库的失败页占位策略。
+- 小型补丁：动图可另存 GIF；漫画详情提供翻译入口；R-18 排行被过滤为空时提供去设置入口；详情顶栏有搜索按钮；屏蔽管理支持手动添加屏蔽标签。
+- 功能日志仅本地录制（Application Support，不含 Token / Cookie / Key / 正文），不接入反馈服务器、不上传。
+- 小说阅读器按上游核心三项继续对齐：章节 / 目录、左右翻页与上下滚动、排版与纸面、注音 / 着重号、内链外链、阅读进度 + 书签 + 双语对照 + 内嵌插画放大。差异：
+  - 书签为本地持久化（每本上限 80 条，同 block 替换），支持添加 / 移除本页书签 / 跳转 / 删除；不依赖账号同步。
+  - 译文显示模式持久化为「只看原文 / 只看译文 / 双语对照」；双语按段落块原文 + 译文配对（非逐句配对），翻译仍走官方译文（若提供）→ Google → AI 兜底。
+  - 内嵌插画解析 `textEmbeddedImages` 与 `illusts`，正文以图片附件排版并点击进入全屏看图器；`[pixivimage]` 多页仅自动补全第 1 页，其余保留占位。未实现翻页动画与系列卡。
   - iOS 不拦截系统音量键，因此没有「音量键翻页」。
   - 分页用 CoreText `CTFramesetter` 逐页切分；注音与着重号用「上方小字 + 下方正文」的附件图渲染（TextKit 不绘制 `CTRubyAnnotation`），选择 / 复制时附件会作为对象替换符。
-  - 插图标记与上游一致，先显示 `· 插图 PID … ·` 占位，不自动解析为图片。
   - 已补工具栏「翻页方式」菜单与阅读设置里的左右翻页 / 上下滚动选择；滚动模式进度、滑块、上下段跳转、长段落断点按页内偏移恢复；目录支持 `【第X章】` 标题并按当前 block 高亮；日夜按钮在深色应用下也能切到浅色纸面；滚动模式只构建滚动文本，不再额外分页。
   - 小说正文：网页详情对 R-18 小说返回 `content: null` 时，登录态下改走 `app-api /webview/v2/novel` 提取 `novel: {...}` 补正文；未登录仍只能看网页可读小说。
 - 关于页流光背景是时间驱动的模糊色团近似（非 NexioUI BgEffectBackground 同款着色器）。

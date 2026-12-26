@@ -99,6 +99,7 @@ targets:
     sources:
       - path: PexiovTests
     dependencies:
+      - target: Pexiov
       - package: PexiovCore
         product: PexiovCore
     settings:
