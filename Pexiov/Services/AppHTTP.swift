@@ -19,23 +19,14 @@ enum AppHTTP {
         )
     }()
 
-    /// 原图下载 / 相册保存：一次性写出，不再配 URLCache（图片磁盘缓存统一由 `DiskImageCache` 管理）。
+    /// 图片加载与原图下载共用：不配 URLCache（磁盘缓存统一由 `DiskImageCache` 管理），
+    /// 走 `.pixivImage` 节流通道，避免重复维护两套连接池。
     static let imageSession: ThrottledSession = {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 20
         config.timeoutIntervalForResource = 120
         config.urlCache = nil
         config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        return ThrottledSession(session: URLSession(configuration: config), lane: .pixivImage)
-    }()
-
-    /// 显示图片加载：不配 URLCache，磁盘缓存由 `DiskImageCache` 单独管理，避免同一张图存两份。
-    static let cachedImageNetworkSession: ThrottledSession = {
-        let config = URLSessionConfiguration.default
-        config.timeoutIntervalForRequest = 20
-        config.timeoutIntervalForResource = 120
-        config.requestCachePolicy = .reloadIgnoringLocalCacheData
-        config.urlCache = nil
         return ThrottledSession(session: URLSession(configuration: config), lane: .pixivImage)
     }()
 
@@ -108,6 +99,8 @@ enum AppHTTP {
         let config = URLSessionConfiguration.default
         config.timeoutIntervalForRequest = 30
         config.timeoutIntervalForResource = 60
+        config.requestCachePolicy = .reloadIgnoringLocalCacheData
+        config.urlCache = nil
         return ThrottledSession(session: URLSession(configuration: config), lane: .ai)
     }()
 }

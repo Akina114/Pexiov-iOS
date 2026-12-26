@@ -58,9 +58,9 @@ actor ImageLoader {
         return dir
     }()
 
-    /// 纯网络会话：磁盘缓存由 `DiskImageCache` 单独管理，不再叠一层 URLCache 把同一张图存两份。
-    /// 走 `.pixivImage` 节流通道：全应用共享图片并发上限，429 时整通道冷却重试。
-    private static let networkSession = AppHTTP.cachedImageNetworkSession
+    /// 纯网络会话：磁盘缓存由 `DiskImageCache` 单独管理，与原图下载复用同一 `imageSession` 连接池，
+    /// 走 `.pixivImage` 节流通道，429 时整通道冷却重试。
+    private static let networkSession = AppHTTP.imageSession
 
     private var imageTasks: [String: Task<SendableImage?, Never>] = [:]
     private var dataTasks: [String: Task<Data, Error>] = [:]
@@ -248,13 +248,25 @@ actor ImageWorkLimiter {
 }
 
 /// 图片磁盘缓存：`Caches/PexiovImages/<sha256(url)>` 存原始字节，
-/// 总容量上限 256MB；超出时按最近访问时间（读/写都会更新 mtime）淘汰最久未用的文件。
+/// 总容量上限 256MB；超出时按最近访问时间（读/写都会更新 mtime）异步淘汰最久未用的文件。
+/// `OSAllocatedUnfairLock` 仅保护内存计数器与调度标志，绝不在持锁期间执行磁盘 I/O。
 enum DiskImageCache {
     static let limitBytes: Int64 = 256 * 1024 * 1024
     private static let trimTargetBytes: Int64 = limitBytes * 4 / 5
-    /// 目录总字节数的近似值；-1 表示尚未扫描过。
-    private static let approxBytes = OSAllocatedUnfairLock(initialState: Int64(-1))
-    private static let trimLock = OSAllocatedUnfairLock(initialState: ())
+
+    private struct CacheState {
+        /// 目录总字节数的近似值；-1 表示尚未扫描过。
+        var approxBytes: Int64 = -1
+        var trimming = false
+        var needsRetrim = false
+        var generation: UInt64 = 0
+    }
+
+    private static let state = OSAllocatedUnfairLock(initialState: CacheState())
+    private static let trimQueue = DispatchQueue(
+        label: "com.nexio.pixiv.ios.disk-image-trim",
+        qos: .utility
+    )
 
     nonisolated static func read(at fileURL: URL) -> Data? {
         guard let data = try? Data(contentsOf: fileURL) else { return nil }
@@ -273,26 +285,28 @@ enum DiskImageCache {
             return
         }
         let delta = Int64(data.count) - previousSize
-        let known: Int64 = approxBytes.withLock { current in
-            guard current >= 0 else { return current }
-            current += delta
-            return current
-        }
-        if known < 0 {
-            // 首次写入：先扫描一次目录得到真实总量。
-            let scanned = totalBytes()
-            approxBytes.withLock { $0 = scanned }
-            if scanned > limitBytes {
-                trim()
+        let scheduleGeneration: UInt64? = state.withLock { current in
+            if current.approxBytes >= 0 {
+                current.approxBytes = max(0, current.approxBytes + delta)
             }
-        } else if known > limitBytes {
-            trim()
+            let needsWork = current.approxBytes < 0 || current.approxBytes > limitBytes
+            guard needsWork else { return nil }
+            if current.trimming {
+                current.needsRetrim = true
+                return nil
+            }
+            current.trimming = true
+            current.needsRetrim = false
+            return current.generation
+        }
+        if let generation = scheduleGeneration {
+            scheduleMaintenance(expectedGeneration: generation)
         }
     }
 
-    nonisolated static func totalBytes() -> Int64 {
+    nonisolated static func totalBytes(in directory: URL = ImageLoader.diskDirectory) -> Int64 {
         guard let files = try? FileManager.default.contentsOfDirectory(
-            at: ImageLoader.diskDirectory,
+            at: directory,
             includingPropertiesForKeys: [.fileSizeKey],
             options: [.skipsHiddenFiles]
         ) else { return 0 }
@@ -305,34 +319,64 @@ enum DiskImageCache {
 
     nonisolated static func removeAll() {
         let fm = FileManager.default
+        state.withLock { current in
+            current.generation &+= 1
+            current.approxBytes = 0
+            current.needsRetrim = false
+        }
         try? fm.removeItem(at: ImageLoader.diskDirectory)
         try? fm.createDirectory(at: ImageLoader.diskDirectory, withIntermediateDirectories: true)
-        approxBytes.withLock { $0 = 0 }
     }
 
-    private nonisolated static func trim() {
-        trimLock.withLock { _ in
-            guard approxBytes.withLock({ $0 }) > limitBytes else { return }
-            let fm = FileManager.default
-            let keys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey]
-            guard let files = try? fm.contentsOfDirectory(
+    private nonisolated static func scheduleMaintenance(expectedGeneration: UInt64) {
+        trimQueue.async {
+            let remaining = trimDirectory(
                 at: ImageLoader.diskDirectory,
-                includingPropertiesForKeys: Array(keys),
-                options: [.skipsHiddenFiles]
-            ) else { return }
-            var entries: [(url: URL, date: Date, size: Int64)] = files.compactMap { url in
-                guard let values = try? url.resourceValues(forKeys: keys) else { return nil }
-                return (url, values.contentModificationDate ?? .distantPast, Int64(values.fileSize ?? 0))
-            }
-            var total = entries.reduce(Int64(0)) { $0 + $1.size }
-            entries.sort { $0.date < $1.date }
-            for entry in entries where total > trimTargetBytes {
-                if (try? fm.removeItem(at: entry.url)) != nil {
-                    total -= entry.size
+                limitBytes: limitBytes,
+                targetBytes: trimTargetBytes
+            )
+            let nextGeneration: UInt64? = state.withLock { current in
+                if current.generation == expectedGeneration {
+                    current.approxBytes = remaining
                 }
+                if current.needsRetrim {
+                    current.needsRetrim = false
+                    return current.generation
+                }
+                current.trimming = false
+                return nil
             }
-            let finalTotal = total
-            approxBytes.withLock { $0 = finalTotal }
+            if let nextGeneration {
+                scheduleMaintenance(expectedGeneration: nextGeneration)
+            }
         }
+    }
+
+    /// 扫描指定缓存目录；若超过 `limitBytes`，按修改时间从旧到新淘汰直至不超过 `targetBytes`，返回剩余总字节数。
+    nonisolated static func trimDirectory(
+        at directory: URL,
+        limitBytes: Int64,
+        targetBytes: Int64
+    ) -> Int64 {
+        let fm = FileManager.default
+        let keys: Set<URLResourceKey> = [.contentModificationDateKey, .fileSizeKey]
+        guard let files = try? fm.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: Array(keys),
+            options: [.skipsHiddenFiles]
+        ) else { return 0 }
+        var entries: [(url: URL, date: Date, size: Int64)] = files.compactMap { url in
+            guard let values = try? url.resourceValues(forKeys: keys) else { return nil }
+            return (url, values.contentModificationDate ?? .distantPast, Int64(values.fileSize ?? 0))
+        }
+        var total = entries.reduce(Int64(0)) { $0 + $1.size }
+        guard total > limitBytes else { return total }
+        entries.sort { $0.date < $1.date }
+        for entry in entries where total > targetBytes {
+            if (try? fm.removeItem(at: entry.url)) != nil {
+                total -= entry.size
+            }
+        }
+        return total
     }
 }
