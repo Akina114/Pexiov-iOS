@@ -9,6 +9,7 @@ struct AccountScreen: View {
     @Environment(\.pexiovColors) private var colors
     @Environment(\.openURL) private var openURL
     @ObservedObject private var auth = AuthManager.shared
+    @ObservedObject private var web = PixivWebSession.shared
     @State private var busy = false
     @State private var status = ""
     @State private var scrollOffset: CGFloat = 0
@@ -83,6 +84,8 @@ struct AccountScreen: View {
                         worksGroup
                     }
 
+                    webLoginGroup
+
                     SettingsGroup(title: "Refresh Token") {
                         ArrowRow(
                             title: I18n.t("导出 Token"),
@@ -135,6 +138,7 @@ struct AccountScreen: View {
             .frame(maxWidth: .infinity, alignment: .top)
         }
         .task(id: "\(auth.isLoggedIn)|\(auth.userId)") {
+            await web.refreshState()
             works = []
             guard auth.isLoggedIn, auth.userId > 0 else {
                 worksLoading = false
@@ -145,6 +149,28 @@ struct AccountScreen: View {
             guard !Task.isCancelled else { return }
             works = Array(ContentFilter.visible(loaded).prefix(8))
             worksLoading = false
+        }
+    }
+
+    /// 应用内网页登录态：评论、贴纸、云端追更、账号 R-18 同步都依赖它。
+    @ViewBuilder
+    private var webLoginGroup: some View {
+        SettingsGroup(title: I18n.t("网页登录态")) {
+            BasicRow(title: I18n.t("当前状态"), summary: web.refreshing ? I18n.t("检查中…") : web.state.label)
+                .preferenceClip(.first)
+
+            ArrowRow(
+                title: web.state.isUsable ? I18n.t("重新网页登录") : I18n.t("进行应用内网页登录"),
+                summary: I18n.t("评论、贴纸、云端追更、R-18 账号同步需要网页登录态喵")
+            ) {
+                router.push(.login)
+            }
+            .preferenceClip(.middle)
+
+            ArrowRow(title: I18n.t("刷新网页登录态"), summary: I18n.t("重新检查 Cookie 是否有效喵")) {
+                Task { await web.refreshState() }
+            }
+            .preferenceClip(.last)
         }
     }
 

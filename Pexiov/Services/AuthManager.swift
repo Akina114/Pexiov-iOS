@@ -284,6 +284,12 @@ final class AuthManager: ObservableObject {
         premiumRefreshAt = nil
         accountInfo = AccountInfo()
         userAvatar = ""
+        // 退出登录时立即同步清掉网页 Cookie / CSRF / 共享 CookieJar，避免换号后网页接口仍用旧账号；
+        // WKWebsiteDataStore 的数据仓继续异步清理。
+        PixivWebSession.shared.clearCredentials()
+        Task { @MainActor in
+            await PixivWebSession.shared.clearWebsiteData()
+        }
     }
 
     private func postToken(form: [String: String]) async throws -> AuthToken {
@@ -314,6 +320,7 @@ final class AuthManager: ObservableObject {
     private func storeToken(_ token: AuthToken, method: String? = nil) throws {
         let expiresAt = Int64(Date().timeIntervalSince1970 * 1000) + token.expiresIn * 1000
         let sameAccount = isLoggedIn && token.userId == userId
+        let accountChanged = !sameAccount
         let previous = sameAccount ? accountInfo : nil
         let handle = token.account.isEmpty ? (previous?.handle ?? "") : token.account
         let mail = token.email.isEmpty ? (previous?.email ?? "") : token.email
@@ -349,6 +356,17 @@ final class AuthManager: ObservableObject {
             }
             AppLog.auth.error("token keychain write failed")
             throw PixivError.message(I18n.t("无法保存登录凭据"))
+        }
+        if accountChanged {
+            // 账号变化时立即清掉上一账号的网页登录态（内存 Cookie / Keychain / CSRF / 共享 CookieJar）。
+            // 应用内网页登录（method == "web"）的新 Cookie 由 LoginScreen 在登录前清旧数据仓、登录后同步；
+            // 其它登录方式没有新的 WK Cookie，继续异步清默认数据仓。
+            PixivWebSession.shared.clearCredentials()
+            if method != "web" {
+                Task { @MainActor in
+                    await PixivWebSession.shared.clearWebsiteData()
+                }
+            }
         }
         if mail.isEmpty {
             KeychainStore.delete(PrefsKeys.kcAccountEmail)
