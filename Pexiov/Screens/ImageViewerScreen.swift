@@ -32,6 +32,7 @@ struct ImageViewerScreen: View {
     @State private var showPagePicker = false
     @State private var pickerSelection: Set<Int> = []
     @State private var scrollID: Int?
+    @State private var didApplyInitialScroll = false
     @State private var zoomedPages: Set<Int> = []
     @State private var pageRatios: [Int: CGFloat] = [:]
 
@@ -220,6 +221,25 @@ struct ImageViewerScreen: View {
         }
         .onChange(of: settings.readMode) { _, _ in
             zoomedPages = []
+        }
+        .task {
+            // `.scrollPosition(id:)` 的初值不会自动滚到位；先清空再设置目标页（与 MainContainer 分页器一致）。
+            guard !didApplyInitialScroll else { return }
+            let target = clampedStart
+            guard target != 0 else {
+                didApplyInitialScroll = true
+                return
+            }
+            await Task.yield()
+            scrollID = nil
+            try? await Task.sleep(nanoseconds: 20_000_000)
+            guard !Task.isCancelled else { return }
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                scrollID = target
+            }
+            didApplyInitialScroll = true
         }
         .task(id: cacheKey) {
             await loadMangaCache()
@@ -952,27 +972,24 @@ private struct ZoomablePage: View {
                     }
                 }
         )
+        // 仅在放大时挂载拖动平移手势；1x 时完全不安装，避免与 ScrollView 的横向分页抢手势。
         .simultaneousGesture(
-            DragGesture()
-                .onChanged { value in
-                    guard scale > 1.01 else { return }
-                    offset = clampedOffset(
-                        CGSize(
-                            width: dragBase.width + value.translation.width,
-                            height: dragBase.height + value.translation.height
-                        ),
-                        scale: scale
-                    )
-                }
-                .onEnded { _ in
-                    if scale > 1.01 {
+            scale > 1.01
+                ? DragGesture()
+                    .onChanged { value in
+                        offset = clampedOffset(
+                            CGSize(
+                                width: dragBase.width + value.translation.width,
+                                height: dragBase.height + value.translation.height
+                            ),
+                            scale: scale
+                        )
+                    }
+                    .onEnded { _ in
                         offset = clampedOffset(offset, scale: scale)
                         dragBase = offset
-                    } else {
-                        dragBase = .zero
-                        offset = .zero
                     }
-                }
+                : nil
         )
         .onTapGesture(count: 2) {
             withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.3, dampingFraction: 0.8)) {
