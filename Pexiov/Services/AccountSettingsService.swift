@@ -49,14 +49,14 @@ actor AccountSettingsService {
                   let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let status = (root["body"] as? [String: Any])?["user_status"] as? [String: Any],
                   let raw = status["user_x_restrict"] else {
-                throw PixivWebError(message: I18n.t("账号浏览设置读取失败"), needLogin: false)
+                throw PixivWebError(message: L10n.accountFailedToReadAccountViewing, needLogin: false)
             }
             let text: String
             if let value = raw as? String { text = value }
             else if let value = raw as? NSNumber { text = value.stringValue }
-            else { throw PixivWebError(message: I18n.t("账号浏览设置读取失败"), needLogin: false) }
+            else { throw PixivWebError(message: L10n.accountFailedToReadAccountViewing, needLogin: false) }
             guard let level = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
-                throw PixivWebError(message: I18n.t("账号浏览设置读取失败"), needLogin: false)
+                throw PixivWebError(message: L10n.accountFailedToReadAccountViewing, needLogin: false)
             }
             return .success(min(max(level, 0), 2))
         } catch {
@@ -66,15 +66,15 @@ actor AccountSettingsService {
 
     private func set(urlString: String, key: String, value: String) async -> Result<Void, Error> {
         guard let token = await AuthManager.shared.accessToken(), !token.isEmpty else {
-            return .failure(PixivError.message(I18n.t("未登录")))
+            return .failure(PixivError.message(L10n.commonNotSignedIn))
         }
         guard let url = URL(string: urlString) else {
-            return .failure(PixivError.message(I18n.t("地址无效")))
+            return .failure(PixivError.message(L10n.commonInvalidUrl))
         }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
-        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        request.setValue(AppHTTP.acceptLanguage, forHTTPHeaderField: "Accept-Language")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.httpBody = Data(AuthCore.formEncode([key: value]).utf8)

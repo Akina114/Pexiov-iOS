@@ -12,7 +12,7 @@ actor CollectionService {
         var request = URLRequest(url: url)
         request.setValue(Self.desktopUA, forHTTPHeaderField: "User-Agent")
         request.setValue("https://www.pixiv.net/", forHTTPHeaderField: "Referer")
-        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        request.setValue(AppHTTP.acceptLanguage, forHTTPHeaderField: "Accept-Language")
         do {
             let (data, response) = try await session.data(for: request)
             guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {

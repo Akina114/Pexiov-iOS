@@ -27,22 +27,22 @@ struct FanboxImage: View {
 
 func fanboxCategoryLabel(_ category: String) -> String {
     switch category {
-    case "illustrations": return I18n.t("插画")
-    case "manga": return I18n.t("漫画")
-    case "novels": return I18n.t("小说")
-    case "vtuber": return I18n.t("虚拟主播")
-    case "youtuber_or_streamer": return I18n.t("YouTuber / 主播")
+    case "illustrations": return L10n.commonIllustration
+    case "manga": return L10n.commonManga
+    case "novels": return L10n.commonNovel
+    case "vtuber": return L10n.fanboxVtuber
+    case "youtuber_or_streamer": return L10n.fanboxYoutuberStreamer
     case "three_d": return "3D"
-    case "games": return I18n.t("游戏")
-    case "software_or_hardware": return I18n.t("软件 / 硬件")
-    case "music": return I18n.t("音乐")
-    case "audibles": return I18n.t("音频作品")
-    case "singer_or_voice_actor": return I18n.t("声优 / 歌手")
-    case "merch_or_handmade": return I18n.t("手工 / 周边")
+    case "games": return L10n.fanboxGames
+    case "software_or_hardware": return L10n.fanboxSoftwareHardware
+    case "music": return L10n.fanboxMusic
+    case "audibles": return L10n.fanboxAudioWorks
+    case "singer_or_voice_actor": return L10n.fanboxVoiceActorSinger
+    case "merch_or_handmade": return L10n.fanboxMerchHandmade
     case "cosplay": return "cosplay"
-    case "movies_or_anime": return I18n.t("电影 / 动画")
-    case "art_or_painting_or_photography": return I18n.t("绘画 / 摄影 / 艺术")
-    case "other": return I18n.t("其他")
+    case "movies_or_anime": return L10n.fanboxMoviesAnime
+    case "art_or_painting_or_photography": return L10n.fanboxPaintingPhotographyArt
+    case "other": return L10n.fanboxOther
     default: return ""
     }
 }
@@ -59,12 +59,6 @@ private enum FanboxDateFormatters {
         formatter.formatOptions = [.withInternetDateTime]
         return formatter
     }()
-    static let display: DateFormatter = {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd HH:mm"
-        return formatter
-    }()
 }
 
 @MainActor
@@ -75,15 +69,15 @@ func fanboxDateLabel(_ raw: String) -> String {
         ?? FanboxDateFormatters.isoPlain.date(from: trimmed) else {
         return String(trimmed.prefix(10))
     }
-    return FanboxDateFormatters.display.string(from: date)
+    return AppFormat.dateTime(date)
 }
 
 func fanboxFeeLabel(_ feeRequired: Int, restricted: Bool) -> String {
     if feeRequired > 0 {
-        return "¥\(feeRequired) · \(I18n.t("会员限定"))"
+        return "¥\(feeRequired) · \(L10n.fanboxMembersOnly)"
     }
-    if restricted { return I18n.t("会员限定") }
-    return I18n.t("免费")
+    if restricted { return L10n.fanboxMembersOnly }
+    return L10n.fanboxFree
 }
 
 func fanboxFeeLabel(_ post: FanboxPost) -> String {
@@ -171,7 +165,7 @@ struct FanboxListTail: View {
             if loadingMore {
                 ProgressView()
                     .tint(colors.onSurfaceVariant)
-                Text(I18n.t("正在加载…"))
+                Text(L10n.commonLoading2)
                     .font(.system(size: 11))
                     .foregroundStyle(colors.onSurfaceVariant)
             } else if let error {
@@ -179,7 +173,7 @@ struct FanboxListTail: View {
                     .font(.system(size: 12))
                     .foregroundStyle(colors.onSurfaceVariant)
                     .multilineTextAlignment(.center)
-                FlatTextButton(text: I18n.t("重试")) {
+                FlatTextButton(text: L10n.commonRetry) {
                     onMore()
                 }
             } else if endReached {
@@ -187,7 +181,7 @@ struct FanboxListTail: View {
                     .font(.system(size: 11))
                     .foregroundStyle(colors.onSurfaceVariant)
             } else {
-                FlatTextButton(text: I18n.t("加载更多")) {
+                FlatTextButton(text: L10n.commonLoadMore) {
                     onMore()
                 }
             }
@@ -214,7 +208,7 @@ struct FanboxPostCard: View {
                         .clipped()
                         .overlay(alignment: .topLeading) {
                             if post.isPinned {
-                                Text(I18n.t("置顶"))
+                                Text(L10n.fanboxPinned)
                                     .font(.system(size: 10.5, weight: .semibold))
                                     .foregroundStyle(colors.onPrimary)
                                     .padding(.horizontal, 10)
@@ -225,7 +219,7 @@ struct FanboxPostCard: View {
                         }
                 }
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(post.title)
+                    Text(post.displayTitle)
                         .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(colors.onSurface)
                         .lineLimit(2)
@@ -383,12 +377,12 @@ struct FanboxPlanCard: View {
         NexioCard(cornerRadius: 20, padding: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
-                    Text(plan.title)
+                    Text(plan.displayTitle)
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(colors.onSurface)
                         .lineLimit(1)
                     Spacer(minLength: 0)
-                    Text("¥\(plan.fee) / \(I18n.t("月"))")
+                    Text("¥\(plan.fee) / \(L10n.fanboxMonth)")
                         .font(.system(size: 12))
                         .foregroundStyle(colors.primary)
                         .lineLimit(1)
@@ -399,7 +393,7 @@ struct FanboxPlanCard: View {
                         .foregroundStyle(colors.onSurfaceVariant)
                         .lineLimit(4)
                 }
-                Text("\(I18n.t("加入会员 / 订阅")) →")
+                Text("\(L10n.fanboxJoinSubscribe) →")
                     .font(.system(size: 11))
                     .foregroundStyle(colors.primary)
             }

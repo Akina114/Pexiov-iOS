@@ -24,7 +24,7 @@ actor PixivRepository {
         var request = URLRequest(url: try url(PixivUrls.ranking(mode, page: page, date: date)))
         request.setValue(Self.webUA, forHTTPHeaderField: "User-Agent")
         request.setValue("https://www.pixiv.net/", forHTTPHeaderField: "Referer")
-        request.setValue("ja,en;q=0.8", forHTTPHeaderField: "Accept-Language")
+        request.setValue(AppHTTP.acceptLanguage, forHTTPHeaderField: "Accept-Language")
         let (data, response) = try await session.data(for: request)
         try checkOK(response)
         return PixivParsers.parseRankingWeb(String(data: data, encoding: .utf8) ?? "")
@@ -33,16 +33,16 @@ actor PixivRepository {
     /// R18 排行需要登录态：走 App API。date 为 YYYYMMDD，可翻历史。
     func rankingR18(mode: RankingMode, page: Int = 1, date: String? = nil) async throws -> [Illust] {
         guard let token = await AuthManager.shared.accessToken() else {
-            throw PixivError.message(I18n.t("R18 排行需要先登录"))
+            throw PixivError.message(L10n.commonSignInToViewR)
         }
         var request = URLRequest(url: try url(PixivUrls.r18Ranking(mode, page: page, date: date)))
         request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        request.setValue(AppHTTP.acceptLanguage, forHTTPHeaderField: "Accept-Language")
         let (data, response) = try await session.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
-            throw PixivError.message(I18n.f("HTTP {0}（可能需要账号开启 R-18 显示）", String(describing: code)))
+            throw PixivError.message(L10n.commonHttpYouMayNeedTo(String(describing: code)))
         }
         return PixivParsers.parseAppRanking(String(data: data, encoding: .utf8) ?? "")
     }
@@ -73,7 +73,7 @@ actor PixivRepository {
     /// 分页读取账号的小说公开 / 私密收藏（最多 10 页）。
     func novelBookmarks(restrict: String) async throws -> [Novel] {
         let uid = await MainActor.run { AuthManager.shared.userId }
-        guard uid > 0 else { throw PixivError.message(I18n.t("未登录")) }
+        guard uid > 0 else { throw PixivError.message(L10n.commonNotSignedIn) }
         var out: [Novel] = []
         var seen = Set<Int64>()
         var cursor: String?
@@ -94,7 +94,7 @@ actor PixivRepository {
     private func bookmarkRequest(urlString: String, form: [String: String]) async -> Result<Void, Error> {
         do {
             guard let token = await AuthManager.shared.accessToken() else {
-                throw PixivError.message(I18n.t("未登录"))
+                throw PixivError.message(L10n.commonNotSignedIn)
             }
             var request = URLRequest(url: try url(urlString))
             request.httpMethod = "POST"
@@ -132,7 +132,7 @@ actor PixivRepository {
     func setFollowing(userId: Int64, follow: Bool) async -> Result<Void, Error> {
         do {
             guard let token = await AuthManager.shared.accessToken() else {
-                throw PixivError.message(I18n.t("未登录"))
+                throw PixivError.message(L10n.commonNotSignedIn)
             }
             // 实测：v2/user/follow 返回「端点不存在」，关注用 v1/user/follow/add
             let target = follow ? PixivUrls.followAdd : PixivUrls.followDelete
@@ -176,16 +176,16 @@ actor PixivRepository {
     func recommended(nextUrl: String? = nil) async throws -> RecommendBatch {
         guard let token = await AuthManager.shared.accessToken() else {
             let loggedIn = await AuthManager.shared.isLoggedIn
-            throw PixivError.message(I18n.t(loggedIn ? "无法验证登录状态，请检查网络或重新登录" : "登录已失效，请重新登录"))
+            throw PixivError.message((loggedIn ? L10n.seriesCouldnTVerifyYourSign : L10n.commonSignInExpiredPleaseSign))
         }
         var request = URLRequest(url: try url(PixivUrls.recommended(nextUrl)))
         request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        request.setValue(AppHTTP.acceptLanguage, forHTTPHeaderField: "Accept-Language")
         let (data, response) = try await session.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
-            throw PixivError.message(I18n.f("推荐加载失败 HTTP {0}", String(describing: code)))
+            throw PixivError.message(L10n.commonCouldnTLoadRecommendationsHttp(String(describing: code)))
         }
         return PixivParsers.parseRecommendBatch(String(data: data, encoding: .utf8) ?? "")
     }
@@ -224,7 +224,7 @@ actor PixivRepository {
     /// 需要应用内网页登录态；应用未登录账号时提示先登录。
     func cloudWatchlist(limit: Int = 100) async throws -> [CloudWatchSeries] {
         let owner = await MainActor.run { AuthManager.shared.isLoggedIn ? AuthManager.shared.userId : 0 }
-        guard owner > 0 else { throw PixivError.message(I18n.t("先登录 pixiv 账号喵")) }
+        guard owner > 0 else { throw PixivError.message(L10n.commonLogInToPixivFirst) }
         let body: String
         do {
             body = try await PixivWebSession.shared.getText(
@@ -234,16 +234,16 @@ actor PixivRepository {
             )
         } catch let error as PixivWebError where error.needLogin {
             throw PixivWebError(
-                message: I18n.t("云端追更需要应用内网页登录态：到「我的 → 账号」完成应用内网页登录喵"),
+                message: L10n.commonCloudFollowingNeedsInApp,
                 needLogin: true
             )
         }
         guard let data = body.data(using: .utf8),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw PixivError.message(I18n.t("云端追更返回格式错误"))
+            throw PixivError.message(L10n.commonUnexpectedCloudFollowedSeriesResponse)
         }
         if let errorFlag = root["error"] as? Bool, errorFlag {
-            throw PixivError.message((root["message"] as? String) ?? I18n.t("云端追更读取失败"))
+            throw PixivError.message((root["message"] as? String) ?? L10n.commonFailedToReadCloudFollowed)
         }
         let page = (root["body"] as? [String: Any])?["page"] as? [String: Any] ?? root["page"] as? [String: Any]
         let rawIds = page?["watchedSeriesIds"] as? [Any] ?? []
@@ -292,7 +292,7 @@ actor PixivRepository {
                         } catch {
                             let message = (error as? PixivWebError)?.message
                                 ?? (error as? PixivError)?.message
-                                ?? I18n.t("云端追更列表加载失败")
+                                ?? L10n.commonFailedToLoadCloudFollowed
                             return CloudOutcome(offset: offset, series: nil, failure: message)
                         }
                     }
@@ -333,12 +333,12 @@ actor PixivRepository {
     private func appGet(_ urlString: String) async throws -> String {
         guard let token = await AuthManager.shared.accessToken() else {
             let loggedIn = await AuthManager.shared.isLoggedIn
-            throw PixivError.message(I18n.t(loggedIn ? "无法验证登录状态，请检查网络或重新登录" : "登录已失效，请重新登录"))
+            throw PixivError.message((loggedIn ? L10n.seriesCouldnTVerifyYourSign : L10n.commonSignInExpiredPleaseSign))
         }
         await warmUp()
         var request = URLRequest(url: try url(urlString))
         request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
-        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        request.setValue(AppHTTP.acceptLanguage, forHTTPHeaderField: "Accept-Language")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         // 429 由 ThrottledSession 统一冷却并重试（含 Retry-After）。
         let (data, response) = try await session.data(for: request)
@@ -372,7 +372,7 @@ actor PixivRepository {
             var request = URLRequest(url: try url(PixivUrls.trendingTags(kind: novel ? "novel" : "illust")))
             request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-            request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+            request.setValue(AppHTTP.acceptLanguage, forHTTPHeaderField: "Accept-Language")
             let (data, response) = try await session.data(for: request)
             if let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) {
                 let previews = PixivParsers.parseTrendingTagPreviews(String(data: data, encoding: .utf8) ?? "")
@@ -516,7 +516,7 @@ actor PixivRepository {
     func related(id: Int64) async throws -> [Illust] {
         var request = URLRequest(url: try url(PixivUrls.related(id)))
         request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
-        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        request.setValue(AppHTTP.acceptLanguage, forHTTPHeaderField: "Accept-Language")
         if let token = await AuthManager.shared.accessToken() {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         }
@@ -525,7 +525,7 @@ actor PixivRepository {
         guard (200..<300).contains(code) else { throw PixivError.http(code) }
         let text = String(data: data, encoding: .utf8) ?? ""
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            throw PixivError.message(I18n.t("相关推荐返回为空"))
+            throw PixivError.message(L10n.commonRelatedRecommendationsReturnedEmpty)
         }
         return PixivParsers.parseAppRanking(text)
     }
@@ -561,10 +561,10 @@ actor PixivRepository {
     ) async throws -> RecommendBatch {
         if onlyR18 {
             guard await AuthManager.shared.isLoggedIn else {
-                throw PixivError.message(I18n.t("仅显示 R-18 需要先登录喵"))
+                throw PixivError.message(L10n.commonR18OnlyRequiresLogin)
             }
             guard await PixivWebSession.shared.cookieHeader != nil else {
-                throw PixivError.message(I18n.t("仅显示 R-18 需要应用内网页登录态喵（我的 → 登录）"))
+                throw PixivError.message(L10n.commonR18OnlyRequiresIn)
             }
             let items = try await searchWeb(
                 query: query,
@@ -615,7 +615,7 @@ actor PixivRepository {
         guard let urlString else { return RecommendBatch(items: [], nextUrl: nil) }
         var request = URLRequest(url: try url(urlString))
         request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
-        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        request.setValue(AppHTTP.acceptLanguage, forHTTPHeaderField: "Accept-Language")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         // 429 由 ThrottledSession 统一冷却并重试（含 Retry-After）。
         let (data, response) = try await session.data(for: request)
@@ -739,7 +739,7 @@ actor PixivRepository {
 
     private func webGet(
         _ urlString: String,
-        language: String = "zh-CN",
+        language: String = AppHTTP.acceptLanguage,
         allowAnonymousRetry: Bool = true
     ) async throws -> String {
         await warmUp()
@@ -747,7 +747,7 @@ actor PixivRepository {
         guard target.scheme?.lowercased() == "https",
               let host = target.host?.lowercased(),
               PixivWebSession.isPixivDomain(host) else {
-            throw PixivError.message(I18n.t("地址无效"))
+            throw PixivError.message(L10n.commonInvalidUrl)
         }
         var request = URLRequest(url: target)
         request.httpShouldHandleCookies = false
@@ -769,7 +769,7 @@ actor PixivRepository {
             guard allowAnonymousRetry, !cookieHeader.isEmpty else {
                 if !allowAnonymousRetry {
                     throw PixivWebError(
-                        message: I18n.t("网页登录态过期了，到「我的」重新用网页登录一次喵"),
+                        message: L10n.commonWebLoginExpiredSignIn,
                         needLogin: true
                     )
                 }
@@ -789,15 +789,18 @@ actor PixivRepository {
     func tagInfo(tag: String) async -> TagInfo? {
         let name = tag.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty else { return nil }
-        if let cached = tagInfoCache[name], Date().timeIntervalSince(cached.1) < 600 {
+        let resolved = LanguageSettings.shared.currentResolved
+        let language = resolved.acceptLanguage
+        let infoCacheKey = "\(language)|\(name)"
+        if let cached = tagInfoCache[infoCacheKey], Date().timeIntervalSince(cached.1) < 600 {
             return cached.0
         }
-        let language = I18n.webAcceptLanguage()
         let info: TagInfo?
         do {
             info = TagInfoParsers.parse(
                 try await webGet(PixivUrls.tagInfo(name), language: language),
-                fallbackTag: name
+                fallbackTag: name,
+                locale: resolved.locale
             )
         } catch {
             return nil
@@ -820,7 +823,7 @@ actor PixivRepository {
             if !fallback.isEmpty { result.coverUrl = fallback }
         }
         if tagInfoCache.count >= 80 { tagInfoCache.removeAll() }
-        tagInfoCache[name] = (result, Date())
+        tagInfoCache[infoCacheKey] = (result, Date())
         return result
     }
 
@@ -870,7 +873,7 @@ actor PixivRepository {
         guard let url = comps.url else { return nil }
         var request = URLRequest(url: url)
         request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
-        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        request.setValue(AppHTTP.acceptLanguage, forHTTPHeaderField: "Accept-Language")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         do {
             let (data, response) = try await session.data(for: request)
@@ -1012,10 +1015,10 @@ actor PixivRepository {
         let onlyR18 = await MainActor.run { AuthManager.shared.isLoggedIn && SettingsStore.shared.onlyR18 }
         if onlyR18 {
             guard await AuthManager.shared.isLoggedIn else {
-                throw PixivError.message(I18n.t("仅显示 R-18 需要先登录喵"))
+                throw PixivError.message(L10n.commonR18OnlyRequiresLogin)
             }
             guard await PixivWebSession.shared.cookieHeader != nil else {
-                throw PixivError.message(I18n.t("仅显示 R-18 需要应用内网页登录态喵（我的 → 登录）"))
+                throw PixivError.message(L10n.commonR18OnlyRequiresIn)
             }
             return try await searchNovelWeb(
                 query: query, page: page, sort: sort, startDate: startDate, endDate: endDate,
@@ -1124,7 +1127,7 @@ actor PixivRepository {
     func illustDetail(id: Int64) async -> Illust? {
         do {
             return PixivParsers.parseWebIllust(
-                try await webGet(PixivUrls.illustDetail(id), language: I18n.webAcceptLanguage())
+                try await webGet(PixivUrls.illustDetail(id), language: AppHTTP.acceptLanguage)
             )
         } catch {
             return nil
@@ -1139,11 +1142,11 @@ actor PixivRepository {
         var request = URLRequest(url: try url(PixivUrls.searchUsers(query)))
         request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        request.setValue(AppHTTP.acceptLanguage, forHTTPHeaderField: "Accept-Language")
         let (data, response) = try await session.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
-            throw PixivError.message(I18n.f("用户搜索失败 HTTP {0}", String(describing: code)))
+            throw PixivError.message(L10n.commonUserSearchFailedHttp(String(describing: code)))
         }
         return PixivParsers.parseUserPreviews(String(data: data, encoding: .utf8) ?? "")
     }
@@ -1158,7 +1161,7 @@ actor PixivRepository {
         if let url = URL(string: "https://app-api.pixiv.net/v2/user/detail?user_id=\(uid)&filter=for_android") {
             var request = URLRequest(url: url)
             request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
-            request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+            request.setValue(AppHTTP.acceptLanguage, forHTTPHeaderField: "Accept-Language")
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             if let (data, response) = try? await session.data(for: request),
                let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) {
@@ -1227,7 +1230,7 @@ actor PixivRepository {
         var request = URLRequest(url: try url(PixivUrls.userIllusts(userId, nextUrl: nextUrl)))
         request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        request.setValue(AppHTTP.acceptLanguage, forHTTPHeaderField: "Accept-Language")
         let (data, response) = try await session.data(for: request)
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else { throw PixivError.http(code) }
@@ -1237,7 +1240,7 @@ actor PixivRepository {
     /// 画师作品索引摘要（网页 profile/all，未登录可用）：插画 + 漫画总数、小说 id。
     func userWorkSummary(userId: Int64) async -> UserWorkSummary? {
         guard userId > 0 else { return nil }
-        guard let body = try? await webGet(PixivUrls.userWorkIds(userId), language: I18n.webAcceptLanguage()) else {
+        guard let body = try? await webGet(PixivUrls.userWorkIds(userId), language: AppHTTP.acceptLanguage) else {
             return nil
         }
         return PixivParsers.parseUserWorkSummary(body)
@@ -1248,7 +1251,7 @@ actor PixivRepository {
         guard userId > 0, !ids.isEmpty else { return [] }
         let body = try await webGet(
             PixivUrls.userNovels(userId, ids: ids),
-            language: I18n.webAcceptLanguage()
+            language: AppHTTP.acceptLanguage
         )
         return NovelParsers.parseUserNovels(body, ids: ids).map { novel in
             guard novel.userId == 0 else { return novel }
@@ -1332,7 +1335,7 @@ actor PixivRepository {
 
     private func url(_ string: String) throws -> URL {
         guard let u = URL(string: string) else {
-            throw PixivError.message(I18n.t("地址无效"))
+            throw PixivError.message(L10n.commonInvalidUrl)
         }
         return u
     }

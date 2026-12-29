@@ -140,7 +140,9 @@ struct CommentsScreen: View {
     @State private var sendNeedsLogin = false
     @State private var showStickers = false
     @State private var stampSeries: [StampSeries] = []
+    @State private var stampSeriesLanguage: ResolvedLanguage?
     @State private var stampsLoading = false
+    @State private var stampsTask: Task<Void, Never>?
     @State private var stampsError: String?
     @State private var stampsNeedLogin = false
     @State private var selectedStampSeries = 0
@@ -166,13 +168,13 @@ struct CommentsScreen: View {
                         } else if let error = model.error, model.items.isEmpty {
                             VStack(spacing: 10) {
                                 StateCard(text: error)
-                                FlatTextButton(text: I18n.t("重试"), primary: true) {
+                                FlatTextButton(text: L10n.commonRetry, primary: true) {
                                     Task { await model.loadInitial(force: true) }
                                 }
                             }
                             .padding(.top, 24)
                         } else if model.items.isEmpty {
-                            StateCard(text: I18n.t("还没有评论喵，来写第一条吧"))
+                            StateCard(text: L10n.commentNoCommentsYetWriteThe)
                                 .padding(.top, 24)
                         } else {
                             ForEach(model.items) { comment in
@@ -186,20 +188,20 @@ struct CommentsScreen: View {
                                         .font(.system(size: 11.5))
                                         .foregroundStyle(colors.onSurfaceVariant)
                                         .multilineTextAlignment(.center)
-                                    FlatTextButton(text: I18n.t("重试")) {
+                                    FlatTextButton(text: L10n.commonRetry) {
                                         Task { await model.loadMore() }
                                     }
                                 }
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 8)
                             } else if !model.endReached {
-                                FlatTextButton(text: I18n.t("加载更多评论")) {
+                                FlatTextButton(text: L10n.commentLoadMoreComments) {
                                     Task { await model.loadMore() }
                                 }
                                 .frame(maxWidth: .infinity)
                                 .padding(.vertical, 8)
                             } else {
-                                Text(I18n.t("全部评论都在这儿了喵"))
+                                Text(L10n.commentAllCommentsAreHere)
                                     .font(.system(size: 11))
                                     .foregroundStyle(colors.onSurfaceVariant)
                                     .frame(maxWidth: .infinity)
@@ -220,7 +222,7 @@ struct CommentsScreen: View {
                 }
 
             DetailTopBar(
-                title: I18n.t("评论"),
+                title: L10n.commentComments3,
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() }
@@ -235,15 +237,35 @@ struct CommentsScreen: View {
                 composerFocused = true
             }
         }
+        .onChange(of: LanguageSettings.shared.resolved) { _, _ in
+            stampsTask?.cancel()
+            stampsTask = nil
+            stampsLoading = false
+            stampSeries = []
+            stampSeriesLanguage = nil
+            if showStickers {
+                loadStampsIfNeeded(force: false)
+            }
+        }
+        .onAppear {
+            if showStickers {
+                loadStampsIfNeeded()
+            }
+        }
+        .onDisappear {
+            stampsTask?.cancel()
+            stampsTask = nil
+            stampsLoading = false
+        }
         .alert(
-            I18n.t("删除这条评论？"),
+            L10n.commentDeleteThisComment,
             isPresented: Binding(
                 get: { pendingDelete != nil },
                 set: { if !$0 { pendingDelete = nil } }
             )
         ) {
-            Button(I18n.t("取消"), role: .cancel) { pendingDelete = nil }
-            Button(deleting ? I18n.t("删除中…") : I18n.t("删除"), role: .destructive) {
+            Button(L10n.commonCancel, role: .cancel) { pendingDelete = nil }
+            Button(deleting ? L10n.commentDeleting : L10n.commentDelete, role: .destructive) {
                 if let target = pendingDelete {
                     pendingDelete = nil
                     deleteComment(target)
@@ -251,7 +273,7 @@ struct CommentsScreen: View {
             }
             .disabled(deleting)
         } message: {
-            Text(I18n.t("删掉就找不回来了喵"))
+            Text(L10n.commentDeletedItemsCannotBeRecovered)
         }
     }
 
@@ -280,8 +302,8 @@ struct CommentsScreen: View {
                     }
                 } label: {
                     Text(model.expandedReplies.contains(comment.id)
-                         ? I18n.t("收起回复")
-                         : I18n.t("查看回复"))
+                         ? L10n.commentHideReplies
+                         : L10n.commentViewReplies)
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(colors.primary)
                         .padding(.leading, 43)
@@ -299,7 +321,7 @@ struct CommentsScreen: View {
                                 Text(error)
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(colors.onSurfaceVariant)
-                                FlatTextButton(text: I18n.t("重试")) {
+                                FlatTextButton(text: L10n.commonRetry) {
                                     Task { await model.loadReplies(comment.id, reset: true) }
                                 }
                             }
@@ -324,13 +346,13 @@ struct CommentsScreen: View {
                                 Text(error)
                                     .font(.system(size: 11.5))
                                     .foregroundStyle(colors.onSurfaceVariant)
-                                FlatTextButton(text: I18n.t("重试")) {
+                                FlatTextButton(text: L10n.commonRetry) {
                                     Task { await model.loadReplies(comment.id, reset: false) }
                                 }
                             }
                             .padding(.leading, 43)
                         } else if model.replyHasNext[comment.id] == true {
-                            FlatTextButton(text: I18n.t("加载更多回复")) {
+                            FlatTextButton(text: L10n.commentLoadMoreReplies) {
                                 Task { await model.loadReplies(comment.id, reset: false) }
                             }
                             .padding(.leading, 43)
@@ -355,11 +377,11 @@ struct CommentsScreen: View {
         VStack(alignment: .leading, spacing: 8) {
             if let target = replyTarget {
                 HStack(spacing: 8) {
-                    Text(I18n.f("回复 @{0}", target.userName))
+                    Text(L10n.commentReplyTo(target.displayName))
                         .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(colors.primary)
                     Spacer(minLength: 0)
-                    Button(I18n.t("取消回复")) {
+                    Button(L10n.commentCancelReply) {
                         replyTarget = nil
                     }
                     .font(.system(size: 11.5))
@@ -376,7 +398,7 @@ struct CommentsScreen: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     if sendNeedsLogin {
-                        Button(I18n.t("去网页登录")) {
+                        Button(L10n.commentGoToWebLogin) {
                             router.push(.login)
                         }
                         .font(.system(size: 11.5, weight: .medium))
@@ -403,12 +425,12 @@ struct CommentsScreen: View {
                             .background(Circle().fill(colors.surfaceVariant))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(I18n.t("贴纸"))
+                    .accessibilityLabel(L10n.commentStamps)
 
                     TextField(
                         replyTarget == nil
-                            ? I18n.t("写评论…")
-                            : I18n.f("回复 @{0}…", replyTarget?.userName ?? ""),
+                            ? L10n.commentWriteAComment
+                            : L10n.commentReplyTo2(replyTarget?.displayName ?? ""),
                         text: $draft,
                         axis: .vertical
                     )
@@ -433,7 +455,7 @@ struct CommentsScreen: View {
                     Button {
                         sendText()
                     } label: {
-                        Text(sending ? I18n.t("发送中…") : I18n.t("发送"))
+                        Text(sending ? L10n.commentSending : L10n.commentSend)
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(colors.onPrimary)
                             .padding(.horizontal, 12)
@@ -449,11 +471,11 @@ struct CommentsScreen: View {
                 }
             } else {
                 HStack(spacing: 8) {
-                    Text(I18n.t("登录后可发表评论、回复与贴纸喵"))
+                    Text(L10n.commentLogInToPostComments)
                         .font(.system(size: 12))
                         .foregroundStyle(colors.onSurfaceVariant)
                     Spacer(minLength: 0)
-                    FlatTextButton(text: I18n.t("登录")) {
+                    FlatTextButton(text: L10n.commonSignIn2) {
                         router.push(.login)
                     }
                 }
@@ -469,7 +491,7 @@ struct CommentsScreen: View {
         if stampsLoading && stampSeries.isEmpty {
             HStack(spacing: 8) {
                 ProgressView()
-                Text(I18n.t("正在读取贴纸…"))
+                Text(L10n.commentLoadingStamps)
                     .font(.system(size: 12))
                     .foregroundStyle(colors.onSurfaceVariant)
             }
@@ -482,14 +504,14 @@ struct CommentsScreen: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 if stampsNeedLogin {
-                    Button(I18n.t("去网页登录")) {
+                    Button(L10n.commentGoToWebLogin) {
                         router.push(.login)
                     }
                     .font(.system(size: 11.5, weight: .medium))
                     .foregroundStyle(colors.primary)
                     .buttonStyle(.plain)
                 } else {
-                    FlatTextButton(text: I18n.t("重试")) {
+                    FlatTextButton(text: L10n.commonRetry) {
                         loadStampsIfNeeded(force: true)
                     }
                 }
@@ -547,16 +569,26 @@ struct CommentsScreen: View {
     }
 
     private func loadStampsIfNeeded(force: Bool = false) {
-        guard !stampsLoading, force || stampSeries.isEmpty else { return }
+        let currentLanguage = LanguageSettings.shared.resolved
+        let needsReload = force || stampSeries.isEmpty || stampSeriesLanguage != currentLanguage
+        guard !stampsLoading, needsReload else { return }
         stampsLoading = true
         stampsError = nil
         stampsNeedLogin = false
-        Task { @MainActor in
-            defer { stampsLoading = false }
+        stampsTask?.cancel()
+        stampsTask = Task { @MainActor in
+            defer {
+                if !Task.isCancelled {
+                    stampsLoading = false
+                    stampsTask = nil
+                }
+            }
             do {
                 let list = try await CommentsService.shared.stampSeries(force: force)
                 guard !Task.isCancelled else { return }
+                guard LanguageSettings.shared.resolved == currentLanguage else { return }
                 stampSeries = list
+                stampSeriesLanguage = currentLanguage
                 selectedStampSeries = min(selectedStampSeries, max(list.count - 1, 0))
             } catch is CancellationError {
                 return
@@ -577,7 +609,7 @@ struct CommentsScreen: View {
         let body = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !body.isEmpty else { return }
         guard body.count <= CommentParsers.maxLength else {
-            sendError = I18n.f("评论最多 {0} 个字喵", String(CommentParsers.maxLength))
+            sendError = L10n.commentCommentsCanBeAtMost(CommentParsers.maxLength)
             return
         }
         let parent = replyTarget?.id

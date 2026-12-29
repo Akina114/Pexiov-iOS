@@ -14,10 +14,10 @@ struct MuteScreen: View {
 
     private var grouped: [(MuteKind, String, [MuteEntry])] {
         let kinds: [(MuteKind, String)] = [
-            (.work, I18n.t("屏蔽的作品")),
-            (.user, I18n.t("屏蔽的画师")),
-            (.tag, I18n.t("屏蔽的标签")),
-            (.novel, I18n.t("屏蔽的小说")),
+            (.work, L10n.muteMutedWorks),
+            (.user, L10n.muteMutedArtists),
+            (.tag, L10n.muteMutedTags),
+            (.novel, L10n.muteMutedNovels),
         ]
         return kinds.compactMap { kind, title in
             let items = mutes.entries.filter { $0.kind == kind }
@@ -34,7 +34,7 @@ struct MuteScreen: View {
                     ScrollOffsetReporter()
                     addTagCard
                     if grouped.isEmpty {
-                        StateCard(text: I18n.t("还没有屏蔽任何作品、画师或标签"))
+                        StateCard(text: L10n.muteNoMutedWorksArtistsOr)
                             .padding(.top, 24)
                     } else {
                         ForEach(Array(grouped.enumerated()), id: \.offset) { _, group in
@@ -55,7 +55,7 @@ struct MuteScreen: View {
                                                         .lineLimit(1)
                                                 }
                                                 Spacer(minLength: 0)
-                                                FlatTextButton(text: I18n.t("解除")) {
+                                                FlatTextButton(text: L10n.commonUnmute) {
                                                     Haptics.shared.impact(.light)
                                                     withAnimation(.easeOut(duration: 0.18)) {
                                                         mutes.setMuted(entry, false)
@@ -78,7 +78,7 @@ struct MuteScreen: View {
             .trackScrollOffset { scrollOffset = $0 }
 
             DetailTopBar(
-                title: I18n.t("屏蔽管理"),
+                title: L10n.muteManageMutes,
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() }
@@ -90,11 +90,11 @@ struct MuteScreen: View {
     private var addTagCard: some View {
         NexioCard(cornerRadius: 20, padding: 12) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(I18n.t("手动添加屏蔽标签"))
+                Text(L10n.muteAddMutedTagManually)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(colors.onSurface)
                 HStack(spacing: 8) {
-                    TextField(I18n.t("输入要屏蔽的标签"), text: $tagInput)
+                    TextField(L10n.muteEnterATagToMute, text: $tagInput)
                         .font(.system(size: 14))
                         .foregroundStyle(colors.onSurface)
                         .textInputAutocapitalization(.never)
@@ -106,7 +106,7 @@ struct MuteScreen: View {
                             RoundedRectangle(cornerRadius: 14, style: .continuous)
                                 .fill(colors.surfaceVariant)
                         )
-                    FlatTextButton(text: I18n.t("添加"), primary: true) {
+                    FlatTextButton(text: L10n.bookmarkAdd, primary: true) {
                         addTag()
                     }
                     .disabled(tagInput.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -123,11 +123,11 @@ struct MuteScreen: View {
     private func addTag() {
         let raw = tagInput.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty, let entry = MuteEntry.tag(name: raw) else {
-            addError = I18n.t("标签不能为空喵")
+            addError = L10n.muteTagCannotBeEmpty
             return
         }
         if mutes.contains(entry) {
-            addError = I18n.t("这个标签已经屏蔽过了喵")
+            addError = L10n.muteThisTagIsAlreadyMuted
             return
         }
         Haptics.shared.impact(.light)

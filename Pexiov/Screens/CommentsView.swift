@@ -57,12 +57,12 @@ struct InlineCommentsView: View {
     }
 
     private var summary: String {
-        if loading && items.isEmpty { return I18n.t("正在加载评论…") }
+        if loading && items.isEmpty { return L10n.commentLoadingComments }
         if let error, items.isEmpty { return error }
-        if items.isEmpty { return I18n.t("还没有评论喵") }
+        if items.isEmpty { return L10n.commentNoCommentsYet }
         return hasNext
-            ? I18n.f("{0}+ 条评论", String(describing: items.count))
-            : I18n.f("{0} 条评论", String(describing: items.count))
+            ? L10n.commentComments2(String(describing: items.count))
+            : L10n.commentComments(items.count)
     }
 
     var body: some View {
@@ -75,11 +75,11 @@ struct InlineCommentsView: View {
                     Image(systemName: "bubble.left.and.bubble.right")
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(colors.primary)
-                    Text(I18n.t("评论"))
+                    Text(L10n.commentComments3)
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(colors.onSurface)
                     Spacer(minLength: 0)
-                    Text(expanded ? I18n.t("收起评论") : summary)
+                    Text(expanded ? L10n.commentHideComments : summary)
                         .font(.system(size: 11.5))
                         .foregroundStyle(colors.onSurfaceVariant)
                         .lineLimit(1)
@@ -106,14 +106,14 @@ struct InlineCommentsView: View {
                             .font(.system(size: 12))
                             .foregroundStyle(colors.onSurfaceVariant)
                             .multilineTextAlignment(.center)
-                        FlatTextButton(text: I18n.t("重试")) {
+                        FlatTextButton(text: L10n.commonRetry) {
                             Task { await load(force: true) }
                         }
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
                 } else if items.isEmpty && loaded {
-                    Text(I18n.t("还没有评论喵，来写第一条吧"))
+                    Text(L10n.commentNoCommentsYetWriteThe)
                         .font(.system(size: 12))
                         .foregroundStyle(colors.onSurfaceVariant)
                         .frame(maxWidth: .infinity)
@@ -130,10 +130,10 @@ struct InlineCommentsView: View {
                     }
                 }
                 HStack(spacing: 10) {
-                    FlatTextButton(text: I18n.t("添加评论…"), fullWidth: true) {
+                    FlatTextButton(text: L10n.commentAddComment, fullWidth: true) {
                         openFull(autoCompose: true)
                     }
-                    FlatTextButton(text: I18n.t("查看全部评论"), primary: true, fullWidth: true) {
+                    FlatTextButton(text: L10n.commentViewAllComments, primary: true, fullWidth: true) {
                         openFull(autoCompose: false)
                     }
                 }

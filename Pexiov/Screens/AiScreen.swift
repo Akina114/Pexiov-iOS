@@ -14,6 +14,7 @@ struct AiScreen: View {
     @State private var selectedSlot: EngineSlot
     @State private var drafts: [EngineSlot: EngineProfile]
     @State private var targetLang: String
+    @State private var targetLangEdited = false
     @State private var noThinking: Bool
     @State private var rules: String
     @State private var rulesEnabled: Bool
@@ -54,9 +55,9 @@ struct AiScreen: View {
     }
 
     private var savedStatus: String {
-        if !ai.enabled { return I18n.f("已保存 {0} · 未启用", String(describing: ai.engineLabel)) }
-        if !ai.isReady { return I18n.f("已保存 {0} · 配置未完成", String(describing: ai.engineLabel)) }
-        return I18n.f("使用中 {0} · {1}", String(describing: ai.engineLabel), String(describing: ai.model))
+        if !ai.enabled { return L10n.aiSavedDisabled(String(describing: ai.engineLabel)) }
+        if !ai.isReady { return L10n.aiSavedSetupIncomplete(String(describing: ai.engineLabel)) }
+        return L10n.aiUsing(String(describing: ai.engineLabel), String(describing: ai.model))
     }
 
     var body: some View {
@@ -97,7 +98,7 @@ struct AiScreen: View {
             .trackScrollOffset { scrollOffset = $0 }
 
             DetailTopBar(
-                title: I18n.t("AI 翻译"),
+                title: L10n.commonAiTranslate,
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() }
@@ -132,12 +133,12 @@ struct AiScreen: View {
 
     private var footerHint: String {
         if tab == 1 {
-            return I18n.t("获取模型使用当前服务的草稿。选择或填写模型 ID 后，点保存生效。")
+            return L10n.aiModelFetchingUsesTheCurrent
         }
         if selectedSlot == .ollama {
-            return I18n.t("先启动 Ollama 服务，再到模型页选择已安装的模型喵。")
+            return L10n.aiStartTheOllamaServiceFirst
         }
-        return I18n.t("支持 OpenAI 兼容接口，Base URL 填到 /v1 即可；修改地址会清空草稿中的密钥。")
+        return L10n.aiSupportsOpenaiCompatibleApisSet
     }
 
     private var keyBinding: Binding<String> {
@@ -158,7 +159,7 @@ struct AiScreen: View {
     @ViewBuilder
     private var tabSwitcher: some View {
         HStack(spacing: 0) {
-            ForEach(Array([I18n.t("配置"), I18n.t("模型")].enumerated()), id: \.offset) { index, label in
+            ForEach(Array([L10n.aiConfigure, L10n.aiModels].enumerated()), id: \.offset) { index, label in
                 let selected = tab == index
                 Button {
                     Haptics.shared.impact(.light)
@@ -189,9 +190,9 @@ struct AiScreen: View {
 
     @ViewBuilder
     private var engineGroup: some View {
-        SettingsGroup(title: I18n.t("翻译引擎")) {
+        SettingsGroup(title: L10n.aiTranslationEngine) {
             MenuRow(
-                title: unsaved ? I18n.t("草稿 · 未保存") : I18n.t("当前服务"),
+                title: unsaved ? L10n.aiDraftUnsaved : L10n.aiCurrentService,
                 summary: savedStatus,
                 valueText: selectedSlot.label
             ) {
@@ -220,7 +221,7 @@ struct AiScreen: View {
 
     @ViewBuilder
     private var connectionGroup: some View {
-        SettingsGroup(title: I18n.t("连接配置")) {
+        SettingsGroup(title: L10n.aiConnection) {
             VStack(alignment: .leading, spacing: 12) {
                 NexioTextField(
                     label: "Base URL",
@@ -230,12 +231,12 @@ struct AiScreen: View {
                     ),
                     keyboardType: .URL
                 )
-                Text(engine.chatUrl.isEmpty ? I18n.t("请填写有效的服务地址") : "POST \(engine.chatUrl)")
+                Text(engine.chatUrl.isEmpty ? L10n.commonEnterAValidServiceUrl : "POST \(engine.chatUrl)")
                     .font(.system(size: 10.5))
                     .foregroundStyle(colors.onSurfaceVariant)
                     .padding(.leading, 16)
                 NexioTextField(
-                    label: selectedSlot == .ollama ? I18n.t("API Key（可选）") : "API Key",
+                    label: selectedSlot == .ollama ? L10n.aiApiKeyOptional : "API Key",
                     text: keyBinding,
                     readOnly: !showKey,
                     keyboardType: .asciiCapable
@@ -250,18 +251,18 @@ struct AiScreen: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(showKey ? I18n.t("隐藏 Key") : I18n.t("显示 Key"))
+                    .accessibilityLabel(showKey ? L10n.aiHideKey : L10n.aiShowKey)
                 }
-                Text(I18n.t("修改地址会清空草稿中的密钥。测试与获取模型使用当前输入，保存后才切换服务。"))
+                Text(L10n.aiChangingTheUrlClearsThe)
                     .font(.system(size: 11))
                     .foregroundStyle(colors.onSurfaceVariant)
                     .padding(.horizontal, 16)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 12) {
-                    FlatTextButton(text: busy ? I18n.t("测试中…") : I18n.t("测试连接"), enabled: !busy) {
+                    FlatTextButton(text: busy ? L10n.aiTesting2 : L10n.aiTestConnection, enabled: !busy) {
                         testConnection()
                     }
-                    FlatTextButton(text: I18n.t("保存"), primary: true) {
+                    FlatTextButton(text: L10n.aiSave, primary: true) {
                         persist()
                         saveRules()
                     }
@@ -273,25 +274,26 @@ struct AiScreen: View {
 
     @ViewBuilder
     private var settingsGroup: some View {
-        SettingsGroup(title: I18n.t("设置")) {
+        SettingsGroup(title: L10n.commonSettings) {
             SwitchRow(
-                title: I18n.t("启用"),
-                summary: I18n.t("语言和翻译规则各引擎共用，密钥分开保存喵"),
+                title: L10n.aiEnable,
+                summary: L10n.aiLanguageAndTranslationRulesAre,
                 isOn: Binding(get: { enabled }, set: { enabled = $0 })
             )
             .preferenceClip(.first)
 
             SwitchRow(
-                title: I18n.t("不思考（更快）"),
-                summary: I18n.t("请求服务关闭思考，具体效果取决于所选模型喵"),
+                title: L10n.aiNoThinkingFaster,
+                summary: L10n.aiAskTheServiceToTurn,
                 isOn: Binding(get: { noThinking }, set: { noThinking = $0 })
             )
             .preferenceClip(.middle)
 
-            MenuRow(title: I18n.t("目标语言"), summary: I18n.t("译文使用的语言"), valueText: targetLang) {
+            MenuRow(title: L10n.aiTargetLanguage, summary: L10n.aiLanguageUsedForTranslations, valueText: targetLang) {
                 ForEach(targetLangs, id: \.self) { lang in
                     Button {
                         targetLang = lang
+                        targetLangEdited = true
                     } label: {
                         if lang == targetLang {
                             Label(lang, systemImage: "checkmark")
@@ -307,23 +309,23 @@ struct AiScreen: View {
 
     @ViewBuilder
     private var rulesGroup: some View {
-        SettingsGroup(title: I18n.t("翻译规则 · dsh-purge")) {
+        SettingsGroup(title: L10n.aiTranslationRulesDshPurge) {
             SwitchRow(
-                title: I18n.t("使用自定义提示词"),
-                summary: I18n.t("开启并保存后，每批原文都会带上规则发给翻译服务，别写入密钥喵"),
+                title: L10n.aiUseCustomPrompts,
+                summary: L10n.aiOnceEnabledAndSavedEach,
                 isOn: Binding(get: { rulesEnabled }, set: { rulesEnabled = $0 }),
                 enabled: !importingRules && !rules.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             )
             .preferenceClip(.first)
 
             VStack(alignment: .leading, spacing: 10) {
-                Text(I18n.t("导入 prompt-inject.md 或 dsh-purge 的 /override JSON，也能直接写人名译法和语气偏好喵"))
+                Text(L10n.aiImportPromptInjectMdOr)
                     .font(.system(size: 11))
                     .foregroundStyle(colors.onSurfaceVariant)
                     .fixedSize(horizontal: false, vertical: true)
                 ZStack(alignment: .topLeading) {
                     if rules.isEmpty {
-                        Text(I18n.t("翻译提示词"))
+                        Text(L10n.aiTranslationPrompt)
                             .font(.system(size: 14))
                             .foregroundStyle(colors.onSurfaceVariant.opacity(0.6))
                             .padding(.horizontal, 5)
@@ -347,17 +349,17 @@ struct AiScreen: View {
                     .foregroundStyle(colors.onSurfaceVariant)
                     .frame(maxWidth: .infinity, alignment: .trailing)
                 HStack(spacing: 8) {
-                    FlatTextButton(text: importingRules ? I18n.t("读取中…") : I18n.t("导入文件"), enabled: !importingRules) {
+                    FlatTextButton(text: importingRules ? L10n.aiReading : L10n.aiImportFile, enabled: !importingRules) {
                         showRulesImporter = true
                     }
-                    FlatTextButton(text: rules.isEmpty ? I18n.t("填入示例") : I18n.t("清空"), enabled: !importingRules) {
+                    FlatTextButton(text: rules.isEmpty ? L10n.aiInsertExample : L10n.commonClear, enabled: !importingRules) {
                         rules = rules.isEmpty ? TranslationRules.example : ""
                         rulesEnabled = false
                     }
                 }
-                FlatTextButton(text: I18n.t("保存规则"), primary: true, enabled: !importingRules, fullWidth: true) {
+                FlatTextButton(text: L10n.aiSaveRules, primary: true, enabled: !importingRules, fullWidth: true) {
                     saveRules()
-                    message = rulesEnabled ? I18n.t("已保存并启用翻译规则") : I18n.t("已保存，翻译规则已关闭")
+                    message = rulesEnabled ? L10n.aiSavedAndEnabledTranslationRules : L10n.aiSavedTranslationRulesAreOff
                 }
             }
             .padding(16)
@@ -367,10 +369,10 @@ struct AiScreen: View {
 
     @ViewBuilder
     private var cacheGroup: some View {
-        SettingsGroup(title: I18n.t("缓存")) {
-            BasicRow(title: I18n.t("清除译文缓存"), summary: I18n.t("删除本机保存的小说译文缓存与翻译进度")) {
+        SettingsGroup(title: L10n.aiCache) {
+            BasicRow(title: L10n.aiClearTranslationCache, summary: L10n.aiDeleteCachedNovelTranslationsAnd) {
                 AiTranslationCache.clearAll()
-                message = I18n.t("已清除译文缓存")
+                message = L10n.aiTranslationCacheCleared
             }
             .preferenceClip(.single)
         }
@@ -378,10 +380,10 @@ struct AiScreen: View {
 
     @ViewBuilder
     private var modelGroup: some View {
-        SettingsGroup(title: I18n.t("模型")) {
+        SettingsGroup(title: L10n.aiModels) {
             VStack(alignment: .leading, spacing: 12) {
                 NexioTextField(
-                    label: I18n.t("模型 ID"),
+                    label: L10n.aiModelId,
                     text: Binding(
                         get: { draft.model },
                         set: { newValue in
@@ -392,16 +394,16 @@ struct AiScreen: View {
                     )
                 )
                 HStack(spacing: 12) {
-                    FlatTextButton(text: busy ? I18n.t("获取中…") : I18n.t("获取模型"), enabled: !busy) {
+                    FlatTextButton(text: busy ? L10n.aiFetching : L10n.aiFetchModels, enabled: !busy) {
                         fetchModels()
                     }
-                    FlatTextButton(text: I18n.t("保存"), primary: true) {
+                    FlatTextButton(text: L10n.aiSave, primary: true) {
                         persist()
                     }
                 }
                 if showModels && !models.isEmpty {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(I18n.f("点一个填进去（共 {0} 个）", String(describing: models.count)))
+                        Text(L10n.aiTapOneToFillIt(String(describing: models.count)))
                             .font(.system(size: 10.5))
                             .foregroundStyle(colors.onSurfaceVariant)
                         ForEach(Array(models.prefix(40)), id: \.self) { name in
@@ -433,7 +435,7 @@ struct AiScreen: View {
         AiSettings.shared.update(
             enabled: enabled,
             draft: currentDraft,
-            targetLang: targetLang,
+            targetLang: targetLangEdited ? targetLang : nil,
             noThinking: noThinking
         )
         drafts[selectedSlot] = AiSettings.shared.profile
@@ -441,12 +443,14 @@ struct AiScreen: View {
             message = error
             return
         }
+        targetLangEdited = false
+        targetLang = AiSettings.shared.targetLang
         if !enabled {
-            message = I18n.t("已保存，翻译未启用")
+            message = L10n.aiSavedTranslationIsOff
         } else if !AiSettings.shared.isReady {
-            message = I18n.f("已保存，{0} 配置未完成", String(describing: selectedSlot.label))
+            message = L10n.aiSavedSetupIncomplete2(String(describing: selectedSlot.label))
         } else {
-            message = I18n.f("已保存并启用{0}", String(describing: selectedSlot.label))
+            message = L10n.aiSavedAndEnabled(String(describing: selectedSlot.label))
         }
     }
 
@@ -461,16 +465,16 @@ struct AiScreen: View {
         let currentEngine = engine
         let slot = selectedSlot
         busy = true
-        message = I18n.f("正在测试 {0}…", String(describing: slot.label))
+        message = L10n.aiTesting(String(describing: slot.label))
         Task {
             let result = await AiTranslator.shared.testConnection(engine: currentEngine)
             busy = false
             guard self.engine == currentEngine else { return }
             switch result {
             case .success(let preview):
-                message = I18n.f("{0} 测试成功 · {1}", String(describing: slot.label), String(describing: String(preview.prefix(60))))
+                message = L10n.aiTestSucceeded(String(describing: slot.label), String(describing: String(preview.prefix(60))))
             case .failure(let failure):
-                message = I18n.f("测试失败 · {0}", String(describing: failure.message))
+                message = L10n.aiTestFailed(String(describing: failure.message))
             }
         }
     }
@@ -482,7 +486,7 @@ struct AiScreen: View {
         busy = true
         models = []
         showModels = false
-        message = I18n.f("正在获取 {0} 的模型…", String(describing: slot.label))
+        message = L10n.aiFetchingModelsFor(String(describing: slot.label))
         Task {
             let result = await AiTranslator.shared.fetchModels(engine: currentEngine)
             busy = false
@@ -492,10 +496,10 @@ struct AiScreen: View {
                 withAnimation(.easeInOut(duration: 0.25)) {
                     models = list
                     showModels = !list.isEmpty
-                    message = list.isEmpty ? I18n.t("接口没有返回模型") : nil
+                    message = list.isEmpty ? L10n.aiTheApiReturnedNoModels : nil
                 }
             case .failure(let failure):
-                message = I18n.f("获取失败 · {0}", String(describing: failure.message))
+                message = L10n.aiFetchFailed(String(describing: failure.message))
             }
         }
     }
@@ -504,7 +508,7 @@ struct AiScreen: View {
         guard !importingRules else { return }
         switch result {
         case .failure:
-            message = I18n.t("读取失败，请选择 UTF-8 的 Markdown、TXT 或规则 JSON")
+            message = L10n.aiCouldnTReadTheFile
         case .success(let urls):
             guard let url = urls.first else { return }
             importingRules = true
@@ -518,11 +522,11 @@ struct AiScreen: View {
                 let text = try TranslationRules.read(data: data)
                 rules = text
                 rulesEnabled = false
-                message = I18n.t("已导入草稿，确认后再启用并保存喵")
+                message = L10n.aiDraftImportedReviewThenEnable
             } catch let error as TranslationRulesError {
-                message = error.errorDescription ?? I18n.t("规则格式不正确")
+                message = error.errorDescription ?? L10n.aiInvalidRulesFormat
             } catch {
-                message = I18n.t("读取失败，请选择 UTF-8 的 Markdown、TXT 或规则 JSON")
+                message = L10n.aiCouldnTReadTheFile
             }
         }
     }

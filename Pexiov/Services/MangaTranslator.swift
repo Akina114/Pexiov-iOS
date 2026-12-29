@@ -68,10 +68,10 @@ enum MangaTranslator {
         supplement: Bool = false
     ) async throws -> String {
         guard engine.ready else {
-            throw TranslationFailure(.service, message: I18n.t("请先配置当前翻译引擎"))
+            throw TranslationFailure(.service, message: L10n.aiSetUpTheCurrentTranslation)
         }
         guard let chatURL = URL(string: engine.chatUrl) else {
-            throw TranslationFailure(.service, message: I18n.t("请填写有效的服务地址"))
+            throw TranslationFailure(.service, message: L10n.commonEnterAValidServiceUrl)
         }
         let instructions = MangaPrompt.build(language: language, hints: hints, supplement: supplement)
         var disableThinking = engine.noThinking
@@ -135,7 +135,7 @@ enum MangaTranslator {
         checkpoint: @escaping @MainActor (TranslationProgress) async -> Void
     ) async throws -> TranslationProgress {
         guard engine.ready else {
-            throw TranslationFailure(.service, message: I18n.t("请先配置当前翻译引擎"))
+            throw TranslationFailure(.service, message: L10n.aiSetUpTheCurrentTranslation)
         }
         let targets: [Int]
         if let only {

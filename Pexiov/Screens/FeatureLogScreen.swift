@@ -29,7 +29,7 @@ struct FeatureLogScreen: View {
             .trackScrollOffset { scrollOffset = $0 }
 
             DetailTopBar(
-                title: I18n.t("功能日志录制"),
+                title: L10n.logFeatureLogRecording,
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() }
@@ -37,12 +37,12 @@ struct FeatureLogScreen: View {
             .frame(maxWidth: .infinity, alignment: .top)
 
             if confirmClear {
-                OverlayDialog(title: I18n.t("清空全部日志？"), summary: I18n.t("清掉就找不回来了喵；正在录制时会先停止录制")) {
+                OverlayDialog(title: L10n.logClearAllLogs2, summary: L10n.logDeletedLogsCannotBeRecovered) {
                     HStack(spacing: 12) {
-                        FlatTextButton(text: I18n.t("取消"), fullWidth: true) {
+                        FlatTextButton(text: L10n.commonCancel, fullWidth: true) {
                             confirmClear = false
                         }
-                        FlatTextButton(text: I18n.t("清空"), primary: true, fullWidth: true) {
+                        FlatTextButton(text: L10n.commonClear, primary: true, fullWidth: true) {
                             confirmClear = false
                             recorder.clearAll()
                             combinedURL = nil
@@ -63,18 +63,18 @@ struct FeatureLogScreen: View {
                     Circle()
                         .fill(recorder.recording ? colors.error : colors.onSurfaceVariant.opacity(0.4))
                         .frame(width: 9, height: 9)
-                    Text(recorder.recording ? I18n.t("正在录制功能日志") : I18n.t("未在录制"))
+                    Text(recorder.recording ? L10n.logRecordingFeatureLog : L10n.logNotRecording)
                         .font(.system(size: 15, weight: .semibold))
                         .foregroundStyle(colors.onSurface)
                     Spacer(minLength: 0)
                 }
-                Text(I18n.t("日志只保存在本机，用于排查操作轨迹；不记录登录令牌、Cookie、API Key、邮箱或正文，不会自动上传。应用崩溃或被系统杀死后，下次启动会自动恢复录制喵。"))
+                Text(L10n.logLogsStayOnThisDevice)
                     .font(.system(size: 12))
                     .foregroundStyle(colors.onSurfaceVariant)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 10) {
                     FlatTextButton(
-                        text: recorder.recording ? I18n.t("停止录制") : I18n.t("开始录制"),
+                        text: recorder.recording ? L10n.logStopRecording : L10n.logStartRecording,
                         primary: true,
                         fullWidth: true
                     ) {
@@ -83,7 +83,7 @@ struct FeatureLogScreen: View {
                     }
                     if recorder.recording, let url = recorder.currentURL {
                         ShareLink(item: url) {
-                            Text(I18n.t("分享当前"))
+                            Text(L10n.logShareCurrent)
                                 .font(.system(size: 15, weight: .medium))
                                 .foregroundStyle(colors.primary)
                                 .frame(maxWidth: .infinity, minHeight: 46)
@@ -97,9 +97,9 @@ struct FeatureLogScreen: View {
     }
 
     private var entriesCard: some View {
-        SettingsGroup(title: I18n.t("最近轨迹")) {
+        SettingsGroup(title: L10n.logRecentActivity) {
             if recorder.entries.isEmpty {
-                BasicRow(title: I18n.t("还没有日志记录"), summary: I18n.t("开始录制后，打开页面、搜索、下载等操作会记在这里"))
+                BasicRow(title: L10n.logNoLogEntriesYet, summary: L10n.logAfterStartingPageVisitsSearches)
                     .preferenceClip(.single)
             } else {
                 VStack(alignment: .leading, spacing: 4) {
@@ -117,9 +117,9 @@ struct FeatureLogScreen: View {
     }
 
     private var filesCard: some View {
-        SettingsGroup(title: I18n.t("日志文件")) {
+        SettingsGroup(title: L10n.logLogFiles) {
             if recorder.files.isEmpty {
-                BasicRow(title: I18n.t("还没有日志文件"))
+                BasicRow(title: L10n.logNoLogFilesYet)
                     .preferenceClip(.single)
             } else {
                 ForEach(Array(recorder.files.enumerated()), id: \.element.id) { index, file in
@@ -129,7 +129,7 @@ struct FeatureLogScreen: View {
                                 .font(.system(size: 13, weight: .medium))
                                 .foregroundStyle(colors.onSurface)
                                 .lineLimit(1)
-                            Text("\(file.modified.formatted(date: .abbreviated, time: .shortened)) · \(formatBytes(file.size))")
+                            Text("\(AppFormat.dateTime(file.modified)) · \(formatBytes(file.size))")
                                 .font(.system(size: 11))
                                 .foregroundStyle(colors.onSurfaceVariant)
                         }
@@ -153,7 +153,7 @@ struct FeatureLogScreen: View {
                 } label: {
                     HStack {
                         Image(systemName: "archivebox")
-                        Text(I18n.t("生成并分享全部日志"))
+                        Text(L10n.logGenerateAndShareAllLogs)
                         Spacer()
                         if combinedURL != nil {
                             Image(systemName: "square.and.arrow.up")
@@ -169,7 +169,7 @@ struct FeatureLogScreen: View {
                 .preferenceClip(.last)
                 if let combinedURL {
                     ShareLink(item: combinedURL) {
-                        Text(I18n.t("分享全部日志文件"))
+                        Text(L10n.logShareAllLogFiles)
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(colors.primary)
                     }
@@ -178,7 +178,7 @@ struct FeatureLogScreen: View {
             Button {
                 confirmClear = true
             } label: {
-                Text(I18n.t("清空全部日志"))
+                Text(L10n.logClearAllLogs)
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(colors.error)
                     .frame(maxWidth: .infinity)

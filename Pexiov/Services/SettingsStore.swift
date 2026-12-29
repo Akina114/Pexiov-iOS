@@ -11,11 +11,11 @@ enum HomeTab: String, CaseIterable, Hashable {
 
     var label: String {
         switch self {
-        case .recommend: return I18n.t("推荐")
-        case .ranking: return I18n.t("排行")
-        case .feed: return I18n.t("动态")
-        case .favorites: return I18n.t("星标")
-        case .profile: return I18n.t("我的")
+        case .recommend: return L10n.commonForYou
+        case .ranking: return L10n.commonRanking
+        case .feed: return L10n.commonFeed
+        case .favorites: return L10n.commonSaved
+        case .profile: return L10n.commonProfile
         }
     }
 
@@ -45,9 +45,9 @@ enum ThemeMode: String, CaseIterable, Identifiable, Hashable {
 
     var label: String {
         switch self {
-        case .system: return I18n.t("跟随系统")
-        case .light: return I18n.t("浅色")
-        case .dark: return I18n.t("深色")
+        case .system: return L10n.commonFollowSystem
+        case .light: return L10n.settingsLight
+        case .dark: return L10n.settingsDark
         }
     }
 

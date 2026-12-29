@@ -14,10 +14,10 @@ enum PixivWebLoginState: Equatable {
 
     var label: String {
         switch self {
-        case .none: return I18n.t("未建立网页登录态")
-        case .expired: return I18n.t("网页登录态已过期")
-        case .mismatch(let uid): return I18n.f("网页登录的是另一个账号（UID {0}）", String(uid))
-        case .ok: return I18n.t("网页登录态正常")
+        case .none: return L10n.webWebLoginNotEstablished
+        case .expired: return L10n.webWebLoginExpired
+        case .mismatch(let uid): return L10n.webWebLoginIsForAnother(String(uid))
+        case .ok: return L10n.webWebLoginOk
         }
     }
 
@@ -50,13 +50,13 @@ enum WebFailureMapping {
         let msg = message.trimmingCharacters(in: .whitespacesAndNewlines)
         if code == 429 { return (rateLimit, false) }
         if code == 401 || isLoginExpired(msg) {
-            return (I18n.t("网页登录态过期了，到「我的」重新用网页登录一次喵"), true)
+            return (L10n.commonWebLoginExpiredSignIn, true)
         }
-        if code == 404 { return (I18n.t("作品不存在或已被删除喵"), false) }
+        if code == 404 { return (L10n.webWorkNotFoundOrDeleted, false) }
         if code == 400 || code == 403 {
             return (msg.isEmpty ? badRequestFallback : msg, false)
         }
-        return (msg.isEmpty ? I18n.f("操作失败（HTTP {0}）喵", String(code)) : msg, false)
+        return (msg.isEmpty ? L10n.webOperationFailedHttp(String(code)) : msg, false)
     }
 }
 
@@ -339,12 +339,12 @@ final class PixivWebSession: ObservableObject {
               url.scheme?.lowercased() == "https",
               let host = url.host?.lowercased(),
               Self.isPixivDomain(host) else {
-            throw PixivWebError(message: I18n.t("地址无效"), needLogin: false)
+            throw PixivWebError(message: L10n.commonInvalidUrl, needLogin: false)
         }
         let cookie = cookieHeader(for: url)
         if requireCookie, cookie == nil {
             throw PixivWebError(
-                message: I18n.t("要先用应用内网页登录过 pixiv 才能用这个功能喵（我的 → 登录）"),
+                message: L10n.webYouNeedToSignIn,
                 needLogin: true
             )
         }
@@ -355,17 +355,17 @@ final class PixivWebSession: ObservableObject {
         request.setValue(Self.webUA, forHTTPHeaderField: "User-Agent")
         request.setValue(referer, forHTTPHeaderField: "Referer")
         request.setValue(accept, forHTTPHeaderField: "Accept")
-        request.setValue(LanguageSettings.shared.resolvedLocale.identifier, forHTTPHeaderField: "Accept-Language")
+        request.setValue(AppHTTP.acceptLanguage, forHTTPHeaderField: "Accept-Language")
         if let cookie, !cookie.isEmpty {
             request.setValue(cookie, forHTTPHeaderField: "Cookie")
         }
         let (data, response) = try await send(request)
         guard epoch == sessionEpoch, AuthManager.shared.userId == appUid else {
-            throw PixivWebError(message: I18n.t("登录状态已更新，请重试"), needLogin: false)
+            throw PixivWebError(message: L10n.webLoginStateChangedTryAgain, needLogin: false)
         }
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
-            throw PixivWebError(message: I18n.f("网页请求失败（HTTP {0}）", String(code)), needLogin: code == 401 || code == 403)
+            throw PixivWebError(message: L10n.webWebRequestFailedHttp(String(code)), needLogin: code == 401 || code == 403)
         }
         return String(data: data, encoding: .utf8) ?? ""
     }
@@ -375,11 +375,11 @@ final class PixivWebSession: ObservableObject {
         let epoch = sessionEpoch
         let appUid = AuthManager.shared.userId
         guard AuthManager.shared.isLoggedIn, appUid > 0 else {
-            throw PixivWebError(message: I18n.t("先登录 pixiv 账号喵"), needLogin: true)
+            throw PixivWebError(message: L10n.commonLogInToPixivFirst, needLogin: true)
         }
         guard let homeURL = URL(string: Self.home), cookieHeader(for: homeURL) != nil else {
             throw PixivWebError(
-                message: I18n.t("要先用应用内网页登录过 pixiv 才能用这个功能喵（我的 → 登录）"),
+                message: L10n.webYouNeedToSignIn,
                 needLogin: true
             )
         }
@@ -392,15 +392,15 @@ final class PixivWebSession: ObservableObject {
         } catch let error as PixivWebError {
             throw error
         } catch {
-            throw PixivWebError(message: I18n.t("连不上 pixiv 网页版，晚点再试喵"), needLogin: false)
+            throw PixivWebError(message: L10n.webCannotConnectToPixivWeb, needLogin: false)
         }
         guard epoch == sessionEpoch, AuthManager.shared.userId == appUid else {
-            throw PixivWebError(message: I18n.t("登录状态已更新，请重试"), needLogin: false)
+            throw PixivWebError(message: L10n.webLoginStateChangedTryAgain, needLogin: false)
         }
         guard let token = Self.parseCSRFToken(html) else {
             invalidateAuth()
             throw PixivWebError(
-                message: I18n.t("网页登录态失效了，到「我的」重新用网页登录一次喵"),
+                message: L10n.webWebLoginExpiredSignIn,
                 needLogin: true
             )
         }
@@ -410,22 +410,22 @@ final class PixivWebSession: ObservableObject {
         } catch let error as PixivWebError {
             throw error
         } catch {
-            throw PixivWebError(message: I18n.t("连不上 pixiv 网页版，晚点再试喵"), needLogin: false)
+            throw PixivWebError(message: L10n.webCannotConnectToPixivWeb, needLogin: false)
         }
         guard epoch == sessionEpoch, AuthManager.shared.userId == appUid else {
-            throw PixivWebError(message: I18n.t("登录状态已更新，请重试"), needLogin: false)
+            throw PixivWebError(message: L10n.webLoginStateChangedTryAgain, needLogin: false)
         }
         let webUid = Self.parseWebUid(statusBody)
         guard webUid > 0 else {
             invalidateAuth()
             throw PixivWebError(
-                message: I18n.t("网页登录态失效了，到「我的」重新用网页登录一次喵"),
+                message: L10n.webWebLoginExpiredSignIn,
                 needLogin: true
             )
         }
         guard webUid == appUid else {
             throw PixivWebError(
-                message: I18n.f("应用内网页登录的是另一个账号（UID {0}），先把网页登录换回当前账号喵", String(webUid)),
+                message: L10n.webInAppWebLoginIs(String(webUid)),
                 needLogin: true
             )
         }
@@ -475,7 +475,7 @@ final class PixivWebSession: ObservableObject {
         payload: (Int64) -> Data
     ) async throws {
         guard path.hasPrefix("/"), !path.hasPrefix("//") else {
-            throw PixivWebError(message: I18n.t("接口路径无效"), needLogin: false)
+            throw PixivWebError(message: L10n.webInvalidApiPath, needLogin: false)
         }
         var force = false
         for attempt in 0..<2 {
@@ -486,7 +486,7 @@ final class PixivWebSession: ObservableObject {
                   Self.isPixivDomain(host),
                   let cookie = cookieHeader(for: url) else {
                 throw PixivWebError(
-                    message: I18n.t("要先用应用内网页登录过 pixiv 才能用这个功能喵（我的 → 登录）"),
+                    message: L10n.webYouNeedToSignIn,
                     needLogin: true
                 )
             }
@@ -499,7 +499,7 @@ final class PixivWebSession: ObservableObject {
             request.setValue(referer, forHTTPHeaderField: "Referer")
             request.setValue(Self.base, forHTTPHeaderField: "Origin")
             request.setValue("application/json", forHTTPHeaderField: "Accept")
-            request.setValue(LanguageSettings.shared.resolvedLocale.identifier, forHTTPHeaderField: "Accept-Language")
+            request.setValue(AppHTTP.acceptLanguage, forHTTPHeaderField: "Accept-Language")
             request.setValue(cookie, forHTTPHeaderField: "Cookie")
             request.setValue(auth.token, forHTTPHeaderField: "x-csrf-token")
             request.setValue(String(auth.uid), forHTTPHeaderField: "x-user-id")
@@ -515,7 +515,7 @@ final class PixivWebSession: ObservableObject {
             }
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0
             guard epoch == sessionEpoch, AuthManager.shared.userId == auth.uid else {
-                throw PixivWebError(message: I18n.t("登录状态已更新，请重试"), needLogin: false)
+                throw PixivWebError(message: L10n.webLoginStateChangedTryAgain, needLogin: false)
             }
             let json = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             let errorFlag = Self.boolValue(json?["error"]) ?? false
@@ -523,7 +523,7 @@ final class PixivWebSession: ObservableObject {
                 return
             }
             if json == nil && (200..<300).contains(code) {
-                throw PixivWebError(message: I18n.t("pixiv 返回了看不懂的内容，操作可能没生效喵"), needLogin: false)
+                throw PixivWebError(message: L10n.webPixivReturnedAnUnreadableResponse, needLogin: false)
             }
             let message = (json?["message"] as? String) ?? ""
             let mapped = mapFailure(code, message)
@@ -575,13 +575,13 @@ final class PixivWebSession: ObservableObject {
     nonisolated static func webFailureMessage(code: Int, message: String) -> (String, Bool) {
         let msg = message.trimmingCharacters(in: .whitespacesAndNewlines)
         if code == 422, !WebFailureMapping.isLoginExpired(msg) {
-            return (I18n.t("设置没同步到账号（请求被拒绝），晚点再试喵"), false)
+            return (L10n.webSettingsWereNotSyncedTo, false)
         }
         return WebFailureMapping.generic(
             code: code,
             message: message,
-            rateLimit: I18n.t("操作太频繁了，歇一会儿再试喵"),
-            badRequestFallback: I18n.f("操作没成功（HTTP {0}），可能被限制了喵", String(code))
+            rateLimit: L10n.webTooManyOperationsWaitA,
+            badRequestFallback: L10n.webOperationFailedHttpItMay(String(code))
         )
     }
 

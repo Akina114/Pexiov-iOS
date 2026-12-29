@@ -92,10 +92,10 @@ struct RecommendScreen: View {
     private var content: some View {
         if !auth.isLoggedIn {
             VStack(spacing: 12) {
-                Text(I18n.t("登录后查看专属推荐"))
+                Text(L10n.commonSignInToSeeYour)
                     .font(.system(size: 14))
                     .foregroundStyle(colors.onSurfaceVariant)
-                FlatTextButton(text: I18n.t("去登录")) { onOpenLogin() }
+                FlatTextButton(text: L10n.commonSignIn) { onOpenLogin() }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(20)
@@ -111,7 +111,7 @@ struct RecommendScreen: View {
                 .font(.system(size: 14))
                 .foregroundStyle(colors.onSurfaceVariant)
                 .multilineTextAlignment(.center)
-            FlatTextButton(text: I18n.t("重试")) {
+            FlatTextButton(text: L10n.commonRetry) {
                 switch tab {
                 case 1: viewModel.loadManga()
                 case 2: viewModel.loadNovels()
@@ -125,9 +125,9 @@ struct RecommendScreen: View {
 
     private var emptyText: String {
         switch tab {
-        case 1: return I18n.t("暂时没有漫画推荐，待会儿再来看看")
-        case 2: return I18n.t("暂时没有小说推荐，待会儿再来看看")
-        default: return I18n.t("暂时没有推荐，待会儿再来看看")
+        case 1: return L10n.commonNoMangaRecommendationsYetCheck
+        case 2: return L10n.commonNoNovelRecommendationsYetCheck
+        default: return L10n.commonNoRecommendationsYetCheckBack
         }
     }
 
@@ -144,7 +144,7 @@ struct RecommendScreen: View {
                 ScrollOffsetReporter()
                 VStack(spacing: 10) {
                     NexioSegmentedControl(
-                        options: [I18n.t("插画"), I18n.t("漫画"), I18n.t("小说")],
+                        options: [L10n.commonIllustration, L10n.commonManga, L10n.commonNovel],
                         selectedIndex: tab,
                         selectOnPress: true,
                         surfaceAlpha: material.segmentedGlassAlpha,
@@ -187,7 +187,7 @@ struct RecommendScreen: View {
                 MultiSelectOverlay(
                     state: selection,
                     allItems: tab == 0 ? shownItems : shownManga,
-                    favoriteTitle: I18n.t("收藏"),
+                    favoriteTitle: L10n.commonBookmarks2,
                     onFavorite: { await MultiSelectActions.favorite($0) },
                     onDownload: { await MultiSelectActions.download($0) }
                 )
@@ -317,7 +317,7 @@ struct RecommendFooter: View {
             if loadingMore {
                 ProgressView()
             } else if endReached {
-                Text(I18n.t("没有更多推荐了"))
+                Text(L10n.commonNoMoreRecommendations)
                     .font(.system(size: 10.5))
                     .foregroundStyle(colors.onSurfaceVariant)
             }

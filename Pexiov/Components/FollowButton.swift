@@ -18,9 +18,9 @@ struct FollowButton: View {
     private let repository = PixivRepository.shared
 
     private var label: String {
-        if !auth.isLoggedIn { return I18n.t("登录后关注") }
-        if following == true { return I18n.t("已关注") }
-        return I18n.t("关注")
+        if !auth.isLoggedIn { return L10n.followSignInToFollow }
+        if following == true { return L10n.followFollowing2 }
+        return L10n.followFollow
     }
 
     var body: some View {
@@ -85,7 +85,7 @@ struct FollowButton: View {
     private func tap() {
         if userId <= 0 { return }
         if !auth.isLoggedIn {
-            showHint(I18n.t("先在设置里登录"))
+            showHint(L10n.followSignInFromSettingsFirst)
             return
         }
         if busy { return }
@@ -96,7 +96,7 @@ struct FollowButton: View {
             if case .success = result {
                 following = target
             } else {
-                showHint(I18n.t("操作失败"))
+                showHint(L10n.followActionFailed)
             }
             busy = false
         }
@@ -126,7 +126,7 @@ struct AuthorRow: View {
     private let repository = PixivRepository.shared
 
     private var metaText: String {
-        let uid = userId > 0 ? "UID \(userId)" : I18n.t("UID 未知")
+        let uid = userId > 0 ? "UID \(userId)" : L10n.followUnknownUid
         return uid + (meta.isEmpty ? "" : " · \(meta)")
     }
 

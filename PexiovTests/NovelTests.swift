@@ -21,7 +21,7 @@ final class NovelTests: XCTestCase {
         XCTAssertEqual(novel.description, "第一行\n第二行")
         XCTAssertEqual(novel.tags, ["纯爱", "猫耳"])
         XCTAssertEqual(novel.textCount, 5613)
-        XCTAssertEqual(novel.charLabel, "5613 字")
+        XCTAssertEqual(novel.charLabel, L10n.commonChars(5613))
         XCTAssertTrue(novel.isOriginal)
     }
 

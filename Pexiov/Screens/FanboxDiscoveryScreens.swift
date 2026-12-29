@@ -40,14 +40,14 @@ struct FanboxSearchScreen: View {
                     ScrollOffsetReporter()
                     searchCard
                     if !searched {
-                        Text(I18n.t("像官网一样搜索 FANBOX 的创作者和标签喵"))
+                        Text(L10n.fanboxSearchFanboxCreatorsAndTags)
                             .font(.system(size: 13))
                             .foregroundStyle(colors.onSurfaceVariant)
                     }
                     if loading {
                         HStack(spacing: 8) {
                             ProgressView()
-                            Text(I18n.t("正在加载…"))
+                            Text(L10n.commonLoading2)
                                 .font(.system(size: 12))
                                 .foregroundStyle(colors.onSurfaceVariant)
                         }
@@ -57,13 +57,13 @@ struct FanboxSearchScreen: View {
                     if let error, !loading {
                         VStack(spacing: 8) {
                             StateCard(text: error)
-                            FlatTextButton(text: I18n.t("重试"), primary: true) {
+                            FlatTextButton(text: L10n.commonRetry, primary: true) {
                                 doSearch(query)
                             }
                         }
                     }
                     if !loading, error == nil, !tags.isEmpty {
-                        SmallTitle(text: I18n.t("标签"))
+                        SmallTitle(text: L10n.fanboxTags)
                         FanboxChipFlow(horizontalInset: 32) {
                             ForEach(tags.prefix(20)) { tag in
                                 FanboxChip(text: "#\(tag.value) \(tag.count)") {
@@ -73,7 +73,7 @@ struct FanboxSearchScreen: View {
                         }
                     }
                     if !loading, error == nil, !creators.isEmpty {
-                        SmallTitle(text: "\(I18n.t("创作者")) · \(totalCount)")
+                        SmallTitle(text: "\(L10n.fanboxCreators) · \(totalCount)")
                         ForEach(creators) { creator in
                             FanboxCreatorRow(creator: creator) {
                                 router.push(.fanboxCreator(creator.creatorId))
@@ -82,13 +82,13 @@ struct FanboxSearchScreen: View {
                         FanboxListTail(
                             loadingMore: loadingMore,
                             endReached: endReached,
-                            endText: I18n.t("没有更多创作者了"),
+                            endText: L10n.fanboxNoMoreCreators,
                             error: loadMoreError,
                             onMore: loadMore
                         )
                     }
                     if searched, !loading, error == nil, tags.isEmpty, creators.isEmpty {
-                        StateCard(text: I18n.t("没有找到相关创作者或标签"))
+                        StateCard(text: L10n.fanboxNoMatchingCreatorsOrTags)
                     }
                 }
                 .padding(.horizontal, 16)
@@ -98,7 +98,7 @@ struct FanboxSearchScreen: View {
             .trackScrollOffset { scrollOffset = $0 }
 
             DetailTopBar(
-                title: I18n.t("搜索 FANBOX"),
+                title: L10n.fanboxSearchFanbox,
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() }
@@ -118,7 +118,7 @@ struct FanboxSearchScreen: View {
     private var searchCard: some View {
         NexioCard(cornerRadius: 18, padding: 12) {
             HStack(spacing: 8) {
-                TextField(I18n.t("搜索创作者或标签，例如 猫"), text: $input)
+                TextField(L10n.fanboxSearchCreatorsOrTagsE, text: $input)
                     .font(.system(size: 15))
                     .foregroundStyle(colors.onSurface)
                     .textFieldStyle(.plain)
@@ -126,7 +126,7 @@ struct FanboxSearchScreen: View {
                     .onSubmit {
                         doSearch(input)
                     }
-                FlatTextButton(text: I18n.t("搜索"), primary: true) {
+                FlatTextButton(text: L10n.commonSearch, primary: true) {
                     doSearch(input)
                 }
             }
@@ -242,7 +242,7 @@ struct FanboxTagScreen: View {
                     if loading {
                         HStack(spacing: 8) {
                             ProgressView()
-                            Text(I18n.t("正在加载…"))
+                            Text(L10n.commonLoading2)
                                 .font(.system(size: 12))
                                 .foregroundStyle(colors.onSurfaceVariant)
                         }
@@ -252,21 +252,19 @@ struct FanboxTagScreen: View {
                     if let error, !loading {
                         VStack(spacing: 8) {
                             StateCard(text: error)
-                            FlatTextButton(text: I18n.t("重试"), primary: true) {
+                            FlatTextButton(text: L10n.commonRetry, primary: true) {
                                 attempt += 1
                             }
                         }
                     }
                     if !loading, error == nil {
-                        Text(I18n.f(
-                            "在所有创作者的投稿中，找到了 {0} 条添加了「#{1}」标签的投稿",
-                            String(totalCount),
+                        Text(L10n.fanboxFoundPostsTaggedAcrossAll(totalCount,
                             tag
                         ))
                         .font(.system(size: 12.5))
                         .foregroundStyle(colors.onSurfaceVariant)
                         if posts.isEmpty, tailError == nil {
-                            StateCard(text: I18n.t("这个标签下暂时没有投稿"))
+                            StateCard(text: L10n.fanboxNoPostsUnderThisTag)
                         } else {
                             ForEach(posts) { post in
                                 FanboxPostCard(post: post) {
@@ -276,7 +274,7 @@ struct FanboxTagScreen: View {
                             FanboxListTail(
                                 loadingMore: loadingMore,
                                 endReached: endReached,
-                                endText: I18n.t("没有更多投稿了"),
+                                endText: L10n.fanboxNoMorePosts,
                                 error: tailError,
                                 onMore: loadMore
                             )
@@ -295,7 +293,7 @@ struct FanboxTagScreen: View {
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() },
                 trailing: AnyView(
-                    GlassIconButton(systemName: "arrow.clockwise", label: I18n.t("刷新"), size: 40, iconSize: 17) {
+                    GlassIconButton(systemName: "arrow.clockwise", label: L10n.commonRefresh, size: 40, iconSize: 17) {
                         attempt += 1
                     }
                     .disabled(loading || loadingMore)

@@ -18,7 +18,7 @@ actor SeriesService {
     private func checkOwner(_ account: Int64) async throws {
         guard account > 0 else { throw SeriesError.loginRequired }
         let owner = await currentOwner()
-        guard owner == account else { throw PixivError.message(I18n.t("账号已切换或已退出登录")) }
+        guard owner == account else { throw PixivError.message(L10n.commonAccountChangedOrSignedOut) }
     }
 
     func load(
@@ -35,7 +35,7 @@ actor SeriesService {
         try await checkOwner(account)
         var request = URLRequest(url: url)
         request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
-        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        request.setValue(AppHTTP.acceptLanguage, forHTTPHeaderField: "Accept-Language")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         let (data, response) = try await session.data(for: request)
         try await checkOwner(account)
@@ -52,14 +52,14 @@ actor SeriesService {
         var seen = Set<String>()
         while !current.latestResolved {
             guard let cursor = current.nextUrl else {
-                throw SeriesError.invalidResponse(I18n.t("系列目录缺少尾页"))
+                throw SeriesError.invalidResponse(L10n.seriesSeriesListIsMissingThe)
             }
             guard seen.count < 100, seen.insert(cursor).inserted else {
-                throw SeriesError.invalidResponse(I18n.t("系列分页无效"))
+                throw SeriesError.invalidResponse(L10n.seriesInvalidSeriesPage)
             }
             let next = try await load(account: account, ref: page.ref, filter: filter, cursor: cursor)
             guard next.ref.key == page.ref.key else {
-                throw SeriesError.invalidResponse(I18n.t("系列分页不匹配"))
+                throw SeriesError.invalidResponse(L10n.seriesSeriesPaginationMismatch)
             }
             current = next
         }

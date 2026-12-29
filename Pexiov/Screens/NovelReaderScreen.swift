@@ -229,12 +229,12 @@ struct NovelReaderScreen: View {
                 Text(error)
                     .font(.system(size: 15))
                     .foregroundStyle(palette.swiftSubtle)
-                FlatTextButton(text: I18n.t("重试"), primary: true) {
+                FlatTextButton(text: L10n.commonRetry, primary: true) {
                     Task { await model.load() }
                 }
             } else {
                 ProgressView()
-                Text(I18n.t("正文加载中…"))
+                Text(L10n.novelLoadingText)
                     .font(.system(size: 13))
                     .foregroundStyle(palette.swiftSubtle)
             }
@@ -327,7 +327,7 @@ struct NovelReaderScreen: View {
 
     private var topChrome: some View {
         HStack(spacing: 8) {
-            readerButton("chevron.left", label: I18n.t("返回")) { router.pop() }
+            readerButton("chevron.left", label: L10n.commonBack) { router.pop() }
             Text(model.shown.title)
                 .font(.system(size: 14, weight: .medium))
                 .foregroundStyle(palette.swiftInk)
@@ -359,7 +359,7 @@ struct NovelReaderScreen: View {
                 .padding(.vertical, 3)
                 .liquidGlass(Capsule())
             HStack(spacing: 8) {
-                readerButton("chevron.left", label: I18n.t("上一页"), compact: true) {
+                readerButton("chevron.left", label: L10n.novelPreviousPage, compact: true) {
                     turnPage(by: -1)
                 }
                 Slider(
@@ -380,7 +380,7 @@ struct NovelReaderScreen: View {
                 )
                 .frame(maxWidth: .infinity)
                 .tint(palette.swiftInk)
-                readerButton("chevron.right", label: I18n.t("下一页"), compact: true) {
+                readerButton("chevron.right", label: L10n.novelNextPage, compact: true) {
                     turnPage(by: 1)
                 }
             }
@@ -390,7 +390,7 @@ struct NovelReaderScreen: View {
                 bookmarkMenu
                 translationMenu
                 themeMenu
-                readerMenu("gearshape", label: I18n.t("阅读设置")) {
+                readerMenu("gearshape", label: L10n.novelReaderSettings) {
                     readerSettingsMenu
                 }
             }
@@ -408,7 +408,7 @@ struct NovelReaderScreen: View {
             HStack(spacing: 6) {
                 ProgressView()
                     .tint(palette.swiftInk)
-                Text(model.translationStatus.isEmpty ? I18n.t("翻译中…") : model.translationStatus)
+                Text(model.translationStatus.isEmpty ? L10n.commonTranslating : model.translationStatus)
                     .font(.system(size: 10.5))
                     .foregroundStyle(palette.swiftInk)
             }
@@ -426,7 +426,7 @@ struct NovelReaderScreen: View {
     }
 
     private func chapterTitle(_ chapter: NovelChapterEntry, index: Int) -> String {
-        let prefix = chapter.isPrologue ? I18n.t("序章") : "\(index + 1)"
+        let prefix = chapter.isPrologue ? L10n.novelPrologue : "\(index + 1)"
         return "\(prefix). \(chapter.title)"
     }
 
@@ -450,9 +450,9 @@ struct NovelReaderScreen: View {
     }
 
     private var tocMenu: some View {
-        readerMenu("list.bullet", label: I18n.t("目录")) {
+        readerMenu("list.bullet", label: L10n.novelContents) {
             if model.chapters.isEmpty {
-                Button(I18n.t("这本小说没有分章")) {}
+                Button(L10n.novelThisNovelHasNoChapters) {}
                     .disabled(true)
             } else {
                 ForEach(Array(model.chapters.enumerated()), id: \.offset) { index, chapter in
@@ -476,19 +476,19 @@ struct NovelReaderScreen: View {
         Button {
             settings.update { $0.paged = true }
         } label: {
-            Label(I18n.t("左右翻页"), systemImage: settings.style.paged ? "checkmark" : "arrow.left.and.right")
+            Label(L10n.novelHorizontalPaging, systemImage: settings.style.paged ? "checkmark" : "arrow.left.and.right")
         }
         Button {
             settings.update { $0.paged = false }
         } label: {
-            Label(I18n.t("上下滚动"), systemImage: settings.style.paged ? "arrow.up.and.down" : "checkmark")
+            Label(L10n.novelVerticalScroll, systemImage: settings.style.paged ? "arrow.up.and.down" : "checkmark")
         }
     }
 
     private var pageModeMenu: some View {
         readerMenu(
             settings.style.paged ? "arrow.left.and.right" : "arrow.up.and.down",
-            label: I18n.t("翻页方式")
+            label: L10n.novelPageMode
         ) {
             pageModeOptions
         }
@@ -511,7 +511,7 @@ struct NovelReaderScreen: View {
     }
 
     private var themeMenu: some View {
-        readerMenu(effectiveDark ? "sun.max.fill" : "moon.fill", label: I18n.t("纸面")) {
+        readerMenu(effectiveDark ? "sun.max.fill" : "moon.fill", label: L10n.novelPaper2) {
             paperOptions
         }
     }
@@ -522,7 +522,7 @@ struct NovelReaderScreen: View {
         Menu {
             pageModeOptions
         } label: {
-            Label(I18n.t("翻页方式"), systemImage: settings.style.paged ? "arrow.left.and.right" : "arrow.up.and.down")
+            Label(L10n.novelPageMode, systemImage: settings.style.paged ? "arrow.left.and.right" : "arrow.up.and.down")
         }
 
         Menu {
@@ -532,46 +532,46 @@ struct NovelReaderScreen: View {
             fontMenu
             weightMenu
         } label: {
-            Label(I18n.t("排版"), systemImage: "textformat")
+            Label(L10n.novelTypography, systemImage: "textformat")
         }
 
         Menu {
             paperOptions
         } label: {
-            Label(I18n.t("纸面"), systemImage: effectiveDark ? "sun.max.fill" : "moon.fill")
+            Label(L10n.novelPaper2, systemImage: effectiveDark ? "sun.max.fill" : "moon.fill")
         }
 
         Menu {
             marginSubmenu(
-                title: I18n.t("左右边距"),
+                title: L10n.novelHorizontalMargins,
                 value: settings.style.horizontalMargin,
                 range: ReaderStyle.minHorizontalMargin...ReaderStyle.maxHorizontalMargin
             ) { value in
                 updateStyle { $0.horizontalMargin = value }
             }
             marginSubmenu(
-                title: I18n.t("上下边距"),
+                title: L10n.novelVerticalMargins,
                 value: settings.style.verticalMargin,
                 range: ReaderStyle.minVerticalMargin...ReaderStyle.maxVerticalMargin
             ) { value in
                 updateStyle { $0.verticalMargin = value }
             }
         } label: {
-            Label(I18n.t("边距"), systemImage: "rectangle.dashed")
+            Label(L10n.novelMargins, systemImage: "rectangle.dashed")
         }
 
         Menu {
-            toggleItem(I18n.t("段首缩进"), isOn: settings.style.indent) {
+            toggleItem(L10n.novelFirstLineIndent, isOn: settings.style.indent) {
                 updateStyle { $0.indent.toggle() }
             }
-            toggleItem(I18n.t("注音与着重号"), isOn: settings.style.showRuby) {
+            toggleItem(L10n.novelRubyEmphasisMarks, isOn: settings.style.showRuby) {
                 updateStyle { $0.showRuby.toggle() }
             }
-            toggleItem(I18n.t("阅读时常亮"), isOn: settings.style.keepScreenOn) {
+            toggleItem(L10n.novelKeepScreenOn, isOn: settings.style.keepScreenOn) {
                 updateStyle { $0.keepScreenOn.toggle() }
             }
         } label: {
-            Label(I18n.t("显示"), systemImage: "eye")
+            Label(L10n.novelDisplay, systemImage: "eye")
         }
 
         Divider()
@@ -580,7 +580,7 @@ struct NovelReaderScreen: View {
             Haptics.shared.impact(.light)
             settings.reset()
         } label: {
-            Label(I18n.t("恢复默认"), systemImage: "arrow.counterclockwise")
+            Label(L10n.novelReset, systemImage: "arrow.counterclockwise")
         }
     }
 
@@ -594,12 +594,12 @@ struct NovelReaderScreen: View {
                 }
             }
         } label: {
-            Label("\(I18n.t("字号")) · \(settings.style.fontSize)", systemImage: "textformat.size")
+            Label("\(L10n.novelFontSize) · \(settings.style.fontSize)", systemImage: "textformat.size")
         }
     }
 
     private var lineSpacingMenu: some View {
-        let labels = [I18n.t("紧"), I18n.t("标准"), I18n.t("松")]
+        let labels = [L10n.novelTight, L10n.novelStandard, L10n.novelLoose]
         let current = nearestIndex(ReaderStyle.lineSpacings, target: settings.style.lineSpacing)
         return Menu {
             ForEach(Array(ReaderStyle.lineSpacings.enumerated()), id: \.offset) { index, value in
@@ -610,12 +610,12 @@ struct NovelReaderScreen: View {
                 }
             }
         } label: {
-            Label("\(I18n.t("行距")) · \(labels[current])", systemImage: "line.3.horizontal")
+            Label("\(L10n.novelLineSpacing) · \(labels[current])", systemImage: "line.3.horizontal")
         }
     }
 
     private var paragraphSpacingMenu: some View {
-        let labels = [I18n.t("小"), I18n.t("中"), I18n.t("大")]
+        let labels = [L10n.novelSmall, L10n.novelMedium, L10n.novelLarge]
         let current = nearestIndex(ReaderStyle.paragraphSpacings, target: settings.style.paragraphSpacing)
         return Menu {
             ForEach(Array(ReaderStyle.paragraphSpacings.enumerated()), id: \.offset) { index, value in
@@ -626,7 +626,7 @@ struct NovelReaderScreen: View {
                 }
             }
         } label: {
-            Label("\(I18n.t("段距")) · \(labels[current])", systemImage: "text.alignleft")
+            Label("\(L10n.novelParagraphSpacing) · \(labels[current])", systemImage: "text.alignleft")
         }
     }
 
@@ -640,12 +640,12 @@ struct NovelReaderScreen: View {
                 }
             }
         } label: {
-            Label("\(I18n.t("字体")) · \(settings.style.font.label)", systemImage: "character")
+            Label("\(L10n.novelFont) · \(settings.style.font.label)", systemImage: "character")
         }
     }
 
     private var weightMenu: some View {
-        let labels = [I18n.t("细"), I18n.t("常规"), I18n.t("中粗"), I18n.t("粗")]
+        let labels = [L10n.novelLight, L10n.novelRegular, L10n.novelSemibold, L10n.novelBold]
         let current = nearestIndex(ReaderStyle.weights, target: settings.style.weight)
         return Menu {
             ForEach(Array(ReaderStyle.weights.enumerated()), id: \.offset) { index, value in
@@ -656,7 +656,7 @@ struct NovelReaderScreen: View {
                 }
             }
         } label: {
-            Label("\(I18n.t("字重")) · \(labels[current])", systemImage: "bold")
+            Label("\(L10n.novelWeight) · \(labels[current])", systemImage: "bold")
         }
     }
 
@@ -733,8 +733,8 @@ struct NovelReaderScreen: View {
     private var bookmarkMenu: some View {
         let list = bookmarks.list(for: novel.id)
         let hasCurrent = list.contains { $0.blockIndex == model.currentBlock }
-        return readerMenu(hasCurrent ? "bookmark.fill" : "bookmark", label: I18n.t("书签")) {
-            Button(hasCurrent ? I18n.t("移除本页书签") : I18n.t("添加本页书签")) {
+        return readerMenu(hasCurrent ? "bookmark.fill" : "bookmark", label: L10n.novelBookmarks2) {
+            Button(hasCurrent ? L10n.novelRemoveBookmarkOnThisPage : L10n.novelAddBookmarkOnThisPage) {
                 toggleBookmark(list)
             }
             if !list.isEmpty {
@@ -746,9 +746,9 @@ struct NovelReaderScreen: View {
                         Text(bookmarkLabel(bookmark))
                     }
                 }
-                Menu(I18n.t("删除书签")) {
+                Menu(L10n.novelDeleteBookmarks) {
                     ForEach(list) { bookmark in
-                        Button(I18n.f("删除 · {0}", String(bookmark.excerpt.prefix(24)))) {
+                        Button(L10n.novelDelete(String(bookmark.excerpt.prefix(24)))) {
                             bookmarks.remove(id: bookmark.id)
                         }
                     }
@@ -786,7 +786,7 @@ struct NovelReaderScreen: View {
             paragraphIndex: paragraphIndex,
             chapterTitle: chapter,
             excerpt: excerpt.isEmpty
-                ? I18n.f("第 {0} 节", String(describing: model.currentBlock + 1))
+                ? L10n.novelSection(String(describing: model.currentBlock + 1))
                 : excerpt
         )
         Haptics.shared.impact(.light)
@@ -804,12 +804,12 @@ struct NovelReaderScreen: View {
         let icon = model.showingTranslation || model.translating
             ? "character.bubble.fill"
             : "character.bubble"
-        return readerMenu(icon, label: I18n.t("翻译")) {
+        return readerMenu(icon, label: L10n.commonTranslate) {
             if model.translating {
                 Button {
                     model.cancelTranslation()
                 } label: {
-                    Label(I18n.t("取消翻译"), systemImage: "xmark")
+                    Label(L10n.commonCancelTranslation, systemImage: "xmark")
                 }
             } else {
                 Button {
@@ -817,7 +817,7 @@ struct NovelReaderScreen: View {
                         router.push(.aiSettings)
                     }
                 } label: {
-                    Label(I18n.t("AI 翻译"), systemImage: "sparkles")
+                    Label(L10n.commonAiTranslate, systemImage: "sparkles")
                 }
             }
             if let progress = model.translationProgress, progress.done > 0 || progress.complete {
@@ -839,33 +839,33 @@ struct NovelReaderScreen: View {
 
     private func translationModeTitle(_ mode: NovelTranslationMode) -> String {
         switch mode {
-        case .original: return I18n.t("只看原文")
-        case .translated: return I18n.t("只看译文")
-        case .bilingual: return I18n.t("双语对照")
+        case .original: return L10n.novelOriginalOnly
+        case .translated: return L10n.novelTranslationOnly
+        case .bilingual: return L10n.novelBilingualView
         }
     }
 
     private var moreMenu: some View {
-        readerMenu("ellipsis", label: I18n.t("更多")) {
+        readerMenu("ellipsis", label: L10n.novelMore) {
             Menu {
                 readerSettingsMenu
             } label: {
-                Label(I18n.t("阅读设置"), systemImage: "gearshape")
+                Label(L10n.novelReaderSettings, systemImage: "gearshape")
             }
             if let url = URL(string: PixivUrls.novelPage(model.shown.id)) {
                 Button {
                     WebBrowserPolicy.openExternal(url)
                 } label: {
-                    Label(I18n.t("在浏览器打开"), systemImage: "safari")
+                    Label(L10n.commonOpenInBrowser, systemImage: "safari")
                 }
                 Button {
                     UIPasteboard.general.string = url.absoluteString
                     Haptics.shared.impact(.light)
                 } label: {
-                    Label(I18n.t("复制链接"), systemImage: "link")
+                    Label(L10n.commonCopyLink, systemImage: "link")
                 }
                 ShareLink(item: url) {
-                    Label(I18n.t("分享"), systemImage: "square.and.arrow.up")
+                    Label(L10n.commonShare, systemImage: "square.and.arrow.up")
                 }
             }
         }

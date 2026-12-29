@@ -75,7 +75,7 @@ struct WebBrowserScreen: View {
             Image(systemName: "wifi.exclamationmark")
                 .font(.system(size: 34, weight: .light))
                 .foregroundStyle(colors.onSurfaceVariant)
-            Text(I18n.t("网页加载失败"))
+            Text(L10n.webFailedToLoadWebPage)
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(colors.onSurface)
             Text(message)
@@ -84,12 +84,12 @@ struct WebBrowserScreen: View {
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, 20)
             HStack(spacing: 10) {
-                FlatTextButton(text: I18n.t("重新加载"), primary: true, fullWidth: true) {
+                FlatTextButton(text: L10n.webReload, primary: true, fullWidth: true) {
                     failed = nil
                     loading = true
                     controller.reload()
                 }
-                FlatTextButton(text: I18n.t("在浏览器打开"), fullWidth: true) {
+                FlatTextButton(text: L10n.commonOpenInBrowser, fullWidth: true) {
                     WebBrowserPolicy.openExternal(currentURL)
                 }
             }
@@ -112,10 +112,10 @@ struct WebBrowserScreen: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(I18n.t("关闭"))
+            .accessibilityLabel(L10n.commonClose)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(I18n.t("应用内网页"))
+                Text(L10n.webInAppWeb)
                     .font(.system(size: 15, weight: .semibold))
                     .foregroundStyle(colors.onSurface)
                 Text(currentURL.host ?? currentURL.absoluteString)
@@ -134,7 +134,7 @@ struct WebBrowserScreen: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(I18n.t("在浏览器打开"))
+            .accessibilityLabel(L10n.commonOpenInBrowser)
         }
         .padding(.horizontal, 10)
         .padding(.top, 6)

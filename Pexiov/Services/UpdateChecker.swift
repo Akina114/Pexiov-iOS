@@ -74,7 +74,7 @@ enum UpdateChecker {
             throw PixivError.message("HTTP \((response as? HTTPURLResponse)?.statusCode ?? 0)")
         }
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw PixivError.message(I18n.t("响应格式异常"))
+            throw PixivError.message(L10n.commonUnexpectedResponseFormat)
         }
         let tag = (json["tag_name"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
         guard !tag.isEmpty, ReleasePage.isStable(tag) else { return nil }

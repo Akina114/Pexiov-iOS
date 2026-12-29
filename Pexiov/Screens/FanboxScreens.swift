@@ -41,7 +41,7 @@ struct FanboxHomeScreen: View {
                 VStack(alignment: .leading, spacing: 12) {
                     ScrollOffsetReporter()
                     NexioSegmentedControl(
-                        options: [I18n.t("关注"), I18n.t("推荐")],
+                        options: [L10n.followFollow, L10n.commonForYou],
                         selectedIndex: tab,
                         selectOnPress: true
                     ) { index in
@@ -66,7 +66,7 @@ struct FanboxHomeScreen: View {
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() },
                 trailing: AnyView(
-                    GlassIconButton(systemName: "arrow.clockwise", label: I18n.t("刷新"), size: 40, iconSize: 17) {
+                    GlassIconButton(systemName: "arrow.clockwise", label: L10n.commonRefresh, size: 40, iconSize: 17) {
                         if tab == 0 {
                             followAttempt += 1
                         } else {
@@ -107,7 +107,7 @@ struct FanboxHomeScreen: View {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(colors.onSurfaceVariant)
-                    Text("🔍 \(I18n.t("搜索创作者・标签"))")
+                    Text("🔍 \(L10n.fanboxSearchCreatorsAndTags)")
                         .font(.system(size: 14))
                         .foregroundStyle(colors.onSurface)
                     Spacer(minLength: 0)
@@ -126,10 +126,10 @@ struct FanboxHomeScreen: View {
         if !loggedIn {
             NexioCard(cornerRadius: 20, padding: 14) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(I18n.t("登录 pixiv 后，这里先显示你关注的、开了 FANBOX 的作者和他们的最新投稿喵"))
+                    Text(L10n.fanboxAfterLoggingInToPixiv2)
                         .font(.system(size: 13))
                         .foregroundStyle(colors.onSurfaceVariant)
-                    FlatTextButton(text: I18n.t("登录"), primary: true) {
+                    FlatTextButton(text: L10n.commonSignIn2, primary: true) {
                         router.push(.login)
                     }
                 }
@@ -141,11 +141,11 @@ struct FanboxHomeScreen: View {
                 followAttempt += 1
             }
         } else if followCreators.isEmpty && !followLoading {
-            StateCard(text: I18n.t("你关注的作者里还没有开 FANBOX 的喵"))
+            StateCard(text: L10n.fanboxNoneOfTheCreatorsYou)
         } else {
             HStack(spacing: 8) {
-                SmallTitle(text: "\(I18n.t("我关注的作者")) · \(followCreators.count)")
-                FlatTextButton(text: I18n.t("查看全部")) {
+                SmallTitle(text: "\(L10n.fanboxCreatorsIFollow) · \(followCreators.count)")
+                FlatTextButton(text: L10n.fanboxViewAll) {
                     router.push(.fanboxFollowing)
                 }
             }
@@ -155,7 +155,7 @@ struct FanboxHomeScreen: View {
                         .font(.system(size: 11.5))
                         .foregroundStyle(colors.onSurfaceVariant)
                         .lineLimit(2)
-                    FlatTextButton(text: I18n.t("重试")) {
+                    FlatTextButton(text: L10n.commonRetry) {
                         followAttempt += 1
                     }
                 }
@@ -186,13 +186,13 @@ struct FanboxHomeScreen: View {
             }
             if followPosts.isEmpty {
                 if !followLoading {
-                    Text(I18n.t("关注的作者最近还没发投稿喵"))
+                    Text(L10n.fanboxFollowedCreatorsHaveNotPosted)
                         .font(.system(size: 13))
                         .foregroundStyle(colors.onSurfaceVariant)
                         .padding(.vertical, 8)
                 }
             } else {
-                SmallTitle(text: I18n.t("关注作者的最新投稿"))
+                SmallTitle(text: L10n.fanboxLatestPostsFromFollowedCreators)
                 ForEach(followPosts) { post in
                     FanboxPostCard(post: post) {
                         router.push(.fanboxPost(post.id, post.title))
@@ -213,7 +213,7 @@ struct FanboxHomeScreen: View {
             }
         }
         if !creators.isEmpty {
-            SmallTitle(text: I18n.t("为您推荐的创作者"))
+            SmallTitle(text: L10n.fanboxRecommendedCreators)
             ForEach(creators) { creator in
                 FanboxCreatorTile(creator: creator) {
                     router.push(.fanboxCreator(creator.creatorId))
@@ -229,21 +229,21 @@ struct FanboxHomeScreen: View {
                         .font(.system(size: 11.5))
                         .foregroundStyle(colors.onSurfaceVariant)
                         .multilineTextAlignment(.center)
-                    FlatTextButton(text: I18n.t("重试")) {
+                    FlatTextButton(text: L10n.commonRetry) {
                         loadMoreRecommended()
                     }
                 }
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 8)
             } else if !endReached {
-                FlatTextButton(text: I18n.t("查看更多")) {
+                FlatTextButton(text: L10n.fanboxViewMore) {
                     loadMoreRecommended()
                 }
                 .frame(maxWidth: .infinity)
             }
         }
         if !official.isEmpty {
-            SmallTitle(text: I18n.t("来自 FANBOX 的最新消息"))
+            SmallTitle(text: L10n.fanboxLatestNewsFromFanbox)
             ForEach(official) { post in
                 FanboxPostCard(post: post) {
                     router.push(.fanboxPost(post.id, post.title))
@@ -255,7 +255,7 @@ struct FanboxHomeScreen: View {
     private var loadingRow: some View {
         HStack(spacing: 8) {
             ProgressView()
-            Text(I18n.t("正在加载…"))
+            Text(L10n.commonLoading2)
                 .font(.system(size: 12))
                 .foregroundStyle(colors.onSurfaceVariant)
         }
@@ -266,7 +266,7 @@ struct FanboxHomeScreen: View {
     private func errorBlock(_ message: String, retry: @escaping () -> Void) -> some View {
         VStack(spacing: 8) {
             StateCard(text: message)
-            FlatTextButton(text: I18n.t("重试"), primary: true) {
+            FlatTextButton(text: L10n.commonRetry, primary: true) {
                 retry()
             }
         }
@@ -384,15 +384,15 @@ struct FanboxFollowingScreen: View {
                 VStack(alignment: .leading, spacing: 12) {
                     ScrollOffsetReporter()
                     if !loggedIn {
-                        StateCard(text: I18n.t("登录 pixiv 后，这里会列出你在 pixiv 关注的、开了 FANBOX 的作者喵"))
-                        FlatTextButton(text: I18n.t("登录"), primary: true) {
+                        StateCard(text: L10n.fanboxAfterLoggingInToPixiv)
+                        FlatTextButton(text: L10n.commonSignIn2, primary: true) {
                             router.push(.login)
                         }
                         .frame(maxWidth: .infinity)
                     } else if loading {
                         HStack(spacing: 8) {
                             ProgressView()
-                            Text(I18n.t("正在加载…"))
+                            Text(L10n.commonLoading2)
                                 .font(.system(size: 12))
                                 .foregroundStyle(colors.onSurfaceVariant)
                         }
@@ -401,12 +401,12 @@ struct FanboxFollowingScreen: View {
                     } else if let error {
                         VStack(spacing: 8) {
                             StateCard(text: error)
-                            FlatTextButton(text: I18n.t("重试"), primary: true) {
+                            FlatTextButton(text: L10n.commonRetry, primary: true) {
                                 attempt += 1
                             }
                         }
                     } else if creators.isEmpty {
-                        StateCard(text: I18n.t("你关注的作者里还没有开 FANBOX 的喵"))
+                        StateCard(text: L10n.fanboxNoneOfTheCreatorsYou)
                     } else {
                         ForEach(creators) { creator in
                             FanboxCreatorRow(creator: creator) {
@@ -422,12 +422,12 @@ struct FanboxFollowingScreen: View {
             .trackScrollOffset { scrollOffset = $0 }
 
             DetailTopBar(
-                title: I18n.t("我关注的作者"),
+                title: L10n.fanboxCreatorsIFollow,
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() },
                 trailing: AnyView(
-                    GlassIconButton(systemName: "arrow.clockwise", label: I18n.t("刷新"), size: 40, iconSize: 17) {
+                    GlassIconButton(systemName: "arrow.clockwise", label: L10n.commonRefresh, size: 40, iconSize: 17) {
                         attempt += 1
                     }
                     .disabled(loading)

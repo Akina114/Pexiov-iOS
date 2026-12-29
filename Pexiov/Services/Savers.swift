@@ -36,7 +36,7 @@ private func runPhotoChanges(_ changeBlock: @escaping @Sendable () -> Void) asyn
             if success {
                 continuation.resume()
             } else {
-                continuation.resume(throwing: error ?? PixivError.message(I18n.t("保存失败")))
+                continuation.resume(throwing: error ?? PixivError.message(L10n.commonCouldnTSave))
             }
         }
     }
@@ -111,7 +111,7 @@ enum ImageSaver {
 
     static func saveToGallery(url: String, fileName: String) async -> Result<Void, Error> {
         guard let u = URL(string: url) else {
-            return .failure(PixivError.message(I18n.t("无效地址")))
+            return .failure(PixivError.message(L10n.commonInvalidUrl2))
         }
         var request = URLRequest(url: u)
         request.setValue(AuthCore.userAgentsDesktop, forHTTPHeaderField: "User-Agent")
@@ -123,7 +123,7 @@ enum ImageSaver {
                 throw PixivError.http(code)
             }
             guard !data.isEmpty else {
-                throw PixivError.message(I18n.t("空响应"))
+                throw PixivError.message(L10n.commonEmptyResponse)
             }
             let uti = photoUTI(for: fileName)
 
@@ -134,7 +134,7 @@ enum ImageSaver {
             } else {
                 let addStatus = PHPhotoLibrary.authorizationStatus(for: .addOnly)
                 guard addStatus == .authorized || addStatus == .limited else {
-                    throw PixivError.message(I18n.t("没有相册写入权限"))
+                    throw PixivError.message(L10n.downloadNoPermissionToAddTo)
                 }
                 try await addAsset(data: data, uti: uti, fileName: fileName, album: nil)
             }
@@ -147,7 +147,7 @@ enum ImageSaver {
     /// 保存已经编码好的 GIF（动图保存 GIF 用）：写入相册并尽量归入「Pexiov」相簿。
     static func saveGIF(data: Data, fileName: String) async -> Result<Void, Error> {
         guard !data.isEmpty else {
-            return .failure(PixivError.message(I18n.t("空响应")))
+            return .failure(PixivError.message(L10n.commonEmptyResponse))
         }
         do {
             let writeStatus = await PHPhotoLibrary.requestAuthorization(for: .readWrite)
@@ -156,7 +156,7 @@ enum ImageSaver {
             } else {
                 let addStatus = PHPhotoLibrary.authorizationStatus(for: .addOnly)
                 guard addStatus == .authorized || addStatus == .limited else {
-                    throw PixivError.message(I18n.t("没有相册写入权限"))
+                    throw PixivError.message(L10n.downloadNoPermissionToAddTo)
                 }
                 try await addAsset(data: data, uti: UTType.gif.identifier, fileName: fileName, album: nil)
             }
@@ -169,7 +169,7 @@ enum ImageSaver {
     /// 保存**原图**：依次尝试 candidates 里的地址（原图扩展名不确定），第一个成功的就留下。
     static func saveOriginal(candidates: [String], fileNameBase: String) async -> Result<Void, Error> {
         if candidates.isEmpty {
-            return .failure(PixivError.message(I18n.t("没有可用的原图地址")))
+            return .failure(PixivError.message(L10n.commonNoOriginalImageUrlAvailable))
         }
         var last: Error?
         for url in candidates {
@@ -180,7 +180,7 @@ enum ImageSaver {
             }
             last = result.failureError
         }
-        return .failure(last ?? PixivError.message(I18n.t("原图下载失败")))
+        return .failure(last ?? PixivError.message(L10n.commonCouldnTDownloadOriginalImage))
     }
 
     private static func photoUTI(for fileName: String) -> String {

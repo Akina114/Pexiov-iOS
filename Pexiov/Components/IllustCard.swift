@@ -40,10 +40,10 @@ struct IllustCard: View {
     private var metaText: String {
         var parts: [String] = []
         if showBookmarks && illust.bookmarkCount > 0 {
-            parts.append(I18n.f("{0} 收藏", String(describing: formatCount(illust.bookmarkCount))))
+            parts.append(L10n.commonBookmarksCompact(illust.bookmarkCount))
         }
         if illust.viewCount > 0 {
-            parts.append(I18n.f("{0} 浏览", String(describing: illust.viewCount)))
+            parts.append(L10n.commonViews(illust.viewCount))
         }
         if illust.width > 0 && illust.height > 0 {
             parts.append("\(illust.width)×\(illust.height)")

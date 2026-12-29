@@ -107,18 +107,18 @@ struct PixivisionDetailScreen: View {
                 trailing: AnyView(
                     Menu {
                         ShareLink(item: "\(title)\n\(url)") {
-                            Label(I18n.t("分享"), systemImage: "square.and.arrow.up")
+                            Label(L10n.commonShare, systemImage: "square.and.arrow.up")
                         }
                         Button {
                             UIPasteboard.general.string = url
                             Haptics.shared.impact(.light)
-                            toast.show(I18n.t("已复制链接"))
+                            toast.show(L10n.novelLinkCopied)
                         } label: {
-                            Label(I18n.t("复制链接"), systemImage: "link")
+                            Label(L10n.commonCopyLink, systemImage: "link")
                         }
                         if let target = URL(string: url) {
                             Link(destination: target) {
-                                Label(I18n.t("在浏览器打开"), systemImage: "safari")
+                                Label(L10n.commonOpenInBrowser, systemImage: "safari")
                             }
                         }
                     } label: {
@@ -129,7 +129,7 @@ struct PixivisionDetailScreen: View {
                             .contentShape(Circle())
                     }
                     .pexiovGlass(Circle())
-                    .accessibilityLabel(I18n.t("分享特辑"))
+                    .accessibilityLabel(L10n.pixivisionShareFeature)
                 )
             )
             .frame(maxWidth: .infinity, alignment: .top)
@@ -173,7 +173,7 @@ struct PixivisionDetailScreen: View {
                     coverBadge(categoryLabel, icon: "rectangle.stack.fill", accent: false)
                 }
                 if mangaFeature {
-                    coverBadge(I18n.t("漫画特辑"), icon: "book.closed.fill", accent: true)
+                    coverBadge(L10n.pixivisionMangaFeature, icon: "book.closed.fill", accent: true)
                 }
                 Spacer(minLength: 0)
                 coverBadge("pixivision", icon: "sparkles", accent: false)
@@ -224,7 +224,7 @@ struct PixivisionDetailScreen: View {
                     .font(.system(size: 11, weight: .semibold))
                     .tracking(1.4)
                 Text("·")
-                Text(I18n.t("特辑"))
+                Text(L10n.pixivisionFeatures)
                     .font(.system(size: 11, weight: .medium))
             }
             .foregroundStyle(colors.primary)
@@ -246,7 +246,7 @@ struct PixivisionDetailScreen: View {
                     Image(systemName: "tag.fill")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(colors.primary)
-                    Text(I18n.t("本文标签"))
+                    Text(L10n.pixivisionArticleTags)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(colors.onSurface)
                     Spacer(minLength: 0)
@@ -340,11 +340,11 @@ struct PixivisionDetailScreen: View {
                     Image(systemName: "doc.text.magnifyingglass")
                         .font(.system(size: 18, weight: .medium))
                         .foregroundStyle(colors.primary)
-                    Text(I18n.t("正文没拿到，稍后重试"))
+                    Text(L10n.pixivisionCouldnTLoadTheArticle)
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(colors.onSurface)
                 }
-                FlatTextButton(text: I18n.t("在浏览器里打开"), fullWidth: true) {
+                FlatTextButton(text: L10n.pixivisionOpenInBrowser, fullWidth: true) {
                     if let target = URL(string: url) { openURL(target) }
                 }
             }
@@ -361,7 +361,7 @@ struct PixivisionDetailScreen: View {
                 HStack(spacing: 8) {
                     Image(systemName: "safari")
                         .font(.system(size: 14, weight: .medium))
-                    Text(I18n.t("原文：pixivision"))
+                    Text(L10n.pixivisionOriginalPixivision)
                         .font(.system(size: 13, weight: .medium))
                     Spacer(minLength: 0)
                     Image(systemName: "arrow.up.right")
@@ -380,7 +380,7 @@ struct PixivisionDetailScreen: View {
                 Image(systemName: "sparkles")
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(colors.primary)
-                Text(I18n.t("相关特辑"))
+                Text(L10n.pixivisionRelatedFeatures)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(colors.onSurface)
                 Spacer(minLength: 0)
@@ -827,7 +827,7 @@ private struct ArticleWorkCard: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(I18n.t("作品"))：\(work.title)")
+                    .accessibilityLabel(L10n.pixivisionArtwork(work.title))
 
                     FavoriteBadge(illust: illust, size: 30, iconSize: 14)
                         .padding(8)
@@ -847,7 +847,7 @@ private struct ArticleWorkCard: View {
                             .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("\(I18n.t("作品"))：\(work.title)")
+                    .accessibilityLabel(L10n.pixivisionArtwork(work.title))
 
                     Button {
                         Haptics.shared.impact(.light)
@@ -855,7 +855,7 @@ private struct ArticleWorkCard: View {
                     } label: {
                         HStack(spacing: 7) {
                             avatar
-                            Text(work.artistName.isEmpty ? I18n.t("画师") : work.artistName)
+                            Text(work.artistName.isEmpty ? L10n.commonArtist : work.artistName)
                                 .font(.system(size: 11))
                                 .foregroundStyle(colors.onSurfaceVariant)
                                 .lineLimit(1)
@@ -868,7 +868,7 @@ private struct ArticleWorkCard: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(work.artistId <= 0)
-                    .accessibilityLabel("\(I18n.t("画师"))：\(work.artistName)")
+                    .accessibilityLabel(L10n.detailArtist(work.artistName))
                 }
                 .padding(.horizontal, 12)
                 .padding(.vertical, 10)

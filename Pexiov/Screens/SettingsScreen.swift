@@ -60,12 +60,12 @@ struct SettingsScreen: View {
             .trackScrollOffset { onScrollOffset($0) }
 
             if confirmLogout {
-                OverlayDialog(title: I18n.t("退出登录？"), summary: I18n.t("本地星标会保留，账号同步与 R18 排行将不可用")) {
+                OverlayDialog(title: L10n.settingsSignOut3, summary: L10n.settingsLocalFavoritesWillStayOn) {
                     HStack(spacing: 12) {
-                        FlatTextButton(text: I18n.t("取消"), fullWidth: true) {
+                        FlatTextButton(text: L10n.commonCancel, fullWidth: true) {
                             confirmLogout = false
                         }
-                        FlatTextButton(text: I18n.t("退出"), primary: true, fullWidth: true) {
+                        FlatTextButton(text: L10n.settingsSignOut, primary: true, fullWidth: true) {
                             confirmLogout = false
                             AuthManager.shared.logout()
                         }
@@ -85,7 +85,7 @@ struct SettingsScreen: View {
 
     @ViewBuilder
     private var profileCard: some View {
-        let name = auth.userName.isEmpty ? (myProfile?.name.isEmpty == false ? (myProfile?.name ?? "") : I18n.t("已登录")) : auth.userName
+        let name = auth.userName.isEmpty ? (myProfile?.name.isEmpty == false ? (myProfile?.name ?? "") : L10n.settingsSignedIn) : auth.userName
         let avatar = myProfile?.avatarUrl.isEmpty == false ? (myProfile?.avatarUrl ?? "") : auth.userAvatar
         NexioCard(cornerRadius: 20, padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
@@ -117,7 +117,7 @@ struct SettingsScreen: View {
                                     .foregroundStyle(colors.onSurface)
                                     .lineLimit(1)
                                 if auth.isPremium {
-                                    Text(I18n.t("会员"))
+                                    Text(L10n.settingsPremium)
                                         .font(.system(size: 9.5, weight: .semibold))
                                         .foregroundStyle(colors.onPrimaryContainer)
                                         .padding(.horizontal, 6)
@@ -125,7 +125,7 @@ struct SettingsScreen: View {
                                         .background(Capsule(style: .continuous).fill(colors.primaryContainer))
                                 }
                             }
-                            Text("UID \(auth.userId)" + ((myProfile?.totalIllusts ?? 0) > 0 ? I18n.f(" · {0} 作品", String(describing: myProfile?.totalIllusts ?? 0)) : ""))
+                            Text("UID \(auth.userId)" + ((myProfile?.totalIllusts ?? 0) > 0 ? L10n.settingsWorks(myProfile?.totalIllusts ?? 0) : ""))
                                 .font(.system(size: 11))
                                 .foregroundStyle(colors.onSurfaceVariant)
                                 .lineLimit(1)
@@ -149,19 +149,19 @@ struct SettingsScreen: View {
 
     @ViewBuilder
     private var accountGroup: some View {
-        SettingsGroup(title: I18n.t("账号")) {
+        SettingsGroup(title: L10n.accountAccount) {
             if auth.isLoggedIn {
                 ArrowRow(
-                    title: I18n.t("账号资料与登录凭证"),
-                    summary: auth.userName.isEmpty ? I18n.t("查看账号资料") : auth.userName
+                    title: L10n.settingsAccountDetailsSignInCredentials,
+                    summary: auth.userName.isEmpty ? L10n.settingsViewAccountDetails : auth.userName
                 ) {
                     onOpenAccount()
                 }
                 .preferenceClip(.first)
 
                 ArrowRow(
-                    title: syncing ? I18n.t("正在同步公开收藏…") : I18n.t("同步公开收藏"),
-                    summary: I18n.t("这里只取回公开收藏，不会批量上传本地星标喵")
+                    title: syncing ? L10n.settingsSyncingPublicBookmarks : L10n.settingsSyncPublicBookmarks,
+                    summary: L10n.settingsImportPublicBookmarksWithoutUploading
                 ) {
                     guard !syncing else { return }
                     syncing = true
@@ -170,17 +170,17 @@ struct SettingsScreen: View {
                         syncing = false
                         switch result {
                         case .success(let count):
-                            toast.show(I18n.f("已同步公开收藏 · {0}", String(describing: count)))
+                            toast.show(L10n.settingsPublicBookmarksSynced(String(describing: count)))
                         case .failure:
-                            toast.show(I18n.t("同步失败，已保留原有收藏"))
+                            toast.show(L10n.settingsSyncFailedExistingBookmarksWere)
                         }
                     }
                 }
                 .preferenceClip(.middle)
 
                 ArrowRow(
-                    title: syncingPrivate ? I18n.t("正在同步私密收藏…") : I18n.t("同步私密收藏"),
-                    summary: I18n.t("拉取全部私密收藏到本地；只读取，不修改 pixiv 收藏")
+                    title: syncingPrivate ? L10n.settingsSyncingPrivateBookmarks : L10n.settingsSyncPrivateBookmarks,
+                    summary: L10n.settingsFetchAllPrivateBookmarksLocally
                 ) {
                     guard !syncingPrivate else { return }
                     syncingPrivate = true
@@ -189,9 +189,9 @@ struct SettingsScreen: View {
                         syncingPrivate = false
                         switch result {
                         case .success(let count):
-                            toast.show(I18n.f("已同步私密收藏 · {0}", String(describing: count)))
+                            toast.show(L10n.settingsSyncedPrivateBookmarks(String(describing: count)))
                         case .failure:
-                            toast.show(I18n.t("同步失败，已保留原有收藏"))
+                            toast.show(L10n.settingsSyncFailedExistingBookmarksWere)
                         }
                     }
                 }
@@ -201,24 +201,24 @@ struct SettingsScreen: View {
                     .preferenceClip(.middle)
 
                 ArrowRow(
-                    title: I18n.t("关注的作者") + (myProfile?.followingCount.map { " · \($0)" } ?? ""),
-                    summary: I18n.t("看看关注的作者最近画了什么喵")
+                    title: L10n.followFollowing + (myProfile?.followingCount.map { " · \($0)" } ?? ""),
+                    summary: L10n.settingsSeeRecentWorksByArtists
                 ) {
                     onOpenFollowing()
                 }
                 .preferenceClip(.middle)
 
-                ArrowRow(title: I18n.t("退出登录")) {
+                ArrowRow(title: L10n.settingsSignOut2) {
                     confirmLogout = true
                 }
                 .preferenceClip(.last)
             } else {
-                ArrowRow(title: I18n.t("登录 pixiv"), summary: I18n.t("同步收藏、解锁 R18 排行喵")) {
+                ArrowRow(title: L10n.authSignInToPixiv, summary: L10n.settingsSyncBookmarksUnlockR18) {
                     onLogin()
                 }
                 .preferenceClip(.first)
 
-                ArrowRow(title: I18n.t("使用 Refresh Token 登录"), summary: I18n.t("手里有令牌就直接进，不用开网页喵")) {
+                ArrowRow(title: L10n.accountSignInWithARefresh, summary: L10n.settingsGotATokenPasteIt) {
                     onOpenTokenLogin()
                 }
                 .preferenceClip(.middle)
@@ -231,10 +231,10 @@ struct SettingsScreen: View {
 
     private var autoSyncRow: some View {
         SwitchRow(
-            title: I18n.t("登录后自动同步本地星标"),
+            title: L10n.settingsAutoSyncLocalFavoritesOn,
             summary: favorites.localStarsSyncing
-                ? I18n.t("正在把本地星标补存为 pixiv 私密收藏…")
-                : I18n.t("登录时把本地星标补存为 pixiv 私密收藏；已有收藏和标签保持不变"),
+                ? L10n.settingsSavingLocalFavoritesAsPrivate
+                : L10n.settingsOnSignInSaveLocal,
             isOn: Binding(
                 get: { settings.autoSyncFavorites },
                 set: { newValue in
@@ -251,46 +251,46 @@ struct SettingsScreen: View {
 
     @ViewBuilder
     private var browseGroup: some View {
-        SettingsGroup(title: I18n.t("浏览")) {
-            ArrowRow(title: "FANBOX", summary: I18n.t("看看 pixiv 关注里开了 FANBOX 的作者和新投稿喵")) {
+        SettingsGroup(title: L10n.commonBrowse) {
+            ArrowRow(title: "FANBOX", summary: L10n.settingsSeeCreatorsYouFollowOn) {
                 onOpenFanbox()
             }
             .preferenceClip(.first)
 
-            ArrowRow(title: I18n.t("珍藏册"), summary: I18n.t("网页端的收藏集，插画小说都能装喵")) {
+            ArrowRow(title: L10n.collectionCollections, summary: L10n.settingsWebCollectionsArtAndNovels) {
                 onOpenCollections()
             }
             .preferenceClip(.middle)
 
             ArrowRow(
-                title: I18n.t("浏览历史"),
-                summary: history.entries.isEmpty ? I18n.t("还没有浏览记录") : I18n.f("{0} 条记录 · 含小说进度", String(describing: history.entries.count))
+                title: L10n.historyHistory,
+                summary: history.entries.isEmpty ? L10n.historyNoBrowsingHistoryYet : L10n.settingsEntriesIncludesNovelProgress(history.entries.count)
             ) {
                 onOpenHistory()
             }
             .preferenceClip(.middle)
 
             ArrowRow(
-                title: I18n.t("系列追更"),
-                summary: followedCount > 0 ? I18n.f("已追更 {0} 部系列", String(describing: followedCount)) : I18n.t("漫画和小说有新篇了吗？去瞧瞧吧")
+                title: L10n.settingsFollowedSeries,
+                summary: followedCount > 0 ? L10n.settingsFollowingSeries(followedCount) : L10n.settingsOpenYourShelfAndI
             ) {
                 onOpenSeriesShelf()
             }
             .preferenceClip(.middle)
 
             ArrowRow(
-                title: I18n.t("下载队列"),
+                title: L10n.commonDownloadQueue,
                 summary: downloads.state.pages.isEmpty
-                    ? I18n.t("还没有下载任务")
-                    : I18n.f("等待 {0} · 已保存 {1} · 失败 {2}", String(describing: downloads.waitingCount), String(describing: downloads.savedCount), String(describing: downloads.failedCount))
+                    ? L10n.settingsNoDownloadsYet
+                    : L10n.downloadWaitingSavedFailed(String(describing: downloads.waitingCount), String(describing: downloads.savedCount), String(describing: downloads.failedCount))
             ) {
                 onOpenDownloads()
             }
             .preferenceClip(.middle)
 
             ArrowRow(
-                title: I18n.t("屏蔽管理"),
-                summary: mutes.entries.isEmpty ? I18n.t("未屏蔽任何作品、画师或标签") : I18n.f("已屏蔽 {0} 项", String(describing: mutes.entries.count))
+                title: L10n.muteManageMutes,
+                summary: mutes.entries.isEmpty ? L10n.settingsNoMutedWorksArtistsOr : L10n.settingsItemsMuted(mutes.entries.count)
             ) {
                 onOpenMutes()
             }
@@ -300,18 +300,18 @@ struct SettingsScreen: View {
 
     @ViewBuilder
     private var settingsGroup: some View {
-        SettingsGroup(title: I18n.t("设置")) {
-            ArrowRow(title: I18n.t("设置"), summary: I18n.t("外观、数据、缓存、翻译和提醒，都在里面喵")) {
+        SettingsGroup(title: L10n.commonSettings) {
+            ArrowRow(title: L10n.commonSettings, summary: L10n.settingsAppearanceDataCacheTranslationAnd) {
                 onOpenSettings()
             }
             .preferenceClip(.first)
 
-            ArrowRow(title: I18n.t("功能日志录制"), summary: I18n.t("手动记录操作轨迹，崩溃后自动恢复，方便排查问题喵")) {
+            ArrowRow(title: L10n.logFeatureLogRecording, summary: L10n.settingsManuallyRecordActivityAutoRecover) {
                 onOpenFeatureLog()
             }
             .preferenceClip(.middle)
 
-            ArrowRow(title: I18n.t("关于 Pexiov"), summary: "v\(AppInfo.version)") {
+            ArrowRow(title: L10n.settingsAboutPexiov, summary: "v\(AppInfo.version)") {
                 onOpenAbout()
             }
             .preferenceClip(.last)

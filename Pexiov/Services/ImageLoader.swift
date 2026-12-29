@@ -69,7 +69,7 @@ actor ImageLoader {
     /// 磁盘缓存优先；同一 URL 的并发请求共享同一个下载/读取任务。
     func rawData(for urlString: String, referer: String? = nil) async throws -> Data {
         guard !urlString.isEmpty, URL(string: urlString) != nil else {
-            throw PixivError.message(I18n.t("无效图片地址"))
+            throw PixivError.message(L10n.commonInvalidImageUrl)
         }
         let taskKey = referer.map { "\(urlString)|\($0)" } ?? urlString
         if let existing = dataTasks[taskKey] {
@@ -189,7 +189,7 @@ actor ImageLoader {
     /// 读磁盘缓存 → 不存在则走网络；成功后写回磁盘缓存。
     nonisolated static func loadData(urlString: String, referer: String? = nil) async throws -> Data {
         guard let url = URL(string: urlString) else {
-            throw PixivError.message(I18n.t("无效图片地址"))
+            throw PixivError.message(L10n.commonInvalidImageUrl)
         }
         let diskURL = diskDirectory.appendingPathComponent(fileName(for: urlString))
         if let cached = DiskImageCache.read(at: diskURL) {

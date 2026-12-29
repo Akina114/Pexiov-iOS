@@ -554,7 +554,7 @@ enum NovelTextLayout {
                 attrs[.link] = URL(string: "pexiov-jump:\(page)")
                 attrs[.foregroundColor] = linkColor
                 attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
-                append("〔跳转第 \(page) 节〕", attrs: attrs, to: output)
+                append(L10n.novelJumpToSection(page), attrs: attrs, to: output)
             case let .jumpUri(label, url):
                 var attrs = baseAttrs
                 if let link = URL(string: url) {

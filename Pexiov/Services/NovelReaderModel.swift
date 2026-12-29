@@ -70,10 +70,10 @@ final class NovelReaderModel: ObservableObject {
             let parsed = NovelBlocks.build(loaded.content)
             blocks = parsed
             lines = NovelBlocks.paragraphLines(parsed)
-            chapters = NovelBlocks.resolveChapters(parsed, prologueLabel: I18n.t("序章"))
+            chapters = NovelBlocks.resolveChapters(parsed, prologueLabel: L10n.novelPrologue)
             loadCachedTranslation()
             if parsed.isEmpty {
-                error = I18n.t("正文加载失败")
+                error = L10n.novelFailedToLoadTheText
             } else {
                 hydrateTask = Task { @MainActor [weak self] in
                     guard let self else { return }
@@ -84,7 +84,7 @@ final class NovelReaderModel: ObservableObject {
                 }
             }
         } else {
-            error = I18n.t("正文加载失败")
+            error = L10n.novelFailedToLoadTheText
         }
     }
 
@@ -337,7 +337,7 @@ final class NovelReaderModel: ObservableObject {
         let source = lines
         translationProgress = current
         translating = true
-        translationStatus = I18n.f("翻译中 {0}/{1}", String(current.done), String(source.count))
+        translationStatus = L10n.novelTranslating(String(current.done), String(source.count))
         let novelId = novel.id
         translationTask = Task { @MainActor [weak self] in
             guard let self else { return }
@@ -349,7 +349,7 @@ final class NovelReaderModel: ObservableObject {
                 language: language,
                 onProgress: { [weak self] done, total in
                     guard let self else { return }
-                    self.translationStatus = I18n.f("翻译中 {0}/{1}", String(done), String(total))
+                    self.translationStatus = L10n.novelTranslating(String(done), String(total))
                 },
                 checkpoint: { [weak self] snapshot in
                     guard let self else { return }
@@ -384,11 +384,11 @@ final class NovelReaderModel: ObservableObject {
                 } else {
                     self.showingTranslation = true
                 }
-                self.translationStatus = I18n.t("已翻译并缓存")
+                self.translationStatus = L10n.novelTranslatedAndCached
             } else if let failure = outcome.failure {
-                self.translationStatus = I18n.f("翻译未完成：{0}", failure.message)
+                self.translationStatus = L10n.novelTranslationIncomplete(failure.message)
             } else {
-                self.translationStatus = I18n.f("还有 {0} 段待翻译", String(outcome.progress.remaining))
+                self.translationStatus = L10n.novelParagraphsLeftToTranslate(outcome.progress.remaining)
             }
         }
         return true

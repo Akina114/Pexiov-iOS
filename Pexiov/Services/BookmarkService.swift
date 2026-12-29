@@ -18,15 +18,15 @@ actor BookmarkService {
     }
 
     private func checkOwner(_ account: Int64) async throws {
-        guard account > 0 else { throw PixivError.message(I18n.t("请先登录 pixiv")) }
+        guard account > 0 else { throw PixivError.message(L10n.commonSignInToPixivFirst) }
         let owner = await currentOwner()
-        guard owner == account else { throw PixivError.message(I18n.t("账号已切换或已退出登录")) }
+        guard owner == account else { throw PixivError.message(L10n.commonAccountChangedOrSignedOut) }
     }
 
     private func token(for account: Int64) async throws -> String {
         try await checkOwner(account)
         guard let token = await AuthManager.shared.accessToken() else {
-            throw PixivError.message(I18n.t("登录已失效，请重新登录"))
+            throw PixivError.message(L10n.commonSignInExpiredPleaseSign)
         }
         try await checkOwner(account)
         return token
@@ -36,7 +36,7 @@ actor BookmarkService {
         let token = try await token(for: account)
         var request = URLRequest(url: url)
         request.setValue(Self.appUA, forHTTPHeaderField: "User-Agent")
-        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        request.setValue(AppHTTP.acceptLanguage, forHTTPHeaderField: "Accept-Language")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         if let form {
             request.httpMethod = "POST"
@@ -78,10 +78,10 @@ actor BookmarkService {
 
     /// 写前复核并发编辑，写后确认服务端实际保存了可见性和所有标签。失败后由用户重读，绝不回退到公开。
     func change(account: Int64, id: Int64, original: BookmarkSelection?, target: BookmarkSelection?) async throws {
-        guard original != target else { throw PixivError.message(I18n.t("收藏没有变化")) }
+        guard original != target else { throw PixivError.message(L10n.bookmarkNoChangesToBookmark) }
         let before = try await detail(account: account, id: id).saved
         guard before == original else {
-            throw PixivError.message(I18n.t("收藏已在其他设备变更，请重新读取"))
+            throw PixivError.message(L10n.bookmarkBookmarkChangedOnAnotherDevice)
         }
         let form = try BookmarkParsers.form(id: id, target: target)
         let path = target == nil ? "/v1/illust/bookmark/delete" : "/v2/illust/bookmark/add"
@@ -90,7 +90,7 @@ actor BookmarkService {
         try Self.checkWriteResponse(data)
         let after = try await detail(account: account, id: id).saved
         guard after == target else {
-            throw PixivError.message(I18n.t("收藏更改未确认，请重新读取"))
+            throw PixivError.message(L10n.bookmarkBookmarkChangeUnconfirmedReloadAnd)
         }
     }
 
@@ -100,6 +100,6 @@ actor BookmarkService {
         guard let error = root["error"], !(error is NSNull) else { return }
         if let flag = error as? Bool, !flag { return }
         if let text = error as? String, text.isEmpty || text.lowercased() == "false" { return }
-        throw PixivError.message(I18n.t("收藏请求失败"))
+        throw PixivError.message(L10n.bookmarkBookmarkRequestFailed)
     }
 }

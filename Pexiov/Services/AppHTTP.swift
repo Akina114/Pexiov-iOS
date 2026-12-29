@@ -4,6 +4,11 @@ import PexiovCore
 /// 全应用网络会话的唯一出处（对齐原版 AppHttp.kt：共享连接池与超时口径）。
 /// pixiv 接口与图片请求统一走 `ThrottledSession`：全应用共享并发上限、最小发起间隔与 429 冷却重试。
 enum AppHTTP {
+    /// 全应用统一的 `Accept-Language` 请求头（随当前归一化语言动态变化）。
+    static var acceptLanguage: String {
+        LanguageSettings.shared.currentResolved.acceptLanguage
+    }
+
     /// 接口请求：connect 15s / read 20s。pixiv 主机（app-api / www / oauth）走 `.pixivAPI` 通道
     /// （2 路并发、250ms 间隔），pixivision 等其它站点走 `.web` 通道。
     static let session: ThrottledSession = {

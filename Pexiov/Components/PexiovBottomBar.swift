@@ -18,11 +18,11 @@ struct PexiovBottomBar: View {
 
     private var items: [(icon: String, label: String)] {
         [
-            ("megaphone.fill", I18n.t("推荐")),
-            ("arrow.up.arrow.down", I18n.t("排行")),
-            ("person.2.fill", I18n.t("动态")),
-            ("heart.fill", I18n.t("星标")),
-            ("person.crop.circle.fill", I18n.t("我的")),
+            ("megaphone.fill", L10n.commonForYou),
+            ("arrow.up.arrow.down", L10n.commonRanking),
+            ("person.2.fill", L10n.commonFeed),
+            ("heart.fill", L10n.commonSaved),
+            ("person.crop.circle.fill", L10n.commonProfile),
         ]
     }
 

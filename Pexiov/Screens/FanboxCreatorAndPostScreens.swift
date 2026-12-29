@@ -44,7 +44,7 @@ struct FanboxCreatorScreen: View {
                     if let error, creator == nil {
                         VStack(spacing: 8) {
                             StateCard(text: error)
-                            FlatTextButton(text: I18n.t("重试"), primary: true) {
+                            FlatTextButton(text: L10n.commonRetry, primary: true) {
                                 attempt += 1
                             }
                         }
@@ -65,7 +65,7 @@ struct FanboxCreatorScreen: View {
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() },
                 trailing: AnyView(
-                    GlassIconButton(systemName: "arrow.clockwise", label: I18n.t("刷新"), size: 40, iconSize: 17) {
+                    GlassIconButton(systemName: "arrow.clockwise", label: L10n.commonRefresh, size: 40, iconSize: 17) {
                         attempt += 1
                     }
                     .disabled(loading || postsLoading)
@@ -81,7 +81,7 @@ struct FanboxCreatorScreen: View {
     private var loadingRow: some View {
         HStack(spacing: 8) {
             ProgressView()
-            Text(I18n.t("正在加载…"))
+            Text(L10n.commonLoading2)
                 .font(.system(size: 12))
                 .foregroundStyle(colors.onSurfaceVariant)
         }
@@ -95,15 +95,15 @@ struct FanboxCreatorScreen: View {
             openFanboxExternal(link)
         }
         if creator.isStopped {
-            Text(I18n.t("这个创作者的页面已停止公开，仅赞助者可见喵"))
+            Text(L10n.fanboxThisCreatorSPageIs)
                 .font(.system(size: 11))
                 .foregroundStyle(colors.onSurfaceVariant)
                 .padding(.horizontal, 4)
         }
         if !plans.isEmpty {
             HStack(spacing: 8) {
-                SmallTitle(text: I18n.t("方案"))
-                FlatTextButton(text: I18n.t("加入会员 / 订阅"), primary: true) {
+                SmallTitle(text: L10n.fanboxPlans)
+                FlatTextButton(text: L10n.fanboxJoinSubscribe, primary: true) {
                     openFanboxExternal(FanboxUrls.plansWebUrl(creatorId))
                 }
             }
@@ -114,7 +114,7 @@ struct FanboxCreatorScreen: View {
             }
         }
         if !featuredTags.isEmpty {
-            SmallTitle(text: I18n.t("推荐标签"))
+            SmallTitle(text: L10n.fanboxRecommendedTags)
             FanboxChipFlow(horizontalInset: 32) {
                 ForEach(featuredTags) { tag in
                     FanboxChip(text: "#\(tag.tag) \(tag.count)") {
@@ -124,11 +124,11 @@ struct FanboxCreatorScreen: View {
             }
         }
         HStack(spacing: 8) {
-            SmallTitle(text: I18n.t("投稿"))
-            FanboxChip(text: I18n.t("最新"), selected: sort == 0) {
+            SmallTitle(text: L10n.fanboxPosts)
+            FanboxChip(text: L10n.fanboxNewest, selected: sort == 0) {
                 if sort != 0 { sort = 0 }
             }
-            FanboxChip(text: I18n.t("最早"), selected: sort == 1) {
+            FanboxChip(text: L10n.fanboxOldest, selected: sort == 1) {
                 if sort != 1 { sort = 1 }
             }
         }
@@ -140,7 +140,7 @@ struct FanboxCreatorScreen: View {
         if postsLoading && posts.isEmpty {
             HStack(spacing: 8) {
                 ProgressView()
-                Text(I18n.t("正在加载…"))
+                Text(L10n.commonLoading2)
                     .font(.system(size: 12))
                     .foregroundStyle(colors.onSurfaceVariant)
             }
@@ -150,7 +150,7 @@ struct FanboxCreatorScreen: View {
             FanboxListTail(
                 loadingMore: loadingMore,
                 endReached: endReached,
-                endText: posts.isEmpty ? I18n.t("还没有发表任何投稿") : I18n.t("没有更多投稿了"),
+                endText: posts.isEmpty ? L10n.fanboxNoPostsYet : L10n.fanboxNoMorePosts,
                 error: tailError,
                 onMore: loadMore
             )
@@ -158,7 +158,7 @@ struct FanboxCreatorScreen: View {
             FanboxListTail(
                 loadingMore: false,
                 endReached: true,
-                endText: I18n.t("还没有发表任何投稿"),
+                endText: L10n.fanboxNoPostsYet,
                 error: nil,
                 onMore: {}
             )
@@ -313,9 +313,9 @@ struct FanboxPostScreen: View {
     }
 
     private var navigationTitle: String {
-        if let detail, !detail.title.isEmpty { return detail.title }
+        if let detail { return detail.displayTitle }
         if !initialTitle.isEmpty { return initialTitle }
-        return I18n.t("FANBOX 投稿")
+        return L10n.fanboxFanboxPosts
     }
 
     var body: some View {
@@ -327,7 +327,7 @@ struct FanboxPostScreen: View {
                     if loading {
                         HStack(spacing: 8) {
                             ProgressView()
-                            Text(I18n.t("正在加载…"))
+                            Text(L10n.commonLoading2)
                                 .font(.system(size: 12))
                                 .foregroundStyle(colors.onSurfaceVariant)
                         }
@@ -336,7 +336,7 @@ struct FanboxPostScreen: View {
                     } else if let error {
                         VStack(spacing: 8) {
                             StateCard(text: error)
-                            FlatTextButton(text: I18n.t("重试"), primary: true) {
+                            FlatTextButton(text: L10n.commonRetry, primary: true) {
                                 attempt += 1
                             }
                         }
@@ -356,7 +356,7 @@ struct FanboxPostScreen: View {
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() },
                 trailing: AnyView(
-                    GlassIconButton(systemName: "link", label: I18n.t("在浏览器打开"), size: 40, iconSize: 17) {
+                    GlassIconButton(systemName: "link", label: L10n.commonOpenInBrowser, size: 40, iconSize: 17) {
                         openFanboxExternal(FanboxUrls.postWebUrl(postId))
                     }
                 )
@@ -383,7 +383,7 @@ struct FanboxPostScreen: View {
     private func postContent(_ detail: FanboxPostDetail) -> some View {
         let shownTitle: String = {
             if showTranslated, let translatedTitle, !translatedTitle.isEmpty { return translatedTitle }
-            return detail.title
+            return detail.displayTitle
         }()
         NexioCard(cornerRadius: 20, padding: 14) {
             VStack(alignment: .leading, spacing: 8) {
@@ -396,8 +396,8 @@ struct FanboxPostScreen: View {
                         let translatedOnce = translatedTitle != nil || translatedExcerpt != nil || !translatedBlocks.isEmpty
                         FanboxChip(
                             text: translating
-                                ? "\(I18n.t("翻译中"))…"
-                                : (translatedOnce ? (showTranslated ? I18n.t("看原文") : I18n.t("看译文")) : I18n.t("翻译")),
+                                ? "\(L10n.fanboxTranslating)…"
+                                : (translatedOnce ? (showTranslated ? L10n.commonOriginal3 : L10n.commonTranslation) : L10n.commonTranslate),
                             selected: showTranslated
                         ) {
                             translatePost(detail)
@@ -424,7 +424,7 @@ struct FanboxPostScreen: View {
                                 fanboxFeeLabel(detail.feeRequired, restricted: detail.isRestricted),
                                 "♥ \(detail.likeCount)",
                                 "💬 \(detail.commentCount)",
-                                detail.isPinned ? I18n.t("置顶") : "",
+                                detail.isPinned ? L10n.fanboxPinned : "",
                             ].filter { !$0.isEmpty }.joined(separator: " · ")
                             Text(meta)
                                 .font(.system(size: 11))
@@ -437,7 +437,7 @@ struct FanboxPostScreen: View {
                     .buttonStyle(.plain)
                     .disabled(detail.creatorId.isEmpty)
                     if !detail.creatorId.isEmpty {
-                        FlatTextButton(text: I18n.t("看主页"), primary: true) {
+                        FlatTextButton(text: L10n.fanboxViewProfile, primary: true) {
                             router.push(.fanboxCreator(detail.creatorId))
                         }
                     }
@@ -462,10 +462,10 @@ struct FanboxPostScreen: View {
         if detail.isRestricted || detail.feeRequired > 0 {
             NexioCard(cornerRadius: 18, padding: 12) {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(I18n.t("这条投稿是会员限定内容，应用内只显示公开简介；加入会员后就能在浏览器里看全文喵"))
+                    Text(L10n.fanboxThisPostIsMembersOnly)
                         .font(.system(size: 12))
                         .foregroundStyle(colors.onSurfaceVariant)
-                    FlatTextButton(text: I18n.t("加入会员查看"), primary: true) {
+                    FlatTextButton(text: L10n.fanboxJoinToView, primary: true) {
                         let url = detail.creatorId.isEmpty
                             ? FanboxUrls.postWebUrl(detail.id)
                             : FanboxUrls.plansWebUrl(detail.creatorId)
@@ -503,7 +503,7 @@ struct FanboxPostScreen: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             if !detail.isRestricted && detail.feeRequired == 0 {
-                Text(I18n.t("这条投稿没有可显示的正文喵"))
+                Text(L10n.fanboxThisPostHasNoDisplayable)
                     .font(.system(size: 12.5))
                     .foregroundStyle(colors.onSurfaceVariant)
             }
@@ -515,12 +515,12 @@ struct FanboxPostScreen: View {
                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
         if let prev = detail.prevPost {
-            FlatTextButton(text: "\(I18n.t("上一篇")) · \(String(prev.title.prefix(28)))") {
+            FlatTextButton(text: "\(L10n.fanboxPrevious) · \(String(prev.displayTitle.prefix(28)))") {
                 router.push(.fanboxPost(prev.id, prev.title))
             }
         }
         if let next = detail.nextPost {
-            FlatTextButton(text: "\(I18n.t("下一篇")) · \(String(next.title.prefix(28)))") {
+            FlatTextButton(text: "\(L10n.fanboxNext) · \(String(next.displayTitle.prefix(28)))") {
                 router.push(.fanboxPost(next.id, next.title))
             }
         }
@@ -604,7 +604,7 @@ struct FanboxPostScreen: View {
             }
             guard !Task.isCancelled, generation == loadGeneration, postId == targetPostId else { return }
             if translatedTitleValue == nil && translatedExcerptValue == nil && map.isEmpty {
-                translationNotice = I18n.t("翻译失败，稍后再试喵")
+                translationNotice = L10n.fanboxTranslationFailedTryAgainLater
             } else {
                 translatedTitle = translatedTitleValue
                 translatedExcerpt = translatedExcerptValue
@@ -660,7 +660,7 @@ private struct FanboxBlockView: View {
                 }
                 .buttonStyle(.plain)
             } else {
-                Text(I18n.t("图片未找到喵"))
+                Text(L10n.fanboxImageNotFound)
                     .font(.system(size: 12))
                     .foregroundStyle(colors.onSurfaceVariant)
                     .padding(.vertical, 6)
@@ -685,7 +685,7 @@ private struct FanboxBlockView: View {
                                 }
                             }
                             Spacer(minLength: 0)
-                            Text(I18n.t("打开"))
+                            Text(L10n.fanboxOpen)
                                 .font(.system(size: 13))
                                 .foregroundStyle(colors.primary)
                         }
@@ -702,7 +702,7 @@ private struct FanboxBlockView: View {
                     } label: {
                         NexioCard(cornerRadius: 16, padding: 12) {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(I18n.t("引用投稿"))
+                                Text(L10n.fanboxQuotedPost)
                                     .font(.system(size: 11))
                                     .foregroundStyle(colors.primary)
                                 Text(embed.postTitle.isEmpty ? "#\(embed.postId)" : embed.postTitle)

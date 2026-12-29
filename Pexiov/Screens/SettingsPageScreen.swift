@@ -28,18 +28,16 @@ struct SettingsPageScreen: View {
     }
 
     private var columnOptions: [(Int, String)] {
-        [(1, I18n.t("单列大卡")), (2, I18n.t("两列")), (3, I18n.t("三列")), (4, I18n.t("四列")), (5, I18n.t("五列"))]
+        [(1, L10n.onboardingSingleColumn), (2, L10n.onboardingN2Columns), (3, L10n.onboardingN3Columns), (4, L10n.onboardingN4Columns), (5, L10n.onboardingN5Columns)]
     }
 
     private var rowOptions: [(Int, String)] {
-        [(0, I18n.t("紧凑")), (1, I18n.t("标准")), (2, I18n.t("宽松"))]
+        [(0, L10n.settingsCompact), (1, L10n.novelStandard), (2, L10n.settingsRelaxed)]
     }
 
     private var cacheSummary: String {
-        guard let stats = cacheStats else { return I18n.t("统计中…") }
-        return I18n.f(
-            "译文 {0} 篇 {1} · 漫画 {2} 页 {3} · 图片缓存 {4}",
-            String(stats.translationCount), formatBytes(stats.translationBytes),
+        guard let stats = cacheStats else { return L10n.settingsCalculating }
+        return L10n.settingsTranslationsMangaPagesImageCache(String(stats.translationCount), formatBytes(stats.translationBytes),
             String(stats.mangaCount), formatBytes(stats.mangaBytes),
             formatBytes(stats.imageBytes)
         )
@@ -47,30 +45,30 @@ struct SettingsPageScreen: View {
 
     private var languageSummary: String {
         LanguageSettings.shared.language == .system
-            ? I18n.t("跟随系统")
+            ? L10n.commonFollowSystem
             : LanguageSettings.shared.language.nativeLabel
     }
 
     private func languageLabel(_ language: AppLanguage) -> String {
-        language == .system ? I18n.t("跟随系统") : language.nativeLabel
+        language == .system ? L10n.commonFollowSystem : language.nativeLabel
     }
 
     private var columnsLabel: String {
-        columnOptions.first(where: { $0.0 == settings.gridColumns })?.1 ?? I18n.t("两列")
+        columnOptions.first(where: { $0.0 == settings.gridColumns })?.1 ?? L10n.onboardingN2Columns
     }
 
     private var rowScaleLabel: String {
         switch settings.gridRowScale {
-        case 0: return I18n.t("紧凑")
-        case 2: return I18n.t("宽松")
-        default: return I18n.t("标准")
+        case 0: return L10n.settingsCompact
+        case 2: return L10n.settingsRelaxed
+        default: return L10n.novelStandard
         }
     }
 
 
     private var aiSummary: String {
-        if !ai.enabled { return I18n.f("未启用 · {0}", String(describing: ai.engineLabel)) }
-        if !ai.isReady { return I18n.f("{0} · 配置未完成", String(describing: ai.engineLabel)) }
+        if !ai.enabled { return L10n.settingsDisabled(String(describing: ai.engineLabel)) }
+        if !ai.isReady { return L10n.settingsSetupIncomplete(String(describing: ai.engineLabel)) }
         return "\(ai.engineLabel) · \(ai.model)"
     }
 
@@ -97,7 +95,7 @@ struct SettingsPageScreen: View {
             .trackScrollOffset { scrollOffset = $0 }
 
             DetailTopBar(
-                title: I18n.t("设置"),
+                title: L10n.commonSettings,
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() }
@@ -105,12 +103,12 @@ struct SettingsPageScreen: View {
             .frame(maxWidth: .infinity, alignment: .top)
 
             if confirmClearCache {
-                OverlayDialog(title: I18n.t("清理缓存？"), summary: I18n.t("会删掉译文缓存与图片缓存，译文需要重新翻译")) {
+                OverlayDialog(title: L10n.settingsClearCache2, summary: L10n.settingsThisRemovesTranslationAndImage) {
                     HStack(spacing: 12) {
-                        FlatTextButton(text: I18n.t("取消"), fullWidth: true) {
+                        FlatTextButton(text: L10n.commonCancel, fullWidth: true) {
                             confirmClearCache = false
                         }
-                        FlatTextButton(text: I18n.t("清理"), primary: true, fullWidth: true) {
+                        FlatTextButton(text: L10n.settingsClear, primary: true, fullWidth: true) {
                             confirmClearCache = false
                             clearCache()
                         }
@@ -127,8 +125,8 @@ struct SettingsPageScreen: View {
 
     @ViewBuilder
     private var appearanceGroup: some View {
-        SettingsGroup(title: I18n.t("外观")) {
-            MenuRow(title: I18n.t("主题模式"), summary: settings.themeMode.label) {
+        SettingsGroup(title: L10n.settingsAppearance) {
+            MenuRow(title: L10n.onboardingThemeMode, summary: settings.themeMode.label) {
                 ForEach(ThemeMode.allCases) { mode in
                     Button {
                         settings.updateThemeMode(mode)
@@ -143,7 +141,7 @@ struct SettingsPageScreen: View {
             }
             .preferenceClip(.first)
 
-            MenuRow(title: I18n.t("语言"), summary: languageSummary) {
+            MenuRow(title: L10n.onboardingLanguage, summary: languageSummary) {
                 ForEach(AppLanguage.allCases, id: \.self) { language in
                     Button {
                         LanguageSettings.shared.setLanguage(language)
@@ -158,7 +156,7 @@ struct SettingsPageScreen: View {
             }
             .preferenceClip(.middle)
 
-            MenuRow(title: I18n.t("默认启动页"), summary: I18n.t("下次启动时生效喵"), valueText: settings.startTab.label) {
+            MenuRow(title: L10n.onboardingStartPage, summary: L10n.settingsAppliesOnNextLaunch, valueText: settings.startTab.label) {
                 ForEach(HomeTab.allCases, id: \.self) { tab in
                     Button {
                         settings.updateStartTab(tab)
@@ -173,14 +171,14 @@ struct SettingsPageScreen: View {
             }
             .preferenceClip(.middle)
 
-            ArrowRow(title: I18n.t("使用引导"), summary: I18n.t("重选启动页，顺便练练收藏手势喵")) {
+            ArrowRow(title: L10n.settingsSetupGuide, summary: L10n.settingsChooseAStartPageAnd) {
                 router.push(.onboarding)
             }
             .preferenceClip(.middle)
 
             SwitchRow(
-                title: I18n.t("触感反馈"),
-                summary: I18n.t("拖动底栏、按卡片的时候轻轻震一下喵"),
+                title: L10n.onboardingHaptics,
+                summary: L10n.onboardingLightHapticFeedbackWhenDragging,
                 isOn: Binding(
                     get: { settings.haptic },
                     set: { settings.updateHaptic($0) }
@@ -188,7 +186,7 @@ struct SettingsPageScreen: View {
             )
             .preferenceClip(.middle)
 
-            MenuRow(title: I18n.t("排列列数"), summary: columnsLabel) {
+            MenuRow(title: L10n.onboardingGridColumns, summary: columnsLabel) {
                 ForEach(Array(columnOptions.enumerated()), id: \.offset) { _, option in
                     Button {
                         settings.updateGridColumns(option.0)
@@ -203,7 +201,7 @@ struct SettingsPageScreen: View {
             }
             .preferenceClip(.middle)
 
-            MenuRow(title: I18n.t("排列行高"), summary: rowScaleLabel) {
+            MenuRow(title: L10n.settingsRowHeight, summary: rowScaleLabel) {
                 ForEach(Array(rowOptions.enumerated()), id: \.offset) { _, option in
                     Button {
                         settings.updateGridRowScale(option.0)
@@ -222,10 +220,10 @@ struct SettingsPageScreen: View {
 
     @ViewBuilder
     private var dataGroup: some View {
-        SettingsGroup(title: I18n.t("数据")) {
+        SettingsGroup(title: L10n.settingsData) {
             SwitchRow(
-                title: I18n.t("打开应用时检查更新"),
-                summary: I18n.t("有新版再提醒；运行更新在后台通知里管理喵"),
+                title: L10n.settingsCheckForUpdatesOnLaunch,
+                summary: L10n.settingsOnlyNotifyAboutNewVersions,
                 isOn: Binding(
                     get: { settings.autoUpdateCheck },
                     set: { settings.updateAutoUpdateCheck($0) }
@@ -234,8 +232,8 @@ struct SettingsPageScreen: View {
             .preferenceClip(.first)
 
             SwitchRow(
-                title: I18n.t("加载大图"),
-                summary: I18n.t("列表用 1200px 的长边大图，关掉就退回 540px 小图喵～"),
+                title: L10n.settingsLoadFullSizeImages,
+                summary: L10n.settingsUse1200pxLongEdgeImages,
                 isOn: Binding(
                     get: { settings.masterImage },
                     set: { settings.updateMasterImage($0) }
@@ -244,8 +242,8 @@ struct SettingsPageScreen: View {
             .preferenceClip(.middle)
 
             SwitchRow(
-                title: I18n.t("保存时用标题命名"),
-                summary: I18n.t("存成 画师 - 标题 - id_p页，关掉只剩 pixiv_id_p页 哦"),
+                title: L10n.settingsNameSavedFilesAfterThe,
+                summary: L10n.settingsSavedAsArtistTitleId,
                 isOn: Binding(
                     get: { settings.renameOnSave },
                     set: { settings.updateRenameOnSave($0) }
@@ -254,8 +252,8 @@ struct SettingsPageScreen: View {
             .preferenceClip(.middle)
 
             SwitchRow(
-                title: I18n.t("按类型分文件夹"),
-                summary: I18n.t("下载到应用时按 插画 / 漫画 / 动图 分目录保存"),
+                title: L10n.settingsSeparateFoldersByType,
+                summary: L10n.settingsSaveDownloadsToTheApp,
                 isOn: Binding(
                     get: { settings.saveByType },
                     set: { settings.updateSaveByType($0) }
@@ -263,14 +261,14 @@ struct SettingsPageScreen: View {
             )
             .preferenceClip(.middle)
 
-            ArrowRow(title: I18n.t("通知管理"), summary: I18n.t("关注新作、追更、特辑和下载提醒都在这喵")) {
+            ArrowRow(title: L10n.notifyNotifications, summary: L10n.settingsFollowedWorksSeriesPixivisionAnd) {
                 router.push(.notify)
             }
             .preferenceClip(.middle)
 
             SwitchRow(
-                title: I18n.t("R-18 作品"),
-                summary: auth.isLoggedIn ? I18n.t("允许显示 R-18 内容和 R-18 排行；登录后会同步到账号浏览设置喵") : I18n.t("先登录才有得看喵"),
+                title: L10n.settingsR18Works,
+                summary: auth.isLoggedIn ? L10n.settingsAllowR18ContentAnd : L10n.settingsSignInFirstToView,
                 isOn: Binding(
                     get: { settings.r18Enabled },
                     set: { value in
@@ -283,8 +281,8 @@ struct SettingsPageScreen: View {
             .preferenceClip(.middle)
 
             SwitchRow(
-                title: I18n.t("R-18G 作品"),
-                summary: auth.isLoggedIn ? I18n.t("比 R-18 更重一档，打开会顺手把 R-18 也开上喵") : I18n.t("先登录才有得看喵"),
+                title: L10n.settingsR18gWorks,
+                summary: auth.isLoggedIn ? L10n.settingsAStricterTierThanR : L10n.settingsSignInFirstToView,
                 isOn: Binding(
                     get: { settings.r18gEnabled },
                     set: { value in
@@ -297,10 +295,10 @@ struct SettingsPageScreen: View {
             .preferenceClip(.middle)
 
             SwitchRow(
-                title: I18n.t("仅显示 R-18"),
+                title: L10n.searchR18Only,
                 summary: auth.isLoggedIn
-                    ? I18n.t("搜索只显示 R-18 作品与小说；需要应用内网页登录态喵")
-                    : I18n.t("先登录并完成应用内网页登录喵"),
+                    ? L10n.settingsSearchShowsR18Works
+                    : L10n.settingsLogInAndCompleteIn,
                 isOn: Binding(
                     get: { settings.onlyR18 },
                     set: { value in
@@ -317,8 +315,8 @@ struct SettingsPageScreen: View {
             .preferenceClip(.middle)
 
             SwitchRow(
-                title: I18n.t("AI 作品"),
-                summary: I18n.t("关掉就把 AI 生成的家伙筛掉；登录时会同步到 pixiv 账号"),
+                title: L10n.settingsAiWorks,
+                summary: L10n.settingsTurnOffToFilterOut,
                 isOn: Binding(
                     get: { settings.showAi },
                     set: { value in
@@ -334,9 +332,9 @@ struct SettingsPageScreen: View {
                             guard generation == aiSyncGeneration else { return }
                             switch result {
                             case .success:
-                                accountSyncMessage = I18n.t("AI 作品设置已同步到 pixiv 账号")
+                                accountSyncMessage = L10n.settingsAiWorksSettingSyncedTo
                             case .failure:
-                                accountSyncMessage = I18n.t("AI 作品设置同步到 pixiv 账号失败（本地已生效）")
+                                accountSyncMessage = L10n.settingsCouldnTSyncAiWorks
                             }
                         }
                     }
@@ -345,8 +343,8 @@ struct SettingsPageScreen: View {
             .preferenceClip(.middle)
 
             ArrowRow(
-                title: I18n.t("pixiv 网页版浏览设置"),
-                summary: I18n.t("账号年龄限制会随 R-18 / R-18G 开关同步；也可以打开网页版查看喵")
+                title: L10n.settingsPixivWebViewingSettings,
+                summary: L10n.settingsAccountAgeRestrictionSyncsWith
             ) {
                 if let url = URL(string: PixivUrls.viewingSettingsPage) {
                     openURL(url)
@@ -355,8 +353,8 @@ struct SettingsPageScreen: View {
             .preferenceClip(.middle)
 
             SwitchRow(
-                title: I18n.t("评论区默认折叠"),
-                summary: I18n.t("进作品详情先把评论区收起来，点「展开评论」再看喵"),
+                title: L10n.settingsCollapseCommentsByDefault,
+                summary: L10n.settingsCollapseCommentsFirstOnWork,
                 isOn: Binding(
                     get: { settings.detailCommentsCollapsed },
                     set: { settings.updateDetailCommentsCollapsed($0) }
@@ -364,10 +362,10 @@ struct SettingsPageScreen: View {
             )
             .preferenceClip(.middle)
 
-            BasicRow(title: I18n.t("排行来源"), summary: I18n.t("pixiv.net 的 ranking.php 呀"))
+            BasicRow(title: L10n.settingsRankingSource, summary: L10n.settingsPixivNetSRankingPhp)
                 .preferenceClip(.middle)
 
-            ArrowRow(title: I18n.t("清理缓存"), summary: cacheSummary) {
+            ArrowRow(title: L10n.settingsClearCache, summary: cacheSummary) {
                 confirmClearCache = true
             }
             .preferenceClip(.last)
@@ -377,7 +375,7 @@ struct SettingsPageScreen: View {
     @ViewBuilder
     private var aiGroup: some View {
         SettingsGroup(title: "AI") {
-            ArrowRow(title: I18n.t("AI 翻译"), summary: aiSummary) {
+            ArrowRow(title: L10n.commonAiTranslate, summary: aiSummary) {
                 router.push(.aiSettings)
             }
             .preferenceClip(.single)
@@ -397,10 +395,10 @@ struct SettingsPageScreen: View {
             guard generation == viewingRestrictGeneration else { return }
             switch result {
             case .success:
-                accountSyncMessage = I18n.t("已同步到 pixiv 账号的浏览设置喵")
+                accountSyncMessage = L10n.settingsViewingSettingsSyncedToPixiv
             case .failure(let error):
                 let message = (error as? PixivWebError)?.message
-                accountSyncMessage = message ?? I18n.t("浏览设置同步失败（本地已生效）")
+                accountSyncMessage = message ?? L10n.settingsFailedToSyncViewingSettings
             }
         }
     }

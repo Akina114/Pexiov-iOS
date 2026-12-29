@@ -34,8 +34,8 @@ struct FavoritesScreen: View {
     @State private var novelRemoteError: String?
     @State private var novelRefresh = 0
 
-    private var options: [String] { [I18n.t("本地"), I18n.t("公开"), I18n.t("私密")] }
-    private var novelOptions: [String] { [I18n.t("喜欢"), I18n.t("公开"), I18n.t("私密")] }
+    private var options: [String] { [L10n.favoriteLocal, L10n.commonPublic, L10n.bookmarkPrivate] }
+    private var novelOptions: [String] { [L10n.favoriteLike, L10n.commonPublic, L10n.bookmarkPrivate] }
 
     private var owner: Int64 { favorites.currentOwner }
 
@@ -77,8 +77,8 @@ struct FavoritesScreen: View {
     }
 
     private var tagLabel: String {
-        guard let tag else { return I18n.t("所有标签") }
-        if tag == BookmarkTagPickerView.untagged { return I18n.t("未分类") }
+        guard let tag else { return L10n.bookmarkAllTags }
+        if tag == BookmarkTagPickerView.untagged { return L10n.bookmarkUntagged }
         return "#\(tag)"
     }
 
@@ -90,7 +90,7 @@ struct FavoritesScreen: View {
                     ScrollOffsetReporter()
                     VStack(alignment: .leading, spacing: 10) {
                         NexioSegmentedControl(
-                            options: [I18n.t("插画"), I18n.t("小说")],
+                            options: [L10n.commonIllustration, L10n.commonNovel],
                             selectedIndex: kind,
                             selectOnPress: true
                         ) { index in
@@ -163,7 +163,7 @@ struct FavoritesScreen: View {
                 MultiSelectOverlay(
                     state: selection,
                     allItems: shownItems,
-                    favoriteTitle: I18n.t("取消收藏"),
+                    favoriteTitle: L10n.favoriteRemoveFromFavorites,
                     onFavorite: { await MultiSelectActions.unfavorite($0) },
                     onDownload: { await MultiSelectActions.download($0) }
                 )
@@ -191,10 +191,10 @@ struct FavoritesScreen: View {
             if owner <= 0 {
                 NexioCard(cornerRadius: 20, padding: 16) {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(I18n.t("登录后就能查看 pixiv 账号里的小说收藏喵"))
+                        Text(L10n.favoriteLogInToViewNovel)
                             .font(.system(size: 13))
                             .foregroundStyle(colors.onSurfaceVariant)
-                        FlatTextButton(text: I18n.t("登录")) {
+                        FlatTextButton(text: L10n.commonSignIn2) {
                             onOpenLogin()
                         }
                     }
@@ -215,7 +215,7 @@ struct FavoritesScreen: View {
                     .buttonStyle(.plain)
                     .disabled(novelRemoteLoading)
                     .opacity(novelRemoteLoading ? 0.45 : 1)
-                    .accessibilityLabel(I18n.t("刷新"))
+                    .accessibilityLabel(L10n.commonRefresh)
                 }
             }
         }
@@ -234,7 +234,7 @@ struct FavoritesScreen: View {
                 Text(error)
                     .font(.system(size: 12))
                     .foregroundStyle(colors.onSurfaceVariant)
-                FlatTextButton(text: I18n.t("重试")) {
+                FlatTextButton(text: L10n.commonRetry) {
                     novelRefresh += 1
                 }
             }
@@ -266,7 +266,7 @@ struct FavoritesScreen: View {
                             }
                             .buttonStyle(.plain)
                             .padding(8)
-                            .accessibilityLabel(I18n.t("取消喜欢"))
+                            .accessibilityLabel(L10n.favoriteUnlike)
                         }
                     }
                 }
@@ -277,15 +277,15 @@ struct FavoritesScreen: View {
     private var novelEmptyText: String {
         if novelSelected == 0 {
             return novelFavorites.items.isEmpty
-                ? I18n.t("还没有喜欢的小说喵，在小说详情点爱心试试")
-                : I18n.t("按你的偏好，这些小说先藏起来了喵")
+                ? L10n.favoriteNoLikedNovelsYetTap
+                : L10n.favoriteTheseNovelsAreHiddenBy
         }
         if !rawNovelItems.isEmpty {
-            return I18n.t("按你的偏好，这些小说先藏起来了喵")
+            return L10n.favoriteTheseNovelsAreHiddenBy
         }
         return novelSelected == 2
-            ? I18n.t("没有匹配的私密小说收藏喵")
-            : I18n.t("没有匹配的公开小说收藏喵")
+            ? L10n.favoriteNoMatchingPrivateNovelBookmarks
+            : L10n.favoriteNoMatchingPublicNovelBookmarks
     }
 
     private func loadNovelRemote(owner: Int64) async {
@@ -324,10 +324,10 @@ struct FavoritesScreen: View {
             if owner <= 0 {
                 NexioCard(cornerRadius: 20, padding: 16) {
                     VStack(alignment: .leading, spacing: 12) {
-                        Text(I18n.t("登录后就能给收藏分标签，找起来更快喵"))
+                        Text(L10n.favoriteSignInToTagYour)
                             .font(.system(size: 13))
                             .foregroundStyle(colors.onSurfaceVariant)
-                        FlatTextButton(text: I18n.t("登录")) {
+                        FlatTextButton(text: L10n.commonSignIn2) {
                             onOpenLogin()
                         }
                     }
@@ -368,7 +368,7 @@ struct FavoritesScreen: View {
                     .buttonStyle(.plain)
                     .disabled(pages.loading)
                     .opacity(pages.loading ? 0.45 : 1)
-                    .accessibilityLabel(I18n.t("刷新"))
+                    .accessibilityLabel(L10n.commonRefresh)
                 }
                 .padding(.trailing, 2)
             }
@@ -394,10 +394,10 @@ struct FavoritesScreen: View {
         if let visibility, owner > 0 {
             if pages.failed, pages.items.isEmpty {
                 emptyCard {
-                    Text(I18n.t("加载失败，请重试。"))
+                    Text(L10n.commonCouldnTLoadPleaseTry)
                         .font(.system(size: 12))
                         .foregroundStyle(colors.onSurfaceVariant)
-                    FlatTextButton(text: I18n.t("重试")) {
+                    FlatTextButton(text: L10n.commonRetry) {
                         Task { await pages.loadMore() }
                     }
                 }
@@ -407,26 +407,26 @@ struct FavoritesScreen: View {
                     .padding(.vertical, 48)
             } else if !rawItems.isEmpty {
                 emptyCard {
-                    Text(I18n.t("按你的偏好，这些作品先藏起来了喵"))
+                    Text(L10n.favoriteTheseWorksAreHiddenBy)
                         .font(.system(size: 12))
                         .foregroundStyle(colors.onSurfaceVariant)
                 }
             } else {
                 emptyCard {
-                    Text(visibility == .private ? I18n.t("没有匹配的私密收藏，换个标签试试喵") : I18n.t("没找到匹配的收藏，换个标签试试喵"))
+                    Text(visibility == .private ? L10n.favoriteNoMatchingPrivateBookmarksTry : L10n.favoriteNoMatchingBookmarksTryA)
                         .font(.system(size: 12))
                         .foregroundStyle(colors.onSurfaceVariant)
                 }
             }
         } else if favorites.items.isEmpty {
             emptyCard {
-                Text(I18n.t("还没有收藏作品喵，轻点封面左上角的爱心试试"))
+                Text(L10n.favoriteNoSavedWorksYetTap)
                     .font(.system(size: 12))
                     .foregroundStyle(colors.onSurfaceVariant)
             }
         } else {
             emptyCard {
-                Text(I18n.t("按你的偏好，这些作品先藏起来了喵"))
+                Text(L10n.favoriteTheseWorksAreHiddenBy)
                     .font(.system(size: 12))
                     .foregroundStyle(colors.onSurfaceVariant)
             }
@@ -506,10 +506,10 @@ struct FavoritesScreen: View {
     private var remoteFooter: some View {
         if pages.failed {
             VStack(spacing: 8) {
-                Text(I18n.t("加载失败，请重试。"))
+                Text(L10n.commonCouldnTLoadPleaseTry)
                     .font(.system(size: 12))
                     .foregroundStyle(colors.onSurfaceVariant)
-                FlatTextButton(text: I18n.t("重试")) {
+                FlatTextButton(text: L10n.commonRetry) {
                     Task { await pages.loadMore() }
                 }
             }

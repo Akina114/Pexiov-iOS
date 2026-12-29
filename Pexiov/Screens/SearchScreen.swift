@@ -111,7 +111,7 @@ struct SearchScreen: View {
                 MultiSelectOverlay(
                     state: selection,
                     allItems: shownResults,
-                    favoriteTitle: I18n.t("收藏"),
+                    favoriteTitle: L10n.commonBookmarks2,
                     onFavorite: { await MultiSelectActions.favorite($0) },
                     onDownload: { await MultiSelectActions.download($0) },
                     bottomInset: 20
@@ -228,7 +228,7 @@ struct SearchScreen: View {
                     Image(systemName: "magnifyingglass")
                         .font(.system(size: 16, weight: .medium))
                         .foregroundStyle(colors.onSurfaceVariant)
-                    TextField(I18n.t("关键词 / #标签 / PID / 画师名"), text: $session.query)
+                    TextField(L10n.searchKeywordTagPidArtistName, text: $session.query)
                         .font(.system(size: 16))
                         .foregroundStyle(colors.onSurface)
                         .textInputAutocapitalization(.never)
@@ -264,14 +264,14 @@ struct SearchScreen: View {
                 }
                 .buttonStyle(.plain)
                 .pexiovGlass(Circle())
-                .accessibilityLabel(I18n.t("清空"))
+                .accessibilityLabel(L10n.commonClear)
             }
             .padding(.horizontal, 16)
             .padding(.vertical, 8)
 
             HStack(spacing: 8) {
                 NexioSegmentedControl(
-                    options: [I18n.t("插画·漫画"), I18n.t("小说"), I18n.t("用户")],
+                    options: [L10n.feedIllustManga, L10n.commonNovel, L10n.searchUsers],
                     selectedIndex: session.searchType == 0 ? 0 : (session.searchType == 2 ? 1 : 2),
                     selectOnPress: true,
                     surfaceAlpha: material.segmentedGlassAlpha,
@@ -339,7 +339,7 @@ struct SearchScreen: View {
                 Color.clear.preference(key: FilterButtonFrameKey.self, value: proxy.frame(in: .global))
             }
         )
-        .accessibilityLabel(activeFilters > 0 ? I18n.f("筛选，已启用 {0} 项", String(describing: activeFilters)) : I18n.t("筛选"))
+        .accessibilityLabel(activeFilters > 0 ? L10n.searchFilterActive(String(describing: activeFilters)) : L10n.searchFilter)
     }
 
     /// 筛选浮层：锚定在筛选按钮下方右侧。展开 / 收起从按钮位置弹簧缩放弹出（类似设置里的系统菜单动画），
@@ -455,7 +455,7 @@ struct SearchScreen: View {
         } else if let error = session.error {
             VStack(spacing: 12) {
                 StateCard(text: error)
-                FlatTextButton(text: I18n.t("再试一次")) {
+                FlatTextButton(text: L10n.rankingTryAgain) {
                     let retry = session.lastQuery.isEmpty ? session.query : session.lastQuery
                     if !retry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         doSearch(retry)
@@ -487,7 +487,7 @@ struct SearchScreen: View {
             let shownUsers = session.users.filter { !mutes.hiddenUser($0.userId) }
             if shownUsers.isEmpty {
                 ScrollView(showsIndicators: false) {
-                    StateCard(text: session.users.isEmpty ? I18n.t("没有找到相关画师") : I18n.t("相关画师已被本地屏蔽"))
+                    StateCard(text: session.users.isEmpty ? L10n.searchNoMatchingArtists : L10n.searchMatchingArtistsAreMutedOn)
                         .padding(16)
                 }
             } else {
@@ -506,8 +506,8 @@ struct SearchScreen: View {
             if shownNovels.isEmpty {
                 ScrollView(showsIndicators: false) {
                     StateCard(text: session.novels.isEmpty
-                        ? I18n.t("没有找到相关小说")
-                        : I18n.t("本页作品已被当前设置过滤"))
+                        ? L10n.searchNoMatchingNovels
+                        : L10n.searchYourSettingsHideAllWorks)
                         .padding(16)
                 }
             } else {
@@ -524,7 +524,7 @@ struct SearchScreen: View {
                         if loadingMore {
                             ProgressView().padding(16)
                         } else if !session.endReached {
-                            FlatTextButton(text: I18n.t("加载更多")) {
+                            FlatTextButton(text: L10n.commonLoadMore) {
                                 loadMore()
                             }
                             .padding(.vertical, 8)
@@ -553,7 +553,7 @@ struct SearchScreen: View {
                 }
                 StateCard(text: emptyResultText)
                 if !session.endReached {
-                    FlatTextButton(text: loadingMore ? I18n.t("继续查找中…") : I18n.t("继续往后找")) {
+                    FlatTextButton(text: loadingMore ? L10n.searchSearchingFurther : L10n.searchSearchFurther) {
                         loadMore()
                     }
                 }
@@ -573,50 +573,50 @@ struct SearchScreen: View {
 
     private var emptyResultText: String {
         if !session.results.isEmpty {
-            return I18n.t("本页作品已被当前设置过滤")
+            return L10n.searchYourSettingsHideAllWorks
         }
         if auth.isLoggedIn && (settings.minBookmarks > 0 || settings.minViews > 0) {
             return settings.searchSort != 0
-                ? I18n.t("按最新/最早里很少有这么高门槛的作品，换热门或放宽筛选试试")
-                : I18n.t("没有满足筛选条件的作品，试试放宽门槛")
+                ? L10n.searchFewWorksMeetThisThreshold
+                : L10n.searchNoWorksMatchTheFilters
         }
         if settings.searchPeriod != SearchPeriod.all {
-            return I18n.t("所选时间范围内没有找到相关作品，试试放宽时间范围")
+            return L10n.searchNoWorksFoundInThe
         }
-        return I18n.t("没有找到相关作品")
+        return L10n.searchNoMatchingWorks
     }
 
     private var endText: String {
         if onlyR18Active {
-            if settings.searchSort == 1 { return I18n.t("已按 R-18 · 最新排序加载到底") }
-            if settings.searchSort == 2 { return I18n.t("已按 R-18 · 最早排序加载到底") }
-            return I18n.t("已按网页端 R-18 筛选加载到底")
+            if settings.searchSort == 1 { return L10n.searchReachedTheEndWithR }
+            if settings.searchSort == 2 { return L10n.searchReachedTheEndWithR2 }
+            return L10n.searchReachedTheEndOfWeb
         }
         switch settings.searchSort {
-        case 1: return I18n.t("已按最新排序加载到底")
-        case 2: return I18n.t("已按最早排序加载到底")
+        case 1: return L10n.searchReachedTheEndNewestFirst
+        case 2: return L10n.searchReachedTheEndOldestFirst
         default: break
         }
-        if !auth.isLoggedIn { return I18n.t("到底啦") }
-        if auth.isPremium { return I18n.t("已加载全部热度结果") }
-        return I18n.t("热度前 30 条已加载完 · 会员可看全部")
+        if !auth.isLoggedIn { return L10n.searchEndOfList }
+        if auth.isPremium { return L10n.searchAllPopularResultsLoaded }
+        return L10n.searchTop30PopularResultsLoaded
     }
 
     private var novelEndText: String {
         if onlyR18Active {
-            if settings.searchSort == 1 { return I18n.t("已按 R-18 · 最新排序加载到底") }
-            if settings.searchSort == 2 { return I18n.t("已按 R-18 · 最早排序加载到底") }
-            return I18n.t("已按网页端 R-18 筛选加载到底")
+            if settings.searchSort == 1 { return L10n.searchReachedTheEndWithR }
+            if settings.searchSort == 2 { return L10n.searchReachedTheEndWithR2 }
+            return L10n.searchReachedTheEndOfWeb
         }
         switch settings.searchSort {
-        case 1: return I18n.t("已按最新排序加载到底")
-        case 2: return I18n.t("已按最早排序加载到底")
+        case 1: return L10n.searchReachedTheEndNewestFirst
+        case 2: return L10n.searchReachedTheEndOldestFirst
         default: break
         }
         if auth.isLoggedIn && !auth.isPremium && settings.searchSort == 0 {
-            return I18n.t("热度前 30 条已加载完 · 会员可看全部")
+            return L10n.searchTop30PopularResultsLoaded
         }
-        return I18n.t("到底啦")
+        return L10n.searchEndOfList
     }
 
     @ViewBuilder
@@ -688,7 +688,7 @@ struct SearchScreen: View {
                     ProgressView()
                         .padding(16)
                 } else if !session.endReached {
-                    FlatTextButton(text: I18n.t("加载更多")) {
+                    FlatTextButton(text: L10n.commonLoadMore) {
                         loadMore()
                     }
                     .padding(.vertical, 8)
@@ -776,10 +776,10 @@ struct SearchScreen: View {
         ScrollView(showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: 10) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(I18n.t("推荐用户"))
+                    Text(L10n.searchRecommendedUsers)
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(colors.onSurface)
-                    Text(I18n.t("按你的口味挑的，点进去逛逛吧喵"))
+                    Text(L10n.searchPickedForYourTasteTap)
                         .font(.system(size: 11))
                         .foregroundStyle(colors.onSurfaceVariant)
                 }
@@ -790,7 +790,7 @@ struct SearchScreen: View {
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 48)
                 } else if shown.isEmpty && recommendedUsersLoaded {
-                    StateCard(text: I18n.t("暂时没有推荐用户，待会儿再来看看"))
+                    StateCard(text: L10n.searchNoRecommendedUsersYetCheck)
                 } else {
                     ForEach(Array(shown.enumerated()), id: \.element.id) { index, user in
                         UserPreviewCard(user: user) { router.push(.user($0)) }
@@ -803,13 +803,13 @@ struct SearchScreen: View {
                     if recommendedUsersLoading {
                         ProgressView().frame(maxWidth: .infinity).padding(.vertical, 14)
                     } else if recommendedUsersEnd {
-                        Text(I18n.t("推荐用户都在这儿了喵"))
+                        Text(L10n.searchAllRecommendedUsersAreHere)
                             .font(.system(size: 10.5))
                             .foregroundStyle(colors.onSurfaceVariant)
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 14)
                     } else {
-                        Text(I18n.t("继续上滑看更多推荐用户喵"))
+                        Text(L10n.searchScrollUpForMoreRecommended)
                             .font(.system(size: 10.5))
                             .foregroundStyle(colors.onSurfaceVariant)
                             .frame(maxWidth: .infinity)
@@ -1049,7 +1049,7 @@ struct SearchScreen: View {
                         }
                     VStack(alignment: .leading, spacing: 0) {
                         if !auth.isLoggedIn || suggestionRemoteFailed {
-                            Text(auth.isLoggedIn ? I18n.t("在线联想暂时用不了，先找本地标签") : I18n.t("登录后就能用在线标签联想"))
+                            Text(auth.isLoggedIn ? L10n.searchOnlineSuggestionsAreUnavailableUsing : L10n.searchSignInToUseOnline)
                                 .font(.system(size: 11))
                                 .foregroundStyle(colors.onSurfaceVariant)
                                 .padding(.horizontal, 14)
@@ -1082,7 +1082,7 @@ struct SearchScreen: View {
                                             .contentShape(Rectangle())
                                         }
                                         .buttonStyle(.plain)
-                                        FlatTextButton(text: I18n.t("填入")) {
+                                        FlatTextButton(text: L10n.searchInsert) {
                                             pickSuggestion(item.name, submit: false)
                                         }
                                     }
@@ -1129,7 +1129,7 @@ struct SearchScreen: View {
             session.searched = true
             session.results = []
             session.novels = []
-            session.error = I18n.t("请输入关键词，或用 #标签 搜索")
+            session.error = L10n.searchEnterAKeywordOrSearch
             return
         }
         let wantUser = session.searchType == 1 && auth.isLoggedIn
@@ -1153,7 +1153,7 @@ struct SearchScreen: View {
                 if let illust {
                     router.pushDetail(illust)
                 } else {
-                    session.error = I18n.f("没找到 PID {0} 的作品", String(describing: only))
+                    session.error = L10n.searchNoArtworkFoundForPid(String(describing: only))
                 }
             }
             return
@@ -1379,7 +1379,7 @@ private struct TagInfoCard: View {
     }
 
     private var autoNote: String {
-        translated != nil ? I18n.t("已自动翻译至") + ai.targetLang : ""
+        translated != nil ? L10n.searchAutoTranslatedTo(ai.targetLang) : ""
     }
 
     private var shareText: String {
@@ -1387,7 +1387,7 @@ private struct TagInfoCard: View {
             .addingPercentEncoding(withAllowedCharacters: .urlPathAllowed)?
             .replacingOccurrences(of: "/", with: "%2F") ?? info.tag
         var text = "#\(info.tag)"
-        if !shownTranslation.isEmpty { text += "（\(shownTranslation)）" }
+        if !shownTranslation.isEmpty { text += L10n.searchLabel(shownTranslation) }
         text += "\nhttps://www.pixiv.net/tags/\(encoded)/artworks"
         return text
     }
@@ -1427,7 +1427,7 @@ private struct TagInfoCard: View {
                                 .lineLimit(1)
                         }
                         if info.workCount > 0 {
-                            Text("\(I18n.t("作品数量")) \(formatCount(info.workCount))")
+                            Text("\(L10n.searchWorks) \(formatCount(info.workCount))")
                                 .font(.system(size: 11))
                                 .foregroundStyle(colors.onSurfaceVariant)
                                 .lineLimit(1)
@@ -1438,11 +1438,11 @@ private struct TagInfoCard: View {
                             Haptics.shared.impact(.light)
                             onToggleFavorite()
                         } label: {
-                            pillLabel(text: isFavorite ? I18n.t("已收藏") : I18n.t("收藏标签"))
+                            pillLabel(text: isFavorite ? L10n.searchFollowing : L10n.searchFollowTag)
                         }
                         .buttonStyle(.plain)
                         ShareLink(item: shareText) {
-                            pillLabel(text: I18n.t("分享标签"))
+                            pillLabel(text: L10n.searchShareTag)
                         }
                         .buttonStyle(.plain)
                     }
@@ -1466,7 +1466,7 @@ private struct TagInfoCard: View {
                                         expanded.toggle()
                                     }
                                 } label: {
-                                    Text(expanded ? I18n.t("收起") : I18n.t("展开"))
+                                    Text(expanded ? L10n.novelCollapse : L10n.novelShow)
                                         .font(.system(size: 12, weight: .medium))
                                         .foregroundStyle(colors.primary)
                                         .padding(.vertical, 3)
@@ -1497,7 +1497,7 @@ private struct TagInfoCard: View {
                         Rectangle()
                             .fill(colors.dividerLine)
                             .frame(height: 0.6)
-                        Text(I18n.t("相关标签"))
+                        Text(L10n.searchRelatedTags)
                             .font(.system(size: 11))
                             .foregroundStyle(colors.onSurfaceVariant)
                         ChipFlowLayout(spacing: 8) {

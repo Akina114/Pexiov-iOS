@@ -24,7 +24,7 @@ struct TagBlock: View {
     var body: some View {
         let colW = max(1, (availableWidth - Self.spacing * CGFloat(Self.columns - 1)) / CGFloat(Self.columns))
         VStack(alignment: .leading, spacing: 8) {
-            SmallTitle(text: auth.isLoggedIn ? I18n.t("热门标签") : I18n.t("推荐标签"))
+            SmallTitle(text: auth.isLoggedIn ? L10n.searchPopularTags : L10n.fanboxRecommendedTags)
             ForEach(Array(tags.chunked(into: Self.chunkSize).enumerated()), id: \.offset) { _, chunk in
                 HStack(alignment: .top, spacing: Self.spacing) {
                     ForEach(0..<Self.columns, id: \.self) { col in
@@ -92,9 +92,9 @@ struct TagWall: View {
                 if !favorites.items.isEmpty {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack(spacing: 8) {
-                            SmallTitle(text: I18n.t("我的标签"))
+                            SmallTitle(text: L10n.searchMyTags)
                             Spacer(minLength: 0)
-                            Text(I18n.t("点选叠加 · 长按移除"))
+                            Text(L10n.searchTapToAddHoldTo)
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(colors.onSurfaceVariant)
                                 .padding(.trailing, 8)
@@ -127,13 +127,13 @@ struct TagWall: View {
                 }
                 if !history.items.isEmpty {
                     HStack(spacing: 8) {
-                        SmallTitle(text: I18n.t("搜索历史"))
+                        SmallTitle(text: L10n.searchSearchHistory)
                         Spacer(minLength: 0)
-                        Text(I18n.t("长按删除"))
+                        Text(L10n.searchHoldToDelete)
                             .font(.system(size: 10.5))
                             .foregroundStyle(colors.onSurfaceVariant)
                             .padding(.trailing, 8)
-                        FlatTextButton(text: I18n.t("清空")) {
+                        FlatTextButton(text: L10n.commonClear) {
                             history.clear()
                         }
                     }
@@ -218,17 +218,17 @@ struct SearchFilterMenu: View {
 
     /// 排序：0 = 热度、1 = 最新（日期递减）、2 = 最早（日期递增）。顺序与原版菜单一致。
     private static let sortOptions: [(Int, String)] = [
-        (1, I18n.t("日期递减")),
-        (2, I18n.t("日期递增")),
-        (0, I18n.t("热门排序")),
+        (1, L10n.searchNewestFirst),
+        (2, L10n.searchOldestFirst),
+        (0, L10n.searchMostPopular),
     ]
 
     static func periodLabel(_ period: Int) -> String {
         switch period {
-        case SearchPeriod.week: return I18n.t("最近一周")
-        case SearchPeriod.month: return I18n.t("最近一月")
-        case SearchPeriod.year: return I18n.t("最近一年")
-        default: return I18n.t("全部时间")
+        case SearchPeriod.week: return L10n.searchPastWeek
+        case SearchPeriod.month: return L10n.searchPastMonth
+        case SearchPeriod.year: return L10n.searchPastYear
+        default: return L10n.searchAllTime
         }
     }
 
@@ -287,20 +287,20 @@ struct SearchFilterMenu: View {
             divider
 
             if isLoggedIn {
-                optionRow(label: I18n.t("仅显示 R-18"), selected: onlyR18) {
+                optionRow(label: L10n.searchR18Only, selected: onlyR18) {
                     onOnlyR18(!onlyR18)
                 }
                 divider
                 if !isNovel {
-                    groupHeader(.bookmarks, title: I18n.t("收藏筛选"), summary: SearchRules.levelLabel(minBookmarks))
-                    groupHeader(.views, title: I18n.t("浏览筛选"), summary: minViews > 0 ? "≥ \(minViews)" : I18n.t("不限"))
+                    groupHeader(.bookmarks, title: L10n.searchBookmarkFilter, summary: SearchRules.levelLabel(minBookmarks))
+                    groupHeader(.views, title: L10n.searchViewFilter, summary: minViews > 0 ? "≥ \(minViews)" : L10n.searchAny)
                 }
             }
-            groupHeader(.period, title: I18n.t("时间范围"), summary: Self.periodLabel(period))
+            groupHeader(.period, title: L10n.searchTimeRange, summary: Self.periodLabel(period))
 
             divider
 
-            optionRow(label: I18n.t("刷新当前结果"), selected: false, showCheck: false) {
+            optionRow(label: L10n.searchRefreshCurrentResults, selected: false, showCheck: false) {
                 onRefresh()
             }
         }
@@ -442,25 +442,25 @@ struct SearchFilterMenu: View {
         let onPick: (Int) -> Void
         switch group {
         case .bookmarks:
-            title = I18n.t("收藏筛选")
+            title = L10n.searchBookmarkFilter
             summary = SearchRules.levelLabel(minBookmarks)
             options = SearchRules.bookmarkLevels.map { ($0, SearchRules.levelLabel($0)) }
             selected = minBookmarks
             onPick = onMinBookmarks
         case .views:
-            title = I18n.t("浏览筛选")
-            summary = minViews > 0 ? "≥ \(minViews)" : I18n.t("不限")
+            title = L10n.searchViewFilter
+            summary = minViews > 0 ? "≥ \(minViews)" : L10n.searchAny
             options = SearchRules.viewLevels.map { ($0, SearchRules.levelLabel($0)) }
             selected = minViews
             onPick = onMinViews
         case .period:
-            title = I18n.t("时间范围")
+            title = L10n.searchTimeRange
             summary = Self.periodLabel(period)
             options = [
-                (SearchPeriod.all, I18n.t("全部时间")),
-                (SearchPeriod.week, I18n.t("最近一周")),
-                (SearchPeriod.month, I18n.t("最近一月")),
-                (SearchPeriod.year, I18n.t("最近一年")),
+                (SearchPeriod.all, L10n.searchAllTime),
+                (SearchPeriod.week, L10n.searchPastWeek),
+                (SearchPeriod.month, L10n.searchPastMonth),
+                (SearchPeriod.year, L10n.searchPastYear),
             ]
             selected = period
             onPick = onPeriod

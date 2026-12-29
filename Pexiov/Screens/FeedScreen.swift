@@ -34,10 +34,10 @@ struct FeedScreen: View {
     }
 
     private var tabs: [(id: Int, title: String)] {
-        var out: [(Int, String)] = [(0, I18n.t("关注者"))]
-        if settings.feedShowShelf { out.append((1, I18n.t("追更列表"))) }
-        if settings.feedShowUsers { out.append((2, I18n.t("好P友"))) }
-        if settings.feedShowNew { out.append((3, I18n.t("最新"))) }
+        var out: [(Int, String)] = [(0, L10n.feedFollowing)]
+        if settings.feedShowShelf { out.append((1, L10n.feedFollowList)) }
+        if settings.feedShowUsers { out.append((2, L10n.feedMypixiv)) }
+        if settings.feedShowNew { out.append((3, L10n.fanboxNewest)) }
         return out
     }
 
@@ -75,10 +75,10 @@ struct FeedScreen: View {
             colors.pageBackground.ignoresSafeArea()
             if owner <= 0 {
                 VStack(spacing: 12) {
-                    Text(I18n.t("登录后就能看到关注作者的新作喵"))
+                    Text(L10n.feedSignInToSeeNew)
                         .font(.system(size: 14))
                         .foregroundStyle(colors.onSurfaceVariant)
-                    FlatTextButton(text: I18n.t("登录")) {
+                    FlatTextButton(text: L10n.commonSignIn2) {
                         onOpenLogin()
                     }
                 }
@@ -112,7 +112,7 @@ struct FeedScreen: View {
                 MultiSelectOverlay(
                     state: selection,
                     allItems: multiSelectItems,
-                    favoriteTitle: I18n.t("收藏"),
+                    favoriteTitle: L10n.commonBookmarks2,
                     onFavorite: { await MultiSelectActions.favorite($0) },
                     onDownload: { await MultiSelectActions.download($0) }
                 )
@@ -139,18 +139,18 @@ struct FeedScreen: View {
                     }
                 )
                 Menu {
-                    Section(I18n.t("动态页标签")) {
-                        feedToggleRow(I18n.t("追更列表"), value: settings.feedShowShelf) {
+                    Section(L10n.feedFeedTabs) {
+                        feedToggleRow(L10n.feedFollowList, value: settings.feedShowShelf) {
                             settings.updateFeedShowShelf($0)
                         }
-                        feedToggleRow(I18n.t("好P友"), value: settings.feedShowUsers) {
+                        feedToggleRow(L10n.feedMypixiv, value: settings.feedShowUsers) {
                             settings.updateFeedShowUsers($0)
                         }
-                        feedToggleRow(I18n.t("最新"), value: settings.feedShowNew) {
+                        feedToggleRow(L10n.fanboxNewest, value: settings.feedShowNew) {
                             settings.updateFeedShowNew($0)
                         }
                     }
-                    Menu(I18n.t("动态页列数")) {
+                    Menu(L10n.feedFeedColumns) {
                         ForEach(1...4, id: \.self) { count in
                             Button {
                                 Haptics.shared.impact(.light)
@@ -172,12 +172,12 @@ struct FeedScreen: View {
                         .contentShape(Circle())
                 }
                 .pexiovGlass(Circle())
-                .accessibilityLabel(I18n.t("动态设置"))
+                .accessibilityLabel(L10n.feedFeedSettings)
             }
 
             if viewModel.tab == 0 {
                 NexioSegmentedControl(
-                    options: [I18n.t("插画·漫画"), I18n.t("小说")],
+                    options: [L10n.feedIllustManga, L10n.commonNovel],
                     selectedIndex: viewModel.followTab,
                     selectOnPress: true,
                     surfaceAlpha: material.segmentedGlassAlpha,
@@ -188,7 +188,7 @@ struct FeedScreen: View {
             } else if viewModel.tab == 2 || viewModel.tab == 3 {
                 let isMypixiv = viewModel.tab == 2
                 NexioSegmentedControl(
-                    options: [I18n.t("插画·漫画"), I18n.t("小说")],
+                    options: [L10n.feedIllustManga, L10n.commonNovel],
                     selectedIndex: isMypixiv ? viewModel.mypixivTab : viewModel.newTab,
                     selectOnPress: true,
                     surfaceAlpha: material.segmentedGlassAlpha,
@@ -221,7 +221,7 @@ struct FeedScreen: View {
     }
 
     private func feedColumnTitle(_ count: Int) -> String {
-        count == 1 ? I18n.t("单列") : I18n.f("{0} 列", String(describing: count))
+        count == 1 ? L10n.feedSingleColumn : L10n.feedColumns(count)
     }
 
     @ViewBuilder
@@ -262,7 +262,7 @@ struct FeedScreen: View {
                 } else if viewModel.owner != owner || (viewModel.page == nil && viewModel.failedOffset == nil) {
                     ProgressView().padding(.vertical, 48)
                 } else if entries.isEmpty {
-                    StateCard(text: I18n.t("暂时没看到新作，晚点再来喵"))
+                    StateCard(text: L10n.feedNoNewWorksYetCheck)
                         .padding(.vertical, 24)
                 } else if columns <= 1 {
                     LazyVStack(spacing: 14) {
@@ -319,12 +319,12 @@ struct FeedScreen: View {
 
     private var retryView: some View {
         VStack(spacing: 8) {
-            Text(viewModel.loadError ?? I18n.t("动态加载失败"))
+            Text(viewModel.loadError ?? L10n.feedCouldnTLoadFeed)
                 .font(.system(size: 13))
                 .foregroundStyle(colors.onSurfaceVariant)
                 .multilineTextAlignment(.center)
                 .lineLimit(3)
-            FlatTextButton(text: I18n.t("重试")) {
+            FlatTextButton(text: L10n.commonRetry) {
                 viewModel.retry()
             }
         }
@@ -343,7 +343,7 @@ struct FeedScreen: View {
             EmptyView()
         } else if let next = viewModel.page?.nextOffset {
             if viewModel.manualMore {
-                FlatTextButton(text: I18n.t("加载更多")) {
+                FlatTextButton(text: L10n.commonLoadMore) {
                     viewModel.loadMore()
                 }
                 .padding(.vertical, 12)
@@ -353,7 +353,7 @@ struct FeedScreen: View {
                     .task(id: next) { viewModel.loadMore() }
             }
         } else {
-            Text(entries.isEmpty ? I18n.t("暂时没看到新作，晚点再来喵") : I18n.t("新作都看完啦，歇歇眼睛喵"))
+            Text(entries.isEmpty ? L10n.feedNoNewWorksYetCheck : L10n.feedYouReAllCaughtUp)
                 .font(.system(size: 11))
                 .foregroundStyle(colors.onSurfaceVariant)
                 .padding(.vertical, 18)
@@ -387,7 +387,7 @@ struct FeedScreen: View {
                         loadingMore: viewModel.mypixivWorksLoadingMore,
                         end: viewModel.mypixivWorksEnd,
                         loaded: viewModel.mypixivWorksLoaded,
-                        emptyText: I18n.t("好P友暂时没发新作喵"),
+                        emptyText: L10n.feedMypixivFriendsHavenTPosted,
                         error: viewModel.mypixivWorksError,
                         onRetry: { Task { await viewModel.refreshMypixivWorksAsync() } },
                         onLoadMore: { viewModel.loadMoreMypixiv() }
@@ -426,7 +426,7 @@ struct FeedScreen: View {
                         loadingMore: viewModel.newWorksLoadingMore,
                         end: viewModel.newWorksEnd,
                         loaded: viewModel.newWorksLoaded,
-                        emptyText: I18n.t("暂时没有最新作品喵"),
+                        emptyText: L10n.feedNoLatestWorksYet,
                         error: viewModel.newWorksError,
                         onRetry: { Task { await viewModel.refreshNewWorksAsync() } },
                         onLoadMore: { viewModel.loadMoreNew() }
@@ -461,7 +461,7 @@ struct FeedScreen: View {
             VStack(spacing: 10) {
                 StateCard(text: error)
                 if let onRetry {
-                    FlatTextButton(text: I18n.t("重试"), primary: true) {
+                    FlatTextButton(text: L10n.commonRetry, primary: true) {
                         onRetry()
                     }
                 }
@@ -477,7 +477,7 @@ struct FeedScreen: View {
                             .font(.system(size: 11.5))
                             .foregroundStyle(colors.onSurfaceVariant)
                             .lineLimit(2)
-                        FlatTextButton(text: I18n.t("重试")) { onRetry() }
+                        FlatTextButton(text: L10n.commonRetry) { onRetry() }
                     }
                     .padding(.horizontal, 4)
                 }
@@ -507,7 +507,7 @@ struct FeedScreen: View {
                         .font(.system(size: 11.5))
                         .foregroundStyle(colors.onSurfaceVariant)
                         .lineLimit(2)
-                    FlatTextButton(text: I18n.t("重试")) { onRetry() }
+                    FlatTextButton(text: L10n.commonRetry) { onRetry() }
                 }
                 .padding(.horizontal, 4)
                 .padding(.top, 8)
@@ -565,14 +565,14 @@ struct FeedScreen: View {
             VStack(spacing: 10) {
                 StateCard(text: error)
                 if let onRetry {
-                    FlatTextButton(text: I18n.t("重试"), primary: true) {
+                    FlatTextButton(text: L10n.commonRetry, primary: true) {
                         onRetry()
                     }
                 }
             }
             .padding(.vertical, 24)
         } else if novels.isEmpty && loaded && error == nil {
-            StateCard(text: I18n.t("暂时没有小说喵")).padding(.vertical, 24)
+            StateCard(text: L10n.feedNoNovelsYet).padding(.vertical, 24)
         } else {
             LazyVStack(spacing: 10) {
                 if let error, let onRetry {
@@ -581,7 +581,7 @@ struct FeedScreen: View {
                             .font(.system(size: 11.5))
                             .foregroundStyle(colors.onSurfaceVariant)
                             .lineLimit(2)
-                        FlatTextButton(text: I18n.t("重试")) { onRetry() }
+                        FlatTextButton(text: L10n.commonRetry) { onRetry() }
                     }
                     .padding(.horizontal, 4)
                 }
@@ -608,15 +608,15 @@ struct FeedScreen: View {
                 ScrollOffsetReporter()
                 feedHeader
                 if rows.isEmpty {
-                    StateCard(text: I18n.t("架子还空着喵。在漫画或小说的系列目录点「追更」，就能放到这里啦"))
+                    StateCard(text: L10n.feedYourShelfIsEmptyFollow)
                         .padding(.top, 16)
                 } else {
                     HStack(spacing: 10) {
-                        Text(I18n.f("未读 {0} / {1}", String(describing: rows.filter(\.unread).count), String(describing: rows.count)))
+                        Text(L10n.feedUnread(String(describing: rows.filter(\.unread).count), String(describing: rows.count)))
                             .font(.system(size: 11))
                             .foregroundStyle(colors.onSurfaceVariant)
                         Spacer(minLength: 0)
-                        FlatTextButton(text: series.busy ? I18n.t("检查中…") : I18n.t("检查更新")) {
+                        FlatTextButton(text: series.busy ? L10n.commonChecking : L10n.commonCheckForUpdates) {
                             Task { await series.checkUpdates() }
                         }
                         .disabled(series.busy)
@@ -627,7 +627,7 @@ struct FeedScreen: View {
                             onOpenSeries(row.ref)
                         } label: {
                             VStack(alignment: .leading, spacing: 5) {
-                                Text("\(row.ref.novel ? I18n.t("小说") : I18n.t("漫画"))  ·  \(row.unread ? I18n.t("最新篇未读") : I18n.t("最新篇已读"))")
+                                Text("\(row.ref.novel ? L10n.commonNovel : L10n.commonManga)  ·  \(row.unread ? L10n.feedLatestChapterUnread : L10n.feedLatestChapterRead)")
                                     .font(.system(size: 11))
                                     .foregroundStyle(row.unread ? colors.primary : colors.onSurfaceVariant)
                                 Text(row.ref.title.isEmpty ? "#\(row.ref.id)" : row.ref.title)
@@ -674,8 +674,8 @@ struct FeedScreen: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
                 Text(viewModel.cloudWatchLoaded
-                     ? I18n.f("pixiv 云端追更 · {0} 部", String(describing: viewModel.cloudWatch.count))
-                     : I18n.t("pixiv 云端追更"))
+                     ? L10n.feedPixivCloudFollowedSeries2(String(describing: viewModel.cloudWatch.count))
+                     : L10n.feedPixivCloudFollowedSeries)
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(colors.onSurface)
                 Spacer(minLength: 0)
@@ -685,7 +685,7 @@ struct FeedScreen: View {
             if viewModel.cloudWatchLoading && viewModel.cloudWatch.isEmpty {
                 HStack(spacing: 8) {
                     ProgressView()
-                    Text(I18n.t("正在读取 pixiv 云端追更喵…"))
+                    Text(L10n.feedLoadingPixivCloudFollowedSeries)
                         .font(.system(size: 12))
                         .foregroundStyle(colors.onSurfaceVariant)
                 }
@@ -696,13 +696,13 @@ struct FeedScreen: View {
                         .font(.system(size: 12))
                         .foregroundStyle(colors.onSurfaceVariant)
                         .fixedSize(horizontal: false, vertical: true)
-                    FlatTextButton(text: I18n.t("重试")) {
+                    FlatTextButton(text: L10n.commonRetry) {
                         Task { await viewModel.refreshCloudWatchAsync() }
                     }
                 }
                 .padding(.vertical, 8)
             } else if viewModel.cloudWatchLoaded && viewModel.cloudWatch.isEmpty {
-                Text(I18n.t("pixiv 账号里还没有追更的小说系列喵"))
+                Text(L10n.feedNoFollowedNovelSeriesIn)
                     .font(.system(size: 12))
                     .foregroundStyle(colors.onSurfaceVariant)
                     .padding(.vertical, 10)
@@ -713,10 +713,10 @@ struct FeedScreen: View {
                         onOpenSeries(item.ref)
                     } label: {
                         VStack(alignment: .leading, spacing: 5) {
-                            Text(I18n.t("小说 · 云端追更"))
+                            Text(L10n.feedNovelCloudFollowing)
                                 .font(.system(size: 11))
                                 .foregroundStyle(colors.primary)
-                            Text(item.ref.title.isEmpty ? "\(I18n.t("小说系列")) #\(item.ref.id)" : item.ref.title)
+                            Text(item.ref.title.isEmpty ? "\(L10n.feedNovelSeries) #\(item.ref.id)" : item.ref.title)
                                 .font(.system(size: 15, weight: .semibold))
                                 .foregroundStyle(colors.onSurface)
                                 .lineLimit(2)
@@ -764,11 +764,11 @@ private struct FeedTail: View {
             if loading {
                 ProgressView()
             } else if end {
-                Text(empty ? I18n.t("这里还空着喵") : I18n.t("都看完啦喵"))
+                Text(empty ? L10n.feedNothingHereYet : L10n.feedAllCaughtUp)
                     .font(.system(size: 10.5))
                     .foregroundStyle(colors.onSurfaceVariant)
             } else {
-                FlatTextButton(text: I18n.t("继续上滑看更多")) {
+                FlatTextButton(text: L10n.feedScrollUpForMore) {
                     onLoadMore()
                 }
             }
@@ -815,7 +815,7 @@ private struct FeedCard: View {
             date = formatter.date(from: work.createDate)
         }
         if let date {
-            return date.formatted(date: .abbreviated, time: .shortened)
+            return AppFormat.dateTime(date)
         }
         return work.createDateLabel
     }
@@ -989,6 +989,6 @@ private struct FeedFavoriteButton: View {
                 Haptics.shared.impact(.medium)
                 favorites.edit(work)
             }
-            .accessibilityLabel(starred ? I18n.t("取消星标") : I18n.t("加星标"))
+            .accessibilityLabel(starred ? L10n.commonRemoveFromLocalFavorites : L10n.commonAddToLocalFavorites)
     }
 }

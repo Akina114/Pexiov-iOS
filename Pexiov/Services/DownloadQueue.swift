@@ -25,7 +25,7 @@ final class DownloadQueue: ObservableObject {
                let loaded = try? DownloadStoreCodec.decode(text) {
                 state = loaded
             } else {
-                errorMessage = I18n.t("无法读取下载记录")
+                errorMessage = L10n.downloadCouldnTReadDownloadHistory
             }
         }
         startNextIfNeeded()
@@ -159,7 +159,7 @@ final class DownloadQueue: ObservableObject {
                 return
             }
             var failed = page
-            failed.failure = Self.failureLabel(error)
+            failed.failureReason = Self.failureReason(error)
             state = state.replace(failed)
         }
         persist()
@@ -176,15 +176,15 @@ final class DownloadQueue: ObservableObject {
         let title: String
         let body: String
         if failed == 0 {
-            title = I18n.t("下载完成")
-            body = I18n.f("已保存 {0} 页到 NexioPixiv", String(describing: saved))
+            title = L10n.downloadDownloadComplete
+            body = L10n.downloadSavedPagesToNexiopixiv(saved)
         } else if saved == 0 {
-            title = I18n.t("下载失败")
-            let reason = state.pages.first(where: { $0.failure != nil })?.failure ?? I18n.t("请重试")
-            body = I18n.f("{0} 页失败：{1}", String(describing: failed), String(describing: reason))
+            title = L10n.downloadDownloadFailed
+            let reason = state.pages.first(where: { $0.failure != nil })?.localizedFailure ?? L10n.downloadPleaseTryAgain
+            body = L10n.downloadPagesFailed(failed, reason)
         } else {
-            title = I18n.t("下载部分完成")
-            body = I18n.f("已保存 {0} 页，{1} 页失败", String(describing: saved), String(describing: failed))
+            title = L10n.downloadDownloadPartiallyCompleted
+            body = L10n.downloadSavedPagesFailed(saved, String(failed))
         }
         Task { await AppNotifier.post(id: "download-queue-summary", title: title, body: body, route: "downloads") }
     }
@@ -192,9 +192,9 @@ final class DownloadQueue: ObservableObject {
     private func download(_ page: DownloadPage) async -> Result<Void, Error> {
         let candidates = PixivOriginal.candidates(page.url, index: page.index)
         guard !candidates.isEmpty else {
-            return .failure(PixivError.message(I18n.t("没有可用的原图地址")))
+            return .failure(DownloadFailureReason.noOriginalURL)
         }
-        var lastError: Error = PixivError.message(I18n.t("图片保存失败"))
+        var lastError: Error = DownloadFailureReason.saveFailed
         for candidate in candidates {
             if Task.isCancelled { return .failure(CancellationError()) }
             guard let url = URL(string: candidate) else { continue }
@@ -207,7 +207,7 @@ final class DownloadQueue: ObservableObject {
                     let code = (response as? HTTPURLResponse)?.statusCode ?? 0
                     guard (200..<300).contains(code) else { throw PixivError.http(code) }
                     let size = (try? tempURL.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
-                    guard size > 0 else { throw PixivError.message(I18n.t("空响应")) }
+                    guard size > 0 else { throw DownloadFailureReason.emptyResponse }
                     try Task.checkCancellation()
                     let ext = PixivOriginal.guessedExtension(candidate)
                     let fileURL = try destinationURL(for: page, ext: ext)
@@ -268,27 +268,34 @@ final class DownloadQueue: ObservableObject {
             errorMessage = nil
         } catch {
             AppLog.download.error("download store write failed: \(error.localizedDescription, privacy: .public)")
-            errorMessage = I18n.t("无法写入下载记录，请检查剩余空间")
+            errorMessage = L10n.downloadCouldnTSaveDownloadHistory
         }
     }
 
-    static func failureLabel(_ error: Error) -> String {
+    static func failureReason(_ error: Error) -> DownloadFailureReason {
+        if let reason = error as? DownloadFailureReason {
+            return reason
+        }
         if let urlError = error as? URLError {
             switch urlError.code {
             case .cannotFindHost, .dnsLookupFailed, .notConnectedToInternet, .networkConnectionLost, .dataNotAllowed:
-                return I18n.t("无法连接图片服务器")
+                return .cannotConnectImageServer
             case .timedOut:
-                return I18n.t("连接超时")
+                return .timedOut
             default:
-                return I18n.t("传输中断，请检查网络和剩余空间")
+                return .transferInterrupted
             }
         }
         if let pixiv = error as? PixivError {
             switch pixiv {
-            case .http(let code): return I18n.f("图片保存失败 · HTTP {0}", String(describing: code))
-            case .message(let text): return String(text.prefix(100))
+            case .http(let code): return .http(code)
+            case .message(let text): return .custom(String(text.prefix(100)))
             }
         }
-        return I18n.t("图片保存失败")
+        return .saveFailed
+    }
+
+    static func failureLabel(_ error: Error) -> String {
+        failureReason(error).localizedMessage
     }
 }

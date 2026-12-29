@@ -233,11 +233,11 @@ struct ImageViewerScreen: View {
         .zoomNavigationTransition(sourceID: zoomSourceID, namespace: zoomNamespace)
         .modifier(ToastOverlay(presenter: toast))
         .alert(mangaAlertText, isPresented: $showMangaAlert) {
-            Button(I18n.t("去配置")) {
+            Button(L10n.commonSetUp) {
                 showMangaAlert = false
                 router.push(.aiSettings)
             }
-            Button(I18n.t("取消"), role: .cancel) {}
+            Button(L10n.commonCancel, role: .cancel) {}
         }
     }
 
@@ -245,7 +245,7 @@ struct ImageViewerScreen: View {
         if let saveState { return saveState }
         guard pages.count > 1 else { return nil }
         return "\(currentPage + 1) / \(pages.count)"
-            + (vertical ? I18n.t(" · 竖读") : I18n.t(" · 左右翻页"))
+            + (vertical ? L10n.commonVerticalScroll : L10n.commonHorizontalPaging)
     }
 
     // MARK: - 阅读器
@@ -330,33 +330,33 @@ struct ImageViewerScreen: View {
 
     private var topChrome: some View {
         HStack(spacing: 8) {
-            RoundIconButton(systemName: "xmark", label: I18n.t("关闭")) {
+            RoundIconButton(systemName: "xmark", label: L10n.commonClose) {
                 router.pop()
             }
             Spacer()
             Menu {
-                Button(I18n.f("保存当前页（第 {0} 页）", String(describing: currentPage + 1))) {
+                Button(L10n.commonSaveCurrentPagePage(String(describing: currentPage + 1))) {
                     savePages([currentPage])
                 }
                 if pages.count > 1 {
-                    Button(I18n.t("选择页码下载")) {
+                    Button(L10n.commonSelectPagesToDownload) {
                         pickerSelection = [currentPage]
                         showThumbs = false
                         showPagePicker = true
                     }
-                    Button(I18n.f("保存全部（{0} 页）", String(describing: pages.count))) {
+                    Button(L10n.commonSaveAllPages(pages.count)) {
                         savePages(Array(pages.indices))
                     }
                 }
             } label: {
                 roundIconLabel(systemName: "arrow.down.to.line")
             }
-            .accessibilityLabel(I18n.t("保存"))
+            .accessibilityLabel(L10n.aiSave)
 
             if isManga {
                 RoundIconButton(
                     systemName: "character.book.closed",
-                    label: I18n.t("漫画翻译"),
+                    label: L10n.detailMangaTranslation,
                     tint: showTranslated ? Color(hex: 0x8AB4FF) : .white
                 ) {
                     showThumbs = false
@@ -368,13 +368,13 @@ struct ImageViewerScreen: View {
             if pages.count > 1 {
                 RoundIconButton(
                     systemName: vertical ? "arrow.left.arrow.right" : "arrow.up.arrow.down",
-                    label: vertical ? I18n.t("切换为侧翻") : I18n.t("切换为竖读")
+                    label: vertical ? L10n.commonSwitchToHorizontalPaging : L10n.commonSwitchToVerticalScrolling
                 ) {
                     settings.updateReadMode(vertical ? 0 : 1)
                 }
                 RoundIconButton(
                     systemName: "square.grid.2x2",
-                    label: showThumbs ? I18n.t("收起缩略图") : I18n.t("展开缩略图")
+                    label: showThumbs ? L10n.commonHideThumbnails : L10n.commonShowThumbnails
                 ) {
                     showThumbs.toggle()
                 }
@@ -404,7 +404,7 @@ struct ImageViewerScreen: View {
                         )
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(I18n.f("第 {0} 页", String(describing: index + 1)))
+                    .accessibilityLabel(L10n.commonPage(String(describing: index + 1)))
                 }
             }
             .padding(.horizontal, 12)
@@ -431,19 +431,19 @@ struct ImageViewerScreen: View {
         let box = missedPlans[currentPage]
         let plan = box?.plan
         let rendering = box == nil
-        if !mangaCacheReady { return I18n.t("读取译文中…") }
-        if !mangaStoreAvailable { return I18n.t("译文缓存没读出来，还能接着看原文喵") }
+        if !mangaCacheReady { return L10n.commonLoadingTranslation }
+        if !mangaStoreAvailable { return L10n.commonICouldnTReadThe }
         if isTranslating {
-            return "\(I18n.t("翻译中")) \(mangaProgress.done)/\(mangaProgress.lines.count)"
+            return "\(L10n.fanboxTranslating) \(mangaProgress.done)/\(mangaProgress.lines.count)"
         }
         if let issue { return issue.label }
-        if line != nil && rendering { return I18n.t("读取译文中…") }
-        if line != nil && plan == nil { return I18n.t("嵌字失败，已保留原图") }
-        if line != nil && plan?.incomplete == true { return I18n.t("部分文字保留原图") }
-        if line == "[]" { return I18n.t("未检测到对白") }
-        if line != nil { return I18n.t("已嵌字") }
-        if !ai.isReady { return I18n.t("未配置") }
-        return I18n.t("待译")
+        if line != nil && rendering { return L10n.commonLoadingTranslation }
+        if line != nil && plan == nil { return L10n.commonCouldNotPlaceTextShowing }
+        if line != nil && plan?.incomplete == true { return L10n.commonSomeTextLeftUnchanged }
+        if line == "[]" { return L10n.commonNoDialogueFound }
+        if line != nil { return L10n.commonTypeset }
+        if !ai.isReady { return L10n.commonNotSetUp }
+        return L10n.commonPending
     }
 
     private var mangaToolbar: some View {
@@ -452,35 +452,35 @@ struct ImageViewerScreen: View {
         let plan = missedPlans[currentPage]?.plan
         let translateTitle: String
         if issue != nil {
-            translateTitle = I18n.t("重试此页")
+            translateTitle = L10n.commonRetryThisPage
         } else if line != nil {
-            translateTitle = I18n.t("重译此页")
+            translateTitle = L10n.commonRetranslate
         } else {
-            translateTitle = I18n.t("翻译此页")
+            translateTitle = L10n.commonTranslateThisPage
         }
         return VStack(alignment: .leading, spacing: 6) {
             Text("\(currentPage + 1)/\(pages.count)   ·   \(mangaStatusText)")
                 .font(.system(size: 13))
                 .foregroundStyle(Color.white)
             if !mangaSaved {
-                Text(I18n.t("本次进度写入失败，离开后可能需要重译"))
+                Text(L10n.commonCouldnTSaveProgressYou)
                     .font(.system(size: 12))
                     .foregroundStyle(Color.white.opacity(0.7))
             }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) {
-                    mangaAction(I18n.t("看原图")) {
+                    mangaAction(L10n.commonOriginal2) {
                         showTranslated = false
                     }
                     if isTranslating {
-                        mangaAction(I18n.t("取消翻译")) {
+                        mangaAction(L10n.commonCancelTranslation) {
                             mangaPaused = true
                             translateTask?.cancel()
                         }
                     } else {
                         if mangaStoreAvailable && ai.isReady {
                             if line != nil, let plan, plan.incomplete {
-                                mangaAction(I18n.t("补译漏字")) {
+                                mangaAction(L10n.commonFillGaps) {
                                     startMangaTranslation(only: currentPage, repair: plan)
                                 }
                             }
@@ -488,12 +488,12 @@ struct ImageViewerScreen: View {
                                 startMangaTranslation(only: currentPage)
                             }
                             if !mangaProgress.complete, pages.count > 1 {
-                                mangaAction(I18n.t("翻译全部页")) {
+                                mangaAction(L10n.commonTranslateAllPages) {
                                     startMangaTranslation(only: nil)
                                 }
                             }
                         }
-                        mangaAction(I18n.t("切换引擎")) {
+                        mangaAction(L10n.commonSwitchEngine) {
                             router.push(.aiSettings)
                         }
                     }
@@ -572,7 +572,7 @@ struct ImageViewerScreen: View {
         guard isManga, mangaStoreAvailable else { return }
         if translateTask != nil || (only == nil && mangaProgress.complete) { return }
         guard ai.isReady else {
-            mangaAlertText = I18n.t("先启用翻译并配置当前引擎喵")
+            mangaAlertText = L10n.commonEnableTranslationAndSetUp
             showMangaAlert = true
             return
         }
@@ -625,7 +625,7 @@ struct ImageViewerScreen: View {
                         )
                     }
                     if keepOld {
-                        toast.show(I18n.t("重译失败，已保留原译文"))
+                        toast.show(L10n.commonRetryFailedPreviousTranslationKept)
                     } else {
                         if let only, previous.lines.indices.contains(only),
                            snapshot.lines.indices.contains(only),
@@ -641,7 +641,7 @@ struct ImageViewerScreen: View {
             } catch {
                 guard translateToken == token else { return }
                 mangaPaused = true
-                toast.show(I18n.t("翻译中断，请检查当前服务配置"))
+                toast.show(L10n.commonTranslationStoppedCheckTheCurrent)
             }
             if translateToken == token {
                 translateTask = nil
@@ -662,7 +662,7 @@ struct ImageViewerScreen: View {
                 .onTapGesture { showPagePicker = false }
             VStack(spacing: 12) {
                 HStack(alignment: .center, spacing: 8) {
-                    Text(I18n.t("选择页码下载"))
+                    Text(L10n.commonSelectPagesToDownload)
                         .font(.system(size: 18, weight: .semibold))
                         .foregroundStyle(Color.white)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -670,7 +670,7 @@ struct ImageViewerScreen: View {
                         Haptics.shared.impact(.light)
                         pickerSelection = allSelected ? [] : Set(pages.indices)
                     } label: {
-                        Text(allSelected ? I18n.t("取消全选") : I18n.t("全选"))
+                        Text(allSelected ? L10n.commonDeselectAll : L10n.commonSelectAll)
                             .font(.system(size: 13, weight: .medium))
                             .foregroundStyle(Color(hex: 0x8AB4FF))
                             .padding(.horizontal, 10)
@@ -719,18 +719,18 @@ struct ImageViewerScreen: View {
                                 }
                             }
                             .buttonStyle(.plain)
-                            .accessibilityLabel(I18n.f("第 {0} 页", String(describing: index + 1)))
+                            .accessibilityLabel(L10n.commonPage(String(describing: index + 1)))
                             .accessibilityAddTraits(checked ? .isSelected : [])
                         }
                     }
                 }
                 .frame(maxHeight: 380)
                 HStack(spacing: 10) {
-                    FlatTextButton(text: I18n.t("取消"), fullWidth: true) {
+                    FlatTextButton(text: L10n.commonCancel, fullWidth: true) {
                         showPagePicker = false
                     }
                     FlatTextButton(
-                        text: "\(I18n.t("下载")) (\(pickerSelection.count)/\(pages.count))",
+                        text: "\(L10n.detailDownload) (\(pickerSelection.count)/\(pages.count))",
                         primary: true,
                         enabled: !pickerSelection.isEmpty && !saving,
                         fullWidth: true
@@ -760,7 +760,7 @@ struct ImageViewerScreen: View {
         Task {
             var ok = 0
             for (step, index) in indices.enumerated() {
-                saveState = I18n.f("保存中 {0} / {1}", String(describing: step + 1), String(describing: indices.count))
+                saveState = L10n.detailSaving(String(describing: step + 1), String(describing: indices.count))
                 let base = illustId > 0 ? "pixiv_\(illustId)_p\(index)" : "pixiv_p\(index)"
                 let url = snapshot.indices.contains(index) ? snapshot[index] : ""
                 let result = await ImageSaver.saveOriginal(
@@ -769,7 +769,7 @@ struct ImageViewerScreen: View {
                 )
                 if case .success = result { ok += 1 }
             }
-            saveState = I18n.f("已保存 {0} / {1} 到相册", String(describing: ok), String(describing: indices.count))
+            saveState = L10n.commonSavedOfToPhotos(String(describing: ok), String(describing: indices.count))
             saving = false
         }
     }

@@ -36,7 +36,7 @@ struct FollowingScreen: View {
                 VStack(spacing: 0) {
                     ScrollOffsetReporter()
                     VStack(alignment: .leading, spacing: 12) {
-                        NexioSegmentedControl(options: [I18n.t("公开"), I18n.t("匿名")], selectedIndex: selected) { index in
+                        NexioSegmentedControl(options: [L10n.commonPublic, L10n.followPrivate], selectedIndex: selected) { index in
                             selected = index
                         }
                         content
@@ -49,12 +49,12 @@ struct FollowingScreen: View {
             .trackScrollOffset { scrollOffset = $0 }
 
             DetailTopBar(
-                title: I18n.t("关注的作者"),
+                title: L10n.followFollowing,
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() },
                 trailing: AnyView(
-                    GlassIconButton(systemName: "arrow.clockwise", label: I18n.t("刷新关注列表"), size: 40, iconSize: 17) {
+                    GlassIconButton(systemName: "arrow.clockwise", label: L10n.followRefreshFollowingList, size: 40, iconSize: 17) {
                         Task { await load(offset: 0, reset: true) }
                     }
                     .disabled(loading)
@@ -71,10 +71,10 @@ struct FollowingScreen: View {
     private var content: some View {
         if owner <= 0 {
             VStack(alignment: .leading, spacing: 8) {
-                Text(I18n.t("先登录 pixiv 再来查看关注列表喵"))
+                Text(L10n.followSignInToPixivTo)
                     .font(.system(size: 13))
                     .foregroundStyle(colors.onSurfaceVariant)
-                FlatTextButton(text: I18n.t("去登录")) {
+                FlatTextButton(text: L10n.commonSignIn) {
                     router.push(.login)
                 }
             }
@@ -97,10 +97,10 @@ struct FollowingScreen: View {
 
     private var retryView: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(I18n.t("关注列表没加载好，再试一次喵"))
+            Text(L10n.followCouldnTLoadTheList)
                 .font(.system(size: 13))
                 .foregroundStyle(colors.onSurfaceVariant)
-            FlatTextButton(text: I18n.t("重试")) {
+            FlatTextButton(text: L10n.commonRetry) {
                 Task { await load(offset: 0, reset: true) }
             }
         }
@@ -113,10 +113,10 @@ struct FollowingScreen: View {
         VStack(spacing: 8) {
             if let failure = failedOffset {
                 if failure > 0 {
-                    Text(I18n.t("关注列表没加载好，再试一次喵"))
+                    Text(L10n.followCouldnTLoadTheList)
                         .font(.system(size: 13))
                         .foregroundStyle(colors.onSurfaceVariant)
-                    FlatTextButton(text: I18n.t("重试")) {
+                    FlatTextButton(text: L10n.commonRetry) {
                         Task { await load(offset: failure, reset: false) }
                     }
                 }
@@ -131,11 +131,11 @@ struct FollowingScreen: View {
                         await load(offset: next, reset: false)
                     }
             } else if page?.authors.isEmpty == true {
-                hint(I18n.t("这里还没有关注的作者喵"))
+                hint(L10n.followNoAuthorsFollowedHereYet)
             } else if authors.isEmpty {
-                hint(I18n.t("已屏蔽所有关注的作者"))
+                hint(L10n.followAllArtistsYouFollowAre)
             } else {
-                hint(I18n.t("关注的作者都在这里了喵"))
+                hint(L10n.followYouVeReachedTheEnd)
             }
         }
         .frame(maxWidth: .infinity)
@@ -284,7 +284,7 @@ private struct FollowingCard: View {
                                                 }
                                         }
                                         .buttonStyle(.plain)
-                                        .accessibilityLabel(I18n.t("作品已被当前设置过滤"))
+                                        .accessibilityLabel(L10n.followYourSettingsHideTheseWorks)
                                     }
                                 }
                                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
@@ -299,10 +299,10 @@ private struct FollowingCard: View {
                         HStack(spacing: 8) {
                             Image(systemName: "eye.slash")
                                 .font(.system(size: 13, weight: .medium))
-                            Text(I18n.t("作品已被当前设置过滤"))
+                            Text(L10n.followYourSettingsHideTheseWorks)
                                 .font(.system(size: 12.5))
                             Spacer(minLength: 0)
-                            Text(I18n.t("去设置"))
+                            Text(L10n.followGoToSettings)
                                 .font(.system(size: 12))
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 10, weight: .semibold))

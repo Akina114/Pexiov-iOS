@@ -102,7 +102,7 @@ struct NovelScreen: View {
             }
 
             DetailTopBar(
-                title: I18n.t("小说"),
+                title: L10n.commonNovel,
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() },
@@ -146,9 +146,9 @@ struct NovelScreen: View {
                         .lineLimit(3)
                         .fixedSize(horizontal: false, vertical: true)
                     HStack(spacing: 6) {
-                        Text(I18n.t("小说"))
+                        Text(L10n.commonNovel)
                         if shown.isOriginal {
-                            Text("· \(I18n.t("原创"))")
+                            Text("· \(L10n.commonOriginal)")
                         }
                         if !dateLabel.isEmpty {
                             Text("· \(dateLabel)")
@@ -163,7 +163,7 @@ struct NovelScreen: View {
                         .onTapGesture {
                             UIPasteboard.general.string = String(shown.id)
                             Haptics.shared.impact(.light)
-                            toast.show(I18n.t("已复制到剪贴板"))
+                            toast.show(L10n.detailCopiedToClipboard)
                         }
                     AuthorRow(
                         userName: shown.userName,
@@ -181,15 +181,15 @@ struct NovelScreen: View {
     private var statsCard: some View {
         NexioCard(cornerRadius: 20, padding: 0) {
             HStack(spacing: 0) {
-                statItem(I18n.t("收藏"), value: formatCount(shown.bookmarkCount), icon: "heart")
+                statItem(L10n.commonBookmarks2, value: formatCount(shown.bookmarkCount), icon: "heart")
                 divider
-                statItem(I18n.t("浏览"), value: formatCount(shown.viewCount), icon: "eye")
+                statItem(L10n.commonBrowse, value: formatCount(shown.viewCount), icon: "eye")
                 divider
-                statItem(I18n.t("字数"), value: shown.charLabel.isEmpty ? "—" : shown.charLabel, icon: "text.alignleft")
+                statItem(L10n.novelCharacters, value: shown.charLabel.isEmpty ? "—" : shown.charLabel, icon: "text.alignleft")
                 divider
                 statItem(
-                    I18n.t("阅读"),
-                    value: shown.readMinutes > 0 ? I18n.f("{0} 分钟", String(shown.readMinutes)) : "—",
+                    L10n.novelReading,
+                    value: shown.readMinutes > 0 ? L10n.novelMin(String(shown.readMinutes)) : "—",
                     icon: "clock"
                 )
             }
@@ -224,13 +224,13 @@ struct NovelScreen: View {
         NexioCard(cornerRadius: 20, padding: 14) {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
-                    Text(I18n.t("简介"))
+                    Text(L10n.novelSynopsis)
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(colors.onSurface)
                     Spacer(minLength: 0)
                     if let descModel {
                         TranslatePill(model: descModel) {
-                            toast.show(I18n.t("翻译失败了，晚点再试喵"))
+                            toast.show(L10n.novelTranslationFailedTryAgainLater)
                         }
                     }
                 }
@@ -245,7 +245,7 @@ struct NovelScreen: View {
                         Haptics.shared.impact(.light)
                         withAnimation(.easeInOut(duration: 0.18)) { descExpanded.toggle() }
                     } label: {
-                        Text(descExpanded ? I18n.t("收起") : I18n.t("展开"))
+                        Text(descExpanded ? L10n.novelCollapse : L10n.novelShow)
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(colors.primary)
                             .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading)
@@ -260,7 +260,7 @@ struct NovelScreen: View {
     private var tagsCard: some View {
         NexioCard(cornerRadius: 20, padding: 14) {
             VStack(alignment: .leading, spacing: 8) {
-                Text(I18n.t("标签"))
+                Text(L10n.fanboxTags)
                     .font(.system(size: 14, weight: .semibold))
                     .foregroundStyle(colors.onSurface)
                 ChipFlowLayout(spacing: 8) {
@@ -276,28 +276,28 @@ struct NovelScreen: View {
 
     private var bottomBar: some View {
         HStack(spacing: 10) {
-            FlatTextButton(text: I18n.t("开始阅读"), primary: true, fullWidth: true, icon: "book") {
+            FlatTextButton(text: L10n.novelStartReading, primary: true, fullWidth: true, icon: "book") {
                 router.push(.novelReader(shown))
             }
             Menu {
                 Button {
                     saveTxt()
                 } label: {
-                    Label(I18n.t("保存为 txt"), systemImage: "arrow.down.to.line")
+                    Label(L10n.novelSaveAsTxt, systemImage: "arrow.down.to.line")
                 }
                 Button {
                     copyLink()
                 } label: {
-                    Label(I18n.t("复制链接"), systemImage: "link")
+                    Label(L10n.commonCopyLink, systemImage: "link")
                 }
                 if let url = URL(string: PixivUrls.novelPage(shown.id)) {
                     ShareLink(item: url) {
-                        Label(I18n.t("分享"), systemImage: "square.and.arrow.up")
+                        Label(L10n.commonShare, systemImage: "square.and.arrow.up")
                     }
                 }
                 if let url = URL(string: PixivUrls.novelPage(shown.id)) {
                     Link(destination: url) {
-                        Label(I18n.t("在浏览器打开"), systemImage: "safari")
+                        Label(L10n.commonOpenInBrowser, systemImage: "safari")
                     }
                 }
             } label: {
@@ -320,7 +320,7 @@ struct NovelScreen: View {
         HStack(spacing: 8) {
             GlassIconButton(
                 systemName: novelFavorites.isLiked(shown.id) ? "heart.fill" : "heart",
-                label: novelFavorites.isLiked(shown.id) ? I18n.t("取消喜欢") : I18n.t("喜欢")
+                label: novelFavorites.isLiked(shown.id) ? L10n.favoriteUnlike : L10n.favoriteLike
             ) {
                 Haptics.shared.impact(.light)
                 withAnimation(.easeOut(duration: 0.18)) {
@@ -332,14 +332,14 @@ struct NovelScreen: View {
                 Button {
                     mutes.setMuted(entry, true)
                 } label: {
-                    Label(I18n.t("屏蔽此小说"), systemImage: "eye.slash")
+                    Label(L10n.novelMuteThisNovel, systemImage: "eye.slash")
                 }
             }
             if let entry = MuteEntry.user(id: shown.userId, name: shown.userName) {
                 Button {
                     mutes.setMuted(entry, true)
                 } label: {
-                    Label(I18n.t("屏蔽画师"), systemImage: "person.crop.circle.badge.xmark")
+                    Label(L10n.commonMuteArtist, systemImage: "person.crop.circle.badge.xmark")
                 }
             }
             if !shown.tags.isEmpty {
@@ -350,7 +350,7 @@ struct NovelScreen: View {
                             mutes.setMuted(entry, true)
                         }
                     } label: {
-                        Text(I18n.f("屏蔽标签 #{0}", tag))
+                        Text(L10n.detailMuteTag(tag))
                     }
                 }
             }
@@ -362,7 +362,7 @@ struct NovelScreen: View {
                     .contentShape(Circle())
             }
             .pexiovGlass(Circle())
-            .accessibilityLabel(I18n.t("屏蔽"))
+            .accessibilityLabel(L10n.novelMute)
         }
     }
 
@@ -372,7 +372,7 @@ struct NovelScreen: View {
             Image(systemName: "eye.slash")
                 .font(.system(size: 34))
                 .foregroundStyle(colors.onSurfaceVariant)
-            Text(I18n.t("此小说已被屏蔽"))
+            Text(L10n.novelThisNovelIsMuted)
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(colors.onSurface)
             if !mutedEntries.isEmpty {
@@ -389,7 +389,7 @@ struct NovelScreen: View {
                                     .foregroundStyle(colors.onSurface)
                                     .lineLimit(1)
                                 Spacer(minLength: 0)
-                                FlatTextButton(text: I18n.t("解除")) {
+                                FlatTextButton(text: L10n.commonUnmute) {
                                     Haptics.shared.impact(.light)
                                     mutes.setMuted(entry, false)
                                 }
@@ -407,7 +407,7 @@ struct NovelScreen: View {
                 }
                 .padding(.horizontal, 24)
             }
-            FlatTextButton(text: I18n.t("返回"), primary: true) {
+            FlatTextButton(text: L10n.commonBack, primary: true) {
                 router.pop()
             }
             Spacer(minLength: 0)
@@ -430,7 +430,7 @@ struct NovelScreen: View {
             model.loadCached()
             descModel = model
         } else {
-            error = I18n.t("加载失败")
+            error = L10n.novelCouldnTLoad
         }
         loading = false
     }
@@ -445,32 +445,32 @@ struct NovelScreen: View {
     private func copyLink() {
         UIPasteboard.general.string = PixivUrls.novelPage(shown.id)
         Haptics.shared.impact(.light)
-        toast.show(I18n.t("已复制链接"))
+        toast.show(L10n.novelLinkCopied)
     }
 
     private func saveTxt() {
         guard let content = detail?.content,
               !content.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-            toast.show(I18n.t("正文还没加载好"))
+            toast.show(L10n.novelTheTextIsnTReady)
             return
         }
         let snapshot = shown
         Task {
             var text = "\(snapshot.title)\n\(snapshot.userName)\n"
             if let series = snapshot.seriesTitle {
-                text += "系列：\(series)\n"
+                text += L10n.novelSeries(series) + "\n"
             }
             text += "PID \(snapshot.id)\n\n\(content)"
             let result = await NovelSaver.saveText(
                 fileName: "pixiv_novel_\(snapshot.id).txt",
-                subDir: SettingsStore.shared.saveByType ? I18n.t("小说") : "",
+                subDir: SaveFileName.novelSubDir(byType: SettingsStore.shared.saveByType),
                 text: text
             )
             switch result {
             case .success:
-                toast.show(I18n.t("已保存到 文件 App › Pexiov › NexioPixiv"))
+                toast.show(L10n.novelSavedToFilesPexiovNexiopixiv)
             case .failure(let error):
-                toast.show(I18n.f("保存失败：{0}", error.localizedDescription))
+                toast.show(L10n.detailCouldnTSave(error.localizedDescription))
             }
         }
     }
@@ -499,7 +499,7 @@ private struct SeriesLinkCard: View {
                             .foregroundStyle(colors.onSurface)
                             .lineLimit(1)
                         if let order, order > 0 {
-                            Text(I18n.f("第 {0} 话", String(order)))
+                            Text(L10n.novelChapter(String(order)))
                                 .font(.system(size: 10.5))
                                 .foregroundStyle(colors.onSurfaceVariant)
                         }

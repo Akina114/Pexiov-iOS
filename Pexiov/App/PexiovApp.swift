@@ -107,19 +107,19 @@ struct RootView: View {
                 }
             }
             .alert(
-                updateRelease.map { I18n.f("发现新版本 v{0}", String(describing: $0.version)) } ?? I18n.t("发现新版本"),
+                updateRelease.map { L10n.commonNewVersionVAvailable(String(describing: $0.version)) } ?? L10n.commonUpdateAvailable,
                 isPresented: $showUpdateAlert
             ) {
-                Button(I18n.t("去下载")) {
+                Button(L10n.commonDownload2) {
                     if let urlString = updateRelease?.url, let url = URL(string: urlString) {
                         openURL(url)
                     }
                 }
-                Button(I18n.t("稍后"), role: .cancel) {}
+                Button(L10n.commonLater, role: .cancel) {}
             } message: {
                 Text(updateRelease?.notes.isEmpty == false
                      ? String((updateRelease?.notes ?? "").prefix(200))
-                     : I18n.t("有新版本可用"))
+                     : L10n.commonNewVersionAvailable)
             }
         }
     }

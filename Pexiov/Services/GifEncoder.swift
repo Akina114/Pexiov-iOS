@@ -10,7 +10,7 @@ enum GifEncoder {
     static func encode(loaded: UgoiraLoaded) throws -> Data {
         let frames = loaded.metadata.frames
         guard !frames.isEmpty else {
-            throw UgoiraError.invalid(I18n.t("动图帧列表无效"))
+            throw UgoiraError.invalid(L10n.ugoiraInvalidUgoiraFrameList)
         }
         try Task.checkCancellation()
         let outputURL = FileManager.default.temporaryDirectory
@@ -22,7 +22,7 @@ enum GifEncoder {
             frames.count,
             nil
         ) else {
-            throw UgoiraError.invalid(I18n.t("动图 GIF 编码失败"))
+            throw UgoiraError.invalid(L10n.commonGifEncodingFailed)
         }
         let globalProperties: [CFString: Any] = [
             kCGImagePropertyGIFDictionary: [
@@ -42,7 +42,7 @@ enum GifEncoder {
                 let frameData = try loaded.archive.data(for: frame.file)
                 guard let source = CGImageSourceCreateWithData(frameData as CFData, nil),
                       let image = CGImageSourceCreateThumbnailAtIndex(source, 0, sourceOptions as CFDictionary) else {
-                    throw UgoiraError.invalid(I18n.f("动图帧 {0} 解码失败", frame.file))
+                    throw UgoiraError.invalid(L10n.commonFailedToDecodeUgoiraFrame(frame.file))
                 }
                 let delay = max(Double(frame.delayMs) / 1000.0, 0.02)
                 let frameProperties: [CFString: Any] = [
@@ -56,7 +56,7 @@ enum GifEncoder {
         }
         try Task.checkCancellation()
         guard CGImageDestinationFinalize(destination) else {
-            throw UgoiraError.invalid(I18n.t("动图 GIF 编码失败"))
+            throw UgoiraError.invalid(L10n.commonGifEncodingFailed)
         }
         return try Data(contentsOf: outputURL)
     }

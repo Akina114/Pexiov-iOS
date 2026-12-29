@@ -6,14 +6,39 @@ import PexiovCore
 actor CommentsService {
     static let shared = CommentsService()
 
+    private struct StampCacheKey: Hashable {
+        let uid: Int64
+        let language: ResolvedLanguage
+    }
+
     private static let webBase = PixivUrls.webBase
-    private var stampCache: [Int64: [StampSeries]] = [:]
+    private let languageSettings: LanguageSettings
+    private let currentUid: @Sendable () async -> Int64
+    private let fetchStampBody: @Sendable () async throws -> String
+    private var stampCache: [StampCacheKey: [StampSeries]] = [:]
+
+    init(
+        languageSettings: LanguageSettings = .shared,
+        currentUid: @escaping @Sendable () async -> Int64 = { await MainActor.run { AuthManager.shared.userId } },
+        fetchStampBody: @escaping @Sendable () async throws -> String = {
+            try await PixivWebSession.shared.getText(
+                PixivUrls.userSelfStatusWeb,
+                referer: "\(PixivUrls.webBase)/",
+                accept: "application/json",
+                requireCookie: true
+            )
+        }
+    ) {
+        self.languageSettings = languageSettings
+        self.currentUid = currentUid
+        self.fetchStampBody = fetchStampBody
+    }
 
     func roots(novel: Bool, id: Int64, offset: Int, limit: Int = 30) async throws -> CommentsPage {
-        guard id > 0 else { throw PixivWebError(message: I18n.t("作品 ID 无效"), needLogin: false) }
+        guard id > 0 else { throw PixivWebError(message: L10n.commentInvalidArtworkId, needLogin: false) }
         let kind = novel ? "novels" : "illusts"
         let key = novel ? "novel_id" : "illust_id"
-        let lang = I18n.webAcceptLanguage()
+        let lang = AppHTTP.acceptLanguage
         let url = "\(Self.webBase)/ajax/\(kind)/comments/roots?\(key)=\(id)&offset=\(max(offset, 0))&limit=\(max(limit, 1))&lang=\(PixivUrls.encode(lang))"
         let body = try await PixivWebSession.shared.getText(
             url,
@@ -22,13 +47,13 @@ actor CommentsService {
             requireCookie: false
         )
         guard let page = CommentParsers.parseComments(body) else {
-            throw PixivWebError(message: I18n.t("评论读取失败，晚点再试喵"), needLogin: false)
+            throw PixivWebError(message: L10n.commentFailedToLoadCommentsTry, needLogin: false)
         }
         return page
     }
 
     func replies(novel: Bool, commentId: Int64, page: Int = 1) async throws -> CommentsPage {
-        guard commentId > 0 else { throw PixivWebError(message: I18n.t("评论 ID 无效"), needLogin: false) }
+        guard commentId > 0 else { throw PixivWebError(message: L10n.commentInvalidCommentId, needLogin: false) }
         let kind = novel ? "novels" : "illusts"
         let url = "\(Self.webBase)/ajax/\(kind)/comments/replies?comment_id=\(commentId)&page=\(max(page, 1))"
         let body = try await PixivWebSession.shared.getText(
@@ -38,37 +63,34 @@ actor CommentsService {
             requireCookie: false
         )
         guard let result = CommentParsers.parseComments(body) else {
-            throw PixivWebError(message: I18n.t("回复读取失败，晚点再试喵"), needLogin: false)
+            throw PixivWebError(message: L10n.commentFailedToLoadRepliesTry, needLogin: false)
         }
         return result
     }
 
     func stampSeries(force: Bool = false) async throws -> [StampSeries] {
-        let uid = await MainActor.run { AuthManager.shared.userId }
-        if !force, let cached = stampCache[uid] { return cached }
-        let body = try await PixivWebSession.shared.getText(
-            PixivUrls.userSelfStatusWeb,
-            referer: "\(Self.webBase)/",
-            accept: "application/json",
-            requireCookie: true
-        )
+        let uid = await currentUid()
+        let language = languageSettings.currentResolved
+        let key = StampCacheKey(uid: uid, language: language)
+        if !force, let cached = stampCache[key] { return cached }
+        let body = try await fetchStampBody()
         let list = CommentParsers.parseStamps(body)
         guard !list.isEmpty else {
             throw PixivWebError(
-                message: I18n.t("没读到贴纸清单，重新用应用内网页登录一次试试喵"),
+                message: L10n.commentCouldNotReadStampsTry,
                 needLogin: true
             )
         }
-        stampCache[uid] = list
+        stampCache[key] = list
         return list
     }
 
     func postText(novel: Bool, id: Int64, text: String, parentId: Int64? = nil) async throws {
         let body = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard id > 0 else { throw PixivWebError(message: I18n.t("作品 ID 无效"), needLogin: false) }
-        guard !body.isEmpty else { throw PixivWebError(message: I18n.t("评论内容不能为空喵"), needLogin: false) }
+        guard id > 0 else { throw PixivWebError(message: L10n.commentInvalidArtworkId, needLogin: false) }
+        guard !body.isEmpty else { throw PixivWebError(message: L10n.commentCommentCannotBeEmpty, needLogin: false) }
         guard body.count <= CommentParsers.maxLength else {
-            throw PixivWebError(message: I18n.f("评论最多 {0} 个字喵", String(CommentParsers.maxLength)), needLogin: false)
+            throw PixivWebError(message: L10n.commentCommentsCanBeAtMost(CommentParsers.maxLength), needLogin: false)
         }
         let path = novel ? "/novel/rpc/post_comment.php" : "/rpc/post_comment.php"
         try await PixivWebSession.shared.postForm(
@@ -89,7 +111,7 @@ actor CommentsService {
 
     func postStamp(novel: Bool, id: Int64, stampId: String, parentId: Int64? = nil) async throws {
         let stamp = stampId.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard id > 0, !stamp.isEmpty else { throw PixivWebError(message: I18n.t("贴纸无效"), needLogin: false) }
+        guard id > 0, !stamp.isEmpty else { throw PixivWebError(message: L10n.commentInvalidStamp, needLogin: false) }
         let path = novel ? "/novel/rpc/post_comment.php" : "/rpc/post_comment.php"
         try await PixivWebSession.shared.postForm(
             path: path,
@@ -108,7 +130,7 @@ actor CommentsService {
     }
 
     func delete(novel: Bool, workId: Int64, commentId: Int64) async throws {
-        guard workId > 0, commentId > 0 else { throw PixivWebError(message: I18n.t("评论 ID 无效"), needLogin: false) }
+        guard workId > 0, commentId > 0 else { throw PixivWebError(message: L10n.commentInvalidCommentId, needLogin: false) }
         let path = novel ? "/novel/rpc_delete_comment.php" : "/rpc_delete_comment.php"
         try await PixivWebSession.shared.postForm(
             path: path,
@@ -125,15 +147,18 @@ actor CommentsService {
 
     nonisolated static func commentFailureMessage(code: Int, message: String) -> (String, Bool) {
         let msg = message.trimmingCharacters(in: .whitespacesAndNewlines)
+        let lower = msg.lowercased()
         if code != 429, !WebFailureMapping.isLoginExpired(msg),
-           msg.contains("コメント本文") || msg.contains("入力してください") {
-            return (I18n.t("评论内容不能为空喵"), false)
+           msg.contains("コメント本文") || msg.contains("入力してください")
+            || msg.contains("评论内容") || msg.contains("留言內容") || msg.contains("请输入") || msg.contains("請輸入")
+            || lower.contains("enter a comment") || lower.contains("comment is required") || lower.contains("comment text") {
+            return (L10n.commentCommentCannotBeEmpty, false)
         }
         return WebFailureMapping.generic(
             code: code,
             message: message,
-            rateLimit: I18n.t("评论发太快了，歇一会儿再试喵"),
-            badRequestFallback: I18n.t("评论没发出去，可能被限制了喵")
+            rateLimit: L10n.commentCommentsSentTooFastWait,
+            badRequestFallback: L10n.commentCommentWasNotPostedIt
         )
     }
 }

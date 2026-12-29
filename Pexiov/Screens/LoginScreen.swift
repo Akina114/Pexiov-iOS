@@ -41,7 +41,7 @@ struct LoginScreen: View {
                             onError: { message in
                                 guard !exchanging else { return }
                                 loaded = false
-                                loadError = message.isEmpty ? I18n.t("登录页加载失败，请重试") : message
+                                loadError = message.isEmpty ? L10n.authFailedToLoadLoginPage : message
                             }
                         )
                         .id(reloadKey)
@@ -78,9 +78,9 @@ struct LoginScreen: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(I18n.t("关闭"))
+            .accessibilityLabel(L10n.commonClose)
 
-            Text(I18n.t("登录 pixiv"))
+            Text(L10n.authSignInToPixiv)
                 .font(.system(size: 18, weight: .semibold))
                 .foregroundStyle(colors.onSurface)
                 .lineLimit(1)
@@ -88,7 +88,7 @@ struct LoginScreen: View {
             Button {
                 browserLogin()
             } label: {
-                Text(browserWorking ? I18n.t("请稍候…") : I18n.t("浏览器登录"))
+                Text(browserWorking ? L10n.authPleaseWait : L10n.authBrowserLogin)
                     .font(.system(size: 13, weight: .medium))
                     .foregroundStyle(colors.primary)
                     .padding(.horizontal, 8)
@@ -109,7 +109,7 @@ struct LoginScreen: View {
                 Image(systemName: "exclamationmark.triangle")
                     .font(.system(size: 42, weight: .light))
                     .foregroundStyle(colors.error)
-                Text(I18n.t("登录失败，请重试"))
+                Text(L10n.authSignInFailedPleaseTry)
                     .font(.system(size: 17, weight: .semibold))
                     .foregroundStyle(colors.onSurface)
                 Text(loadError)
@@ -119,30 +119,30 @@ struct LoginScreen: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 20)
                 VStack(spacing: 10) {
-                    FlatTextButton(text: I18n.t("重新加载登录页"), primary: true, fullWidth: true) {
+                    FlatTextButton(text: L10n.authReloadLoginPage, primary: true, fullWidth: true) {
                         prepareLogin()
                     }
-                    FlatTextButton(text: browserWorking ? I18n.t("请稍候…") : I18n.t("改用浏览器登录"), fullWidth: true) {
+                    FlatTextButton(text: browserWorking ? L10n.authPleaseWait : L10n.authUseBrowserLoginInstead, fullWidth: true) {
                         browserLogin()
                     }
                     .disabled(browserWorking)
-                    FlatTextButton(text: I18n.t("改用 Refresh Token 登录"), fullWidth: true) {
+                    FlatTextButton(text: L10n.authSignInWithRefreshToken, fullWidth: true) {
                         router.push(.tokenLogin)
                     }
                 }
                 .frame(maxWidth: 320)
-                Text(I18n.t("浏览器登录与 Refresh Token 只拿 App 令牌，不保存网页登录态；评论、云端追更、R-18 同步需要应用内网页登录喵"))
+                Text(L10n.authBrowserLoginAndRefreshToken)
                     .font(.system(size: 11))
                     .foregroundStyle(colors.onSurfaceVariant)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 28)
             } else {
                 ProgressView()
-                Text(status.isEmpty ? I18n.t("正在打开 pixiv 登录页…") : status)
+                Text(status.isEmpty ? L10n.authOpeningPixivSignInPage : status)
                     .font(.system(size: 14, weight: .medium))
                     .foregroundStyle(colors.onSurface)
                     .multilineTextAlignment(.center)
-                Text(I18n.t("登录完成后会自动保存网页登录态并返回喵"))
+                Text(L10n.authWebLoginStateWillBe)
                     .font(.system(size: 12))
                     .foregroundStyle(colors.onSurfaceVariant)
             }
@@ -157,7 +157,7 @@ struct LoginScreen: View {
         loaded = false
         exchanging = false
         webViewSuspended = false
-        status = I18n.t("正在打开 pixiv 登录页…")
+        status = L10n.authOpeningPixivSignInPage
         prepareGeneration &+= 1
         let generation = prepareGeneration
         loginURL = nil
@@ -177,13 +177,13 @@ struct LoginScreen: View {
         exchanging = true
         loaded = false
         loadError = nil
-        status = I18n.t("正在换取令牌…")
+        status = L10n.authExchangingToken
         Task { @MainActor in
             let result = await AuthManager.shared.exchangeCode(code)
             guard active else { return }
             switch result {
             case .success:
-                status = I18n.t("登录成功")
+                status = L10n.authSignedIn
                 await PixivWebSession.shared.syncCookies(from: webView)
                 guard active else { return }
                 exchanging = false
@@ -193,7 +193,7 @@ struct LoginScreen: View {
                 guard active else { return }
                 exchanging = false
                 let reason = (error as? PixivError)?.message ?? error.localizedDescription
-                loadError = reason.isEmpty ? I18n.t("登录失败，请重试") : reason
+                loadError = reason.isEmpty ? L10n.authSignInFailedPleaseTry : reason
                 status = ""
             }
         }
@@ -204,7 +204,7 @@ struct LoginScreen: View {
         browserWorking = true
         webViewSuspended = true
         loadError = nil
-        status = I18n.t("已打开系统浏览器，登录完成后会自动回到应用喵…")
+        status = L10n.authSystemBrowserOpenedYouWill
         Task { @MainActor in
             let result = await AuthManager.shared.login()
             guard active else { return }
@@ -215,7 +215,7 @@ struct LoginScreen: View {
                 router.pop()
             case .failure(let error):
                 let reason = (error as? PixivError)?.message ?? error.localizedDescription
-                loadError = reason.isEmpty ? I18n.t("登录失败，请重试") : reason
+                loadError = reason.isEmpty ? L10n.authSignInFailedPleaseTry : reason
                 status = ""
                 // 浏览器登录失败后恢复应用内 WebView（重建实例并恢复 delegate）。
                 prepareLogin()
@@ -300,7 +300,7 @@ private struct PixivLoginWebView: UIViewRepresentable {
                 if let code = AuthCore.extractCode(from: target), !code.isEmpty {
                     parent.onCode(code, webView)
                 } else {
-                    parent.onError(I18n.t("登录回调里没有授权码，请重试"))
+                    parent.onError(L10n.authNoAuthorizationCodeInLogin)
                 }
                 decisionHandler(.cancel)
                 return

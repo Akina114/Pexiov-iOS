@@ -30,7 +30,7 @@ struct OnboardingScreen: View {
     @State private var demoEditorOpen = false
 
     private var columnOptions: [(Int, String)] {
-        [(1, I18n.t("单列大卡")), (2, I18n.t("两列")), (3, I18n.t("三列")), (4, I18n.t("四列")), (5, I18n.t("五列"))]
+        [(1, L10n.onboardingSingleColumn), (2, L10n.onboardingN2Columns), (3, L10n.onboardingN3Columns), (4, L10n.onboardingN4Columns), (5, L10n.onboardingN5Columns)]
     }
 
     init(onFinish: @escaping () -> Void, onExit: @escaping () -> Void) {
@@ -80,7 +80,7 @@ struct OnboardingScreen: View {
                 Button {
                     advance()
                 } label: {
-                    Text(step == .finish ? I18n.t("开始使用") : I18n.t("下一步"))
+                    Text(step == .finish ? L10n.onboardingGetStarted : L10n.onboardingNext)
                         .font(.system(size: 17, weight: .semibold))
                         .foregroundStyle(colors.onPrimary)
                         .frame(maxWidth: 480)
@@ -112,11 +112,11 @@ struct OnboardingScreen: View {
 
     private var languageSummary: String {
         let current = LanguageSettings.shared.language
-        return current == .system ? I18n.t("跟随系统") : current.nativeLabel
+        return current == .system ? L10n.commonFollowSystem : current.nativeLabel
     }
 
     private func languageLabel(_ language: AppLanguage) -> String {
-        language == .system ? I18n.t("跟随系统") : language.nativeLabel
+        language == .system ? L10n.commonFollowSystem : language.nativeLabel
     }
 
     private var topBar: some View {
@@ -136,7 +136,7 @@ struct OnboardingScreen: View {
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(step == .language ? I18n.t("退出引导") : I18n.t("上一步"))
+            .accessibilityLabel(step == .language ? L10n.onboardingExitGuide : L10n.onboardingPrevious)
 
             Spacer()
 
@@ -154,7 +154,7 @@ struct OnboardingScreen: View {
             Button {
                 onExit()
             } label: {
-                Text(I18n.t("跳过"))
+                Text(L10n.onboardingSkip)
                     .font(.system(size: 14))
                     .foregroundStyle(colors.onSurfaceVariant)
                     .frame(height: 44)
@@ -207,11 +207,11 @@ struct OnboardingScreen: View {
 
     private var title: String {
         switch step {
-        case .language: return I18n.t("选择语言")
-        case .notice: return I18n.t("开始前看一下")
-        case .home: return I18n.t("默认启动页")
-        case .gestures: return I18n.t("收藏手势")
-        case .setup: return I18n.t("外观设置")
+        case .language: return L10n.onboardingChooseLanguage
+        case .notice: return L10n.onboardingBeforeYouStart
+        case .home: return L10n.onboardingStartPage
+        case .gestures: return L10n.onboardingBookmarkGestures
+        case .setup: return L10n.onboardingAppearance
         case .finish: return "Pexiov"
         }
     }
@@ -220,10 +220,10 @@ struct OnboardingScreen: View {
         switch step {
         case .language: return nil
         case .notice: return nil
-        case .home: return I18n.t("下次启动时会打开这一页喵")
-        case .gestures: return I18n.t("轻点收藏，长按编辑；先在这里练一练喵")
-        case .setup: return I18n.t("挑一个顺眼的主题和排列，之后也能在设置里改")
-        case .finish: return I18n.t("准备好了，开始探索吧喵")
+        case .home: return L10n.onboardingThisPageWillOpenOn
+        case .gestures: return L10n.onboardingTapToSaveHoldTo
+        case .setup: return L10n.onboardingPickAThemeAndLayout
+        case .finish: return L10n.onboardingYouReAllSetLet
         }
     }
 
@@ -286,22 +286,22 @@ struct OnboardingScreen: View {
             VStack(alignment: .leading, spacing: 12) {
                 noticeParagraph(
                     title: nil,
-                    text: I18n.t("Pexiov 是第三方客户端，与 pixiv 官方无关；作品版权归原作者所有，请勿转载或商用。")
+                    text: L10n.onboardingPexiovIsAThirdParty
                 )
                 noticeParagraph(
-                    title: I18n.t("本地数据"),
-                    text: I18n.t("登录令牌保存在系统钥匙串；星标、浏览历史、追更、下载与设置只留在本机，不会上传到任何第三方服务器。")
+                    title: L10n.onboardingLocalData,
+                    text: L10n.onboardingYourSignInTokenIs
                 )
                 noticeParagraph(
-                    title: I18n.t("可选功能"),
-                    text: I18n.t("AI 翻译、通知提醒等扩展功能由你自行选择开启；开启 AI 翻译时，对应内容会发送给你配置的翻译服务。")
+                    title: L10n.onboardingOptionalFeatures,
+                    text: L10n.onboardingOptionalFeaturesLikeAiTranslation
                 )
                 Divider().background(colors.dividerLine)
                 Button {
                     if let url = URL(string: policyURL) { openURL(url) }
                 } label: {
                     HStack {
-                        Text(I18n.t("pixiv 使用条款"))
+                        Text(L10n.onboardingPixivTermsOfUse)
                             .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(colors.primary)
                         Spacer()
@@ -317,7 +317,7 @@ struct OnboardingScreen: View {
                     if let url = URL(string: privacyURL) { openURL(url) }
                 } label: {
                     HStack {
-                        Text(I18n.t("隐私政策"))
+                        Text(L10n.onboardingPrivacyPolicy)
                             .font(.system(size: 14, weight: .medium))
                             .foregroundStyle(colors.primary)
                         Spacer()
@@ -340,7 +340,7 @@ struct OnboardingScreen: View {
                 Image(systemName: agreed ? "checkmark.square.fill" : "square")
                     .font(.system(size: 21, weight: .medium))
                     .foregroundStyle(agreed ? colors.primary : colors.outline)
-                Text(I18n.t("我已了解并同意上述说明"))
+                Text(L10n.onboardingIUnderstandAndAgreeTo)
                     .font(.system(size: 14))
                     .foregroundStyle(colors.onSurface)
                 Spacer(minLength: 0)
@@ -407,7 +407,7 @@ struct OnboardingScreen: View {
         VStack(spacing: 10) {
             NexioCard(cornerRadius: 20, padding: 16) {
                 VStack(spacing: 12) {
-                    Text(I18n.t("爱心按钮 · 试试轻点和长按"))
+                    Text(L10n.onboardingHeartButtonTryTappingAnd)
                         .font(.system(size: 13, weight: .medium))
                         .foregroundStyle(colors.onSurfaceVariant)
                     Button {
@@ -435,8 +435,8 @@ struct OnboardingScreen: View {
                         }
                     )
                     Text(demoEditorOpen
-                         ? I18n.t("长按打开了收藏编辑：这里能选公开 / 私密和标签喵")
-                         : (demoStarred ? I18n.t("已加本地星标，再点一下取消") : I18n.t("轻点爱心加星标，长按打开收藏编辑")))
+                         ? L10n.onboardingHoldingOpenedBookmarkEditingWhere
+                         : (demoStarred ? L10n.onboardingAddedToLocalFavoritesTap : L10n.onboardingTapTheHeartToSave))
                         .font(.system(size: 12))
                         .foregroundStyle(demoEditorOpen ? colors.primary : colors.onSurfaceVariant)
                         .multilineTextAlignment(.center)
@@ -445,9 +445,9 @@ struct OnboardingScreen: View {
                 .frame(maxWidth: .infinity)
             }
 
-            gestureRow(icon: "hand.draw.fill", title: I18n.t("拖动底栏"), detail: I18n.t("按住底部胶囊左右拖动，松手会落回最近的页面"))
-            gestureRow(icon: "rectangle.on.rectangle.angled", title: I18n.t("双指缩放"), detail: I18n.t("看图时双指放大到 6 倍，双击快速放大 / 复原"))
-            gestureRow(icon: "arrow.up.arrow.down", title: I18n.t("竖读切换"), detail: I18n.t("多页漫画可在看图页顶部切换左右翻页 / 上下滚动"))
+            gestureRow(icon: "hand.draw.fill", title: L10n.onboardingDragTheTabBar, detail: L10n.onboardingHoldTheBottomPillAnd)
+            gestureRow(icon: "rectangle.on.rectangle.angled", title: L10n.onboardingPinchToZoom, detail: L10n.onboardingInTheViewerPinchTo)
+            gestureRow(icon: "arrow.up.arrow.down", title: L10n.onboardingVerticalReading, detail: L10n.onboardingForMultiPageMangaSwitch)
         }
     }
 
@@ -476,7 +476,7 @@ struct OnboardingScreen: View {
         VStack(spacing: 10) {
             NexioCard(cornerRadius: 20, padding: 16) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(I18n.t("主题模式"))
+                    Text(L10n.onboardingThemeMode)
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(colors.onSurface)
                     ChipFlowLayout(spacing: 8) {
@@ -505,7 +505,7 @@ struct OnboardingScreen: View {
 
             NexioCard(cornerRadius: 20, padding: 16) {
                 VStack(alignment: .leading, spacing: 10) {
-                    Text(I18n.t("排列列数"))
+                    Text(L10n.onboardingGridColumns)
                         .font(.system(size: 14, weight: .semibold))
                         .foregroundStyle(colors.onSurface)
                     ChipFlowLayout(spacing: 8) {
@@ -535,10 +535,10 @@ struct OnboardingScreen: View {
             NexioCard(cornerRadius: 20, padding: 0) {
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(I18n.t("触感反馈"))
+                        Text(L10n.onboardingHaptics)
                             .font(.system(size: 15, weight: .medium))
                             .foregroundStyle(colors.onSurface)
-                        Text(I18n.t("拖动底栏、按卡片的时候轻轻震一下喵"))
+                        Text(L10n.onboardingLightHapticFeedbackWhenDragging)
                             .font(.system(size: 12))
                             .foregroundStyle(colors.onSurfaceVariant)
                     }
@@ -557,11 +557,11 @@ struct OnboardingScreen: View {
     private var finishStep: some View {
         NexioCard(cornerRadius: 20, padding: 18) {
             VStack(alignment: .leading, spacing: 12) {
-                summaryRow(I18n.t("语言"), languageSummary)
-                summaryRow(I18n.t("主题模式"), themeMode.label)
-                summaryRow(I18n.t("默认启动页"), startTab.label)
-                summaryRow(I18n.t("排列列数"), columnOptions.first(where: { $0.0 == columns })?.1 ?? I18n.t("两列"))
-                summaryRow(I18n.t("触感反馈"), haptic ? I18n.t("开启") : I18n.t("关闭"))
+                summaryRow(L10n.onboardingLanguage, languageSummary)
+                summaryRow(L10n.onboardingThemeMode, themeMode.label)
+                summaryRow(L10n.onboardingStartPage, startTab.label)
+                summaryRow(L10n.onboardingGridColumns, columnOptions.first(where: { $0.0 == columns })?.1 ?? L10n.onboardingN2Columns)
+                summaryRow(L10n.onboardingHaptics, haptic ? L10n.onboardingOn : L10n.commonClose)
             }
         }
     }

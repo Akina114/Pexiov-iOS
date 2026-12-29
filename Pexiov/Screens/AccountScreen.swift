@@ -18,52 +18,52 @@ struct AccountScreen: View {
 
     private var infoRows: [(String, String)] {
         let info = auth.accountInfo
-        let email = info.maskedEmail.isEmpty ? I18n.t("未提供") : info.maskedEmail
+        let email = info.maskedEmail.isEmpty ? L10n.accountNotProvided : info.maskedEmail
         let verified: String
         switch info.verified {
-        case true: verified = I18n.t("已验证")
-        case false: verified = I18n.t("未验证")
-        case nil: verified = I18n.t("未知")
+        case true: verified = L10n.accountVerified
+        case false: verified = L10n.accountNotVerified
+        case nil: verified = L10n.accountUnknown
         }
         let rating: String
         switch info.rating {
-        case 0: rating = I18n.t("全年龄")
+        case 0: rating = L10n.accountAllAges
         case 1: rating = "R-18"
         case 2: rating = "R-18G"
-        default: rating = I18n.t("未知")
+        default: rating = L10n.accountUnknown
         }
         let method: String
         switch info.method {
-        case "web": method = I18n.t("网页授权")
+        case "web": method = L10n.accountWebSignIn
         case "token": method = "Refresh Token"
-        case "": method = I18n.t("未知")
+        case "": method = L10n.accountUnknown
         default: method = info.method
         }
         let premium: String
         if info.premium == true || auth.isPremium {
-            premium = I18n.t("pixiv 会员")
+            premium = L10n.accountPixivPremium
         } else if info.premium == false {
-            premium = I18n.t("普通用户")
+            premium = L10n.accountFreeUser
         } else {
-            premium = I18n.t("未知")
+            premium = L10n.accountUnknown
         }
         let expires: String
         if info.expiresAt > 0 {
             let date = Date(timeIntervalSince1970: Double(info.expiresAt) / 1000)
-            expires = date.formatted(date: .abbreviated, time: .shortened)
+            expires = AppFormat.dateTime(date)
         } else {
-            expires = I18n.t("未知")
+            expires = L10n.accountUnknown
         }
         return [
-            (I18n.t("昵称"), auth.userName.isEmpty ? "-" : auth.userName),
-            (I18n.t("用户名"), info.handle.isEmpty ? "-" : "@\(info.handle)"),
+            (L10n.accountDisplayName, auth.userName.isEmpty ? "-" : auth.userName),
+            (L10n.accountUsername, info.handle.isEmpty ? "-" : "@\(info.handle)"),
             ("UID", String(auth.userId)),
-            (I18n.t("邮箱"), email),
-            (I18n.t("邮箱验证"), verified),
-            (I18n.t("内容分级"), rating),
-            (I18n.t("会员状态"), premium),
-            (I18n.t("登录方式"), method),
-            (I18n.t("凭证到期"), expires),
+            (L10n.accountEmail, email),
+            (L10n.accountEmailVerification, verified),
+            (L10n.accountContentRating, rating),
+            (L10n.accountMembership, premium),
+            (L10n.accountSignInMethod, method),
+            (L10n.accountCredentialExpires, expires),
         ]
     }
 
@@ -73,7 +73,7 @@ struct AccountScreen: View {
             ScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 10) {
                     ScrollOffsetReporter()
-                    SettingsGroup(title: I18n.t("账号资料")) {
+                    SettingsGroup(title: L10n.accountAccountDetails) {
                         ForEach(Array(infoRows.enumerated()), id: \.offset) { index, row in
                             BasicRow(title: row.0, summary: row.1)
                                 .preferenceClip(position(index: index, count: infoRows.count))
@@ -88,16 +88,16 @@ struct AccountScreen: View {
 
                     SettingsGroup(title: "Refresh Token") {
                         ArrowRow(
-                            title: I18n.t("导出 Token"),
-                            summary: I18n.t("看一眼或者复制走，只给自己的设备用喵")
+                            title: L10n.accountExportToken,
+                            summary: L10n.accountPeekOrCopyItFor
                         ) {
                             router.push(.tokenExport)
                         }
                         .preferenceClip(.first)
 
                         ArrowRow(
-                            title: I18n.t("换一枚新凭证"),
-                            summary: I18n.t("觉得令牌旧了、不太好使，就点这里重拿一枚喵")
+                            title: L10n.accountFetchAFreshCredential,
+                            summary: L10n.accountIfTheTokenFeelsStale
                         ) {
                             renew()
                         }
@@ -105,7 +105,7 @@ struct AccountScreen: View {
                     }
 
                     if busy {
-                        Text(I18n.t("正在更新凭证，稍等一下喵…"))
+                        Text(L10n.accountSwappingTheCredential)
                             .font(.system(size: 12))
                             .foregroundStyle(colors.onSurfaceVariant)
                     } else if !status.isEmpty {
@@ -115,7 +115,7 @@ struct AccountScreen: View {
                     }
 
                     SettingsGroup(title: "pixiv") {
-                        ArrowRow(title: I18n.t("在浏览器打开账号主页"), summary: "pixiv.net/users/\(auth.userId)") {
+                        ArrowRow(title: L10n.accountOpenProfileInBrowser, summary: "pixiv.net/users/\(auth.userId)") {
                             if let url = URL(string: PixivUrls.userPage(auth.userId)) {
                                 WebBrowserPolicy.openExternal(url)
                             }
@@ -130,7 +130,7 @@ struct AccountScreen: View {
             .trackScrollOffset { scrollOffset = $0 }
 
             DetailTopBar(
-                title: I18n.t("账号"),
+                title: L10n.accountAccount,
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() }
@@ -155,19 +155,19 @@ struct AccountScreen: View {
     /// 应用内网页登录态：评论、贴纸、云端追更、账号 R-18 同步都依赖它。
     @ViewBuilder
     private var webLoginGroup: some View {
-        SettingsGroup(title: I18n.t("网页登录态")) {
-            BasicRow(title: I18n.t("当前状态"), summary: web.refreshing ? I18n.t("检查中…") : web.state.label)
+        SettingsGroup(title: L10n.accountWebLoginState) {
+            BasicRow(title: L10n.accountCurrentStatus, summary: web.refreshing ? L10n.commonChecking : web.state.label)
                 .preferenceClip(.first)
 
             ArrowRow(
-                title: web.state.isUsable ? I18n.t("重新网页登录") : I18n.t("进行应用内网页登录"),
-                summary: I18n.t("评论、贴纸、云端追更、R-18 账号同步需要网页登录态喵")
+                title: web.state.isUsable ? L10n.accountSignInViaWebAgain : L10n.accountSignInViaInApp,
+                summary: L10n.accountCommentsStampsCloudFollowingAnd
             ) {
                 router.push(.login)
             }
             .preferenceClip(.middle)
 
-            ArrowRow(title: I18n.t("刷新网页登录态"), summary: I18n.t("重新检查 Cookie 是否有效喵")) {
+            ArrowRow(title: L10n.accountRefreshWebLoginState, summary: L10n.accountRecheckWhetherTheCookieIs) {
                 Task { await web.refreshState() }
             }
             .preferenceClip(.last)
@@ -177,7 +177,7 @@ struct AccountScreen: View {
     /// 我的作品：从「我的」资料卡移入账号页，点进去才加载展示；点缩略图进详情。
     @ViewBuilder
     private var worksGroup: some View {
-        SettingsGroup(title: I18n.t("我的作品")) {
+        SettingsGroup(title: L10n.accountMyWorks) {
             if worksLoading {
                 HStack {
                     Spacer(minLength: 0)
@@ -186,7 +186,7 @@ struct AccountScreen: View {
                 }
                 .padding(.vertical, 24)
             } else if works.isEmpty {
-                BasicRow(title: I18n.t("还没有公开的插画作品"))
+                BasicRow(title: L10n.accountNoPublicIllustrationsYet)
                     .preferenceClip(.single)
             } else {
                 ScrollView(.horizontal, showsIndicators: false) {
@@ -228,9 +228,9 @@ struct AccountScreen: View {
             busy = false
             switch result {
             case .success:
-                status = I18n.t("换好了，新凭证收着")
+                status = L10n.accountSwappedNewCredentialInPlace
             case .failure:
-                status = I18n.t("没换成，旧的还能用")
+                status = L10n.accountSwapFailedTheOldOne
             }
         }
     }
@@ -259,8 +259,8 @@ struct TokenScreen: View {
                     SettingsGroup(title: "Refresh Token") {
                         VStack(alignment: .leading, spacing: 12) {
                             Text(export
-                                 ? I18n.t("拿着这枚令牌就能进，别给陌生人，也别粘到可疑的地方喵")
-                                 : I18n.t("把令牌贴进来就行，不用开网页喵"))
+                                 ? L10n.accountThisTokenGetsYouIn
+                                 : L10n.accountJustPasteTheTokenNo)
                                 .font(.system(size: 12))
                                 .foregroundStyle(colors.onSurfaceVariant)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -288,7 +288,7 @@ struct TokenScreen: View {
             .trackScrollOffset { scrollOffset = $0 }
 
             DetailTopBar(
-                title: export ? I18n.t("导出 Token") : I18n.t("使用 Refresh Token 登录"),
+                title: export ? L10n.accountExportToken : L10n.accountSignInWithARefresh,
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() }
@@ -313,14 +313,14 @@ struct TokenScreen: View {
             .textSelection(.enabled)
 
         HStack(spacing: 10) {
-            FlatTextButton(text: visible ? I18n.t("隐藏") : I18n.t("查看"), fullWidth: true) {
+            FlatTextButton(text: visible ? L10n.accountHide : L10n.accountShow, fullWidth: true) {
                 if visible {
                     visible = false
                     text = ""
                 } else {
                     let secret = auth.exportRefreshToken()
                     if secret.isEmpty {
-                        message = I18n.t("令牌不可用，请重新登录")
+                        message = L10n.accountTokenUnavailableSignInAgain
                     } else {
                         text = secret
                         visible = true
@@ -328,13 +328,13 @@ struct TokenScreen: View {
                     }
                 }
             }
-            FlatTextButton(text: I18n.t("复制"), primary: true, fullWidth: true) {
+            FlatTextButton(text: L10n.accountCopy, primary: true, fullWidth: true) {
                 let secret = auth.exportRefreshToken()
                 if secret.isEmpty {
-                    message = I18n.t("令牌不可用，请重新登录")
+                    message = L10n.accountTokenUnavailableSignInAgain
                 } else {
                     UIPasteboard.general.string = secret
-                    message = I18n.t("复制好了，收好别弄丢喵")
+                    message = L10n.accountCopiedPutItSomewhereSafe
                     text = ""
                     visible = false
                 }
@@ -379,7 +379,7 @@ struct TokenScreen: View {
         )
 
         FlatTextButton(
-            text: busy ? I18n.t("登录中…") : I18n.t("登录"),
+            text: busy ? L10n.accountSigningIn : L10n.commonSignIn2,
             primary: true,
             enabled: !busy,
             fullWidth: true
@@ -392,7 +392,7 @@ struct TokenScreen: View {
         guard !busy else { return }
         let input = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !input.isEmpty, !input.contains(where: { $0.isWhitespace }) else {
-            message = I18n.t("请输入完整的 Refresh Token")
+            message = L10n.accountEnterTheCompleteRefreshToken
             return
         }
         busy = true
@@ -408,7 +408,7 @@ struct TokenScreen: View {
                 Haptics.shared.success()
                 router.popToRoot()
             case .failure:
-                message = I18n.t("登录失败，请检查令牌和网络")
+                message = L10n.accountSignInFailedCheckYour
             }
         }
     }

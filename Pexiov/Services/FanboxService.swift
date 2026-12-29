@@ -37,7 +37,7 @@ actor FanboxService {
 
     private func get(_ urlString: String) async throws -> Data {
         guard let url = URL(string: urlString) else {
-            throw FanboxServiceError.message(I18n.t("地址无效"))
+            throw FanboxServiceError.message(L10n.commonInvalidUrl)
         }
         var request = URLRequest(url: url)
         request.setValue(Self.webUserAgent, forHTTPHeaderField: "User-Agent")
@@ -57,12 +57,12 @@ actor FanboxService {
             switch serviceError {
             case .http(let code):
                 switch code {
-                case 400: return I18n.t("FANBOX 上找不到这个内容喵（HTTP 400），检查下 ID 或链接？")
-                case 403: return I18n.t("FANBOX 拦了这次请求喵（HTTP 403），换个代理节点试试？")
-                case 404: return I18n.t("FANBOX 上找不到这个内容喵（HTTP 404）")
-                case 429: return I18n.t("请求太快被 FANBOX 限流了喵（HTTP 429），歇一会儿再来")
-                case 500...599: return I18n.f("FANBOX 那边打喷嚏了喵（HTTP {0}），等会儿再试", String(code))
-                default: return I18n.f("FANBOX 接口没成功喵（HTTP {0}），等会儿再试", String(code))
+                case 400: return L10n.fanboxFanboxCouldNotFindThis
+                case 403: return L10n.fanboxFanboxBlockedThisRequestHttp
+                case 404: return L10n.fanboxFanboxCouldNotFindThis2
+                case 429: return L10n.fanboxFanboxRateLimitedRequestsHttp
+                case 500...599: return L10n.fanboxFanboxSneezedHttpTryAgain(String(code))
+                default: return L10n.fanboxFanboxApiFailedHttpTry(String(code))
                 }
             case .message(let message):
                 return message
@@ -71,21 +71,21 @@ actor FanboxService {
         if let urlError = error as? URLError {
             switch urlError.code {
             case .cannotFindHost, .dnsLookupFailed:
-                return I18n.t("找不到 FANBOX 的地址喵…检查下网络或代理？")
+                return L10n.fanboxCannotFindFanboxAddressCheck
             case .cannotConnectToHost:
-                return I18n.t("连不上 FANBOX 喵，代理是不是没启动？")
+                return L10n.fanboxCannotConnectToFanboxIs
             case .timedOut:
-                return I18n.t("等太久啦喵…代理有点慢，换一个试试？")
+                return L10n.errorConnectionTimedOutTryAnother
             case .secureConnectionFailed, .serverCertificateUntrusted:
-                return I18n.t("握手失败喵，这个节点好像不太行")
+                return L10n.errorHandshakeFailedTryAnotherProxy
             case .networkConnectionLost, .notConnectedToInternet:
-                return I18n.t("网络出小差喵，检查下代理和网络")
+                return L10n.errorNetworkErrorCheckYourProxy
             default:
-                return I18n.t("网络出小差喵，检查下代理和网络")
+                return L10n.errorNetworkErrorCheckYourProxy
             }
         }
         let message = (error as NSError).localizedDescription
-        return message.isEmpty ? I18n.t("出了点小状况喵，待会儿再试试") : message
+        return message.isEmpty ? L10n.errorSomethingWentWrongTryAgain : message
     }
 
     // MARK: - 公开接口
@@ -93,7 +93,7 @@ actor FanboxService {
     func creator(creatorId: String) async throws -> FanboxCreator {
         let data = try await get(FanboxUrls.creator(creatorId))
         guard let creator = FanboxParsers.parseCreator(data) else {
-            throw FanboxServiceError.message(I18n.t("找不到这个 FANBOX 创作者喵"))
+            throw FanboxServiceError.message(L10n.fanboxFanboxCreatorNotFound)
         }
         return creator
     }
@@ -111,7 +111,7 @@ actor FanboxService {
     func searchCreators(query: String, page: Int = 1) async throws -> FanboxCreatorPage {
         let data = try await get(FanboxUrls.searchCreators(query: query, page: page))
         guard let result = FanboxParsers.parseCreatorSearch(data) else {
-            throw FanboxServiceError.message(I18n.t("FANBOX 创作者搜索解析失败喵"))
+            throw FanboxServiceError.message(L10n.fanboxCouldNotParseFanboxCreator)
         }
         return result
     }
@@ -155,18 +155,18 @@ actor FanboxService {
             withPinned: withPinned
         ))
         guard let page = FanboxParsers.parsePostList(data) else {
-            throw FanboxServiceError.message(I18n.t("FANBOX 投稿列表解析失败喵"))
+            throw FanboxServiceError.message(L10n.fanboxCouldNotParseFanboxPost)
         }
         return page
     }
 
     func postsByUrl(_ urlString: String) async throws -> FanboxPostPage {
         guard let safe = FanboxUrls.nextCreatorPage(urlString) else {
-            throw FanboxServiceError.message(I18n.t("FANBOX 投稿列表解析失败喵"))
+            throw FanboxServiceError.message(L10n.fanboxCouldNotParseFanboxPost)
         }
         let data = try await get(safe)
         guard let page = FanboxParsers.parsePostList(data) else {
-            throw FanboxServiceError.message(I18n.t("FANBOX 投稿列表解析失败喵"))
+            throw FanboxServiceError.message(L10n.fanboxCouldNotParseFanboxPost)
         }
         return page
     }
@@ -174,18 +174,18 @@ actor FanboxService {
     func taggedPosts(tag: String, limit: Int = 20) async throws -> FanboxPostPage {
         let data = try await get(FanboxUrls.taggedPosts(tag: tag, limit: limit))
         guard let page = FanboxParsers.parsePostList(data) else {
-            throw FanboxServiceError.message(I18n.t("FANBOX 投稿列表解析失败喵"))
+            throw FanboxServiceError.message(L10n.fanboxCouldNotParseFanboxPost)
         }
         return page
     }
 
     func taggedNext(_ nextUrl: String) async throws -> FanboxPostPage {
         guard let safe = FanboxUrls.nextTagged(nextUrl) else {
-            throw FanboxServiceError.message(I18n.t("FANBOX 投稿列表解析失败喵"))
+            throw FanboxServiceError.message(L10n.fanboxCouldNotParseFanboxPost)
         }
         let data = try await get(safe)
         guard let page = FanboxParsers.parsePostList(data) else {
-            throw FanboxServiceError.message(I18n.t("FANBOX 投稿列表解析失败喵"))
+            throw FanboxServiceError.message(L10n.fanboxCouldNotParseFanboxPost)
         }
         return page
     }
@@ -193,7 +193,7 @@ actor FanboxService {
     func post(postId: String) async throws -> FanboxPostDetail {
         let data = try await get(FanboxUrls.post(postId))
         guard let detail = FanboxParsers.parsePostDetail(data) else {
-            throw FanboxServiceError.message(I18n.t("FANBOX 投稿解析失败喵"))
+            throw FanboxServiceError.message(L10n.fanboxCouldNotParseFanboxPost2)
         }
         return detail
     }

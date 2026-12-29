@@ -28,9 +28,9 @@ final class TranslatedTextModel: ObservableObject {
     }
 
     var label: String {
-        if loading { return I18n.t("翻译中…") }
-        guard hasTranslation else { return I18n.t("翻译") }
-        return showingTranslation ? I18n.t("看原文") : I18n.t("看译文")
+        if loading { return L10n.commonTranslating }
+        guard hasTranslation else { return L10n.commonTranslate }
+        return showingTranslation ? L10n.commonOriginal3 : L10n.commonTranslation
     }
 
     func loadCached() {

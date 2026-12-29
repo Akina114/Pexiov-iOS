@@ -36,12 +36,12 @@ struct CommentRowView: View {
 
             VStack(alignment: .leading, spacing: 5) {
                 HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    Text(comment.userName)
+                    Text(comment.displayName)
                         .font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(colors.onSurface)
                         .lineLimit(1)
                     if let replyTo = comment.replyToName, !replyTo.isEmpty {
-                        Text(I18n.f("回复 @{0}", replyTo))
+                        Text(L10n.commentReplyTo(replyTo))
                             .font(.system(size: 11))
                             .foregroundStyle(colors.primary)
                             .lineLimit(1)
@@ -70,13 +70,13 @@ struct CommentRowView: View {
                 if onReply != nil || canDelete {
                     HStack(spacing: 14) {
                         if let onReply {
-                            Button(I18n.t("回复")) {
+                            Button(L10n.commentReply) {
                                 Haptics.shared.impact(.light)
                                 onReply()
                             }
                         }
                         if canDelete, let onDelete {
-                            Button(deleteDisabled ? I18n.t("删除中…") : I18n.t("删除")) {
+                            Button(deleteDisabled ? L10n.commentDeleting : L10n.commentDelete) {
                                 Haptics.shared.impact(.light)
                                 onDelete()
                             }
@@ -97,7 +97,7 @@ struct CommentRowView: View {
         let size: CGFloat = isReply ? 26 : 34
         ZStack {
             Circle().fill(colors.surfaceVariant)
-            Text(String(comment.userName.prefix(1)))
+            Text(String(comment.displayName.prefix(1)))
                 .font(.system(size: isReply ? 11 : 13, weight: .semibold))
                 .foregroundStyle(colors.onSurfaceVariant)
             if !comment.avatarUrl.isEmpty {

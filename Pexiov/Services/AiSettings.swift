@@ -8,7 +8,10 @@ import PexiovCore
 final class AiSettings: ObservableObject {
     static let shared = AiSettings()
 
-    private let defaults = UserDefaults.standard
+    private let defaults: UserDefaults
+    private let languageSettings: LanguageSettings
+    private var storedTargetLang: String?
+    nonisolated(unsafe) private var languageObserver: NSObjectProtocol?
 
     @Published private(set) var profile = EngineProfile(slot: .primary)
     @Published private(set) var enabled: Bool = false
@@ -19,12 +22,18 @@ final class AiSettings: ObservableObject {
     /// 最近一次保存 API Key 到 Keychain 失败时的用户可见提示。
     @Published private(set) var keychainError: String?
 
-    private init() {
+    init(
+        defaults: UserDefaults = .standard,
+        languageSettings: LanguageSettings = .shared
+    ) {
+        self.defaults = defaults
+        self.languageSettings = languageSettings
         enabled = defaults.bool(forKey: PrefsKeys.aiEnabled)
         profile = loadProfile(EngineSlot.fromId(defaults.string(forKey: PrefsKeys.aiEngine)))
-        let storedTarget = defaults.string(forKey: PrefsKeys.aiTarget) ?? ""
-        let trimmedTarget = storedTarget.trimmingCharacters(in: .whitespacesAndNewlines)
-        targetLang = trimmedTarget.isEmpty ? AIConstants.defaultTargetLang : storedTarget
+        let rawTarget = (defaults.string(forKey: PrefsKeys.aiTarget) ?? "")
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        storedTargetLang = rawTarget.isEmpty ? nil : rawTarget
+        targetLang = storedTargetLang ?? languageSettings.safeResolved.defaultAITargetLang
         if defaults.object(forKey: PrefsKeys.aiNoThinking) != nil {
             noThinking = defaults.bool(forKey: PrefsKeys.aiNoThinking)
         } else {
@@ -32,6 +41,57 @@ final class AiSettings: ObservableObject {
         }
         rules = TranslationRules.normalize(defaults.string(forKey: PrefsKeys.translationRules) ?? "")
         rulesEnabled = defaults.bool(forKey: PrefsKeys.translationRulesEnabled) && !rules.isEmpty
+        languageObserver = NotificationCenter.default.addObserver(
+            forName: LanguageSettings.didChangeNotification,
+            object: languageSettings,
+            queue: nil
+        ) { [weak self] _ in
+            if Thread.isMainThread {
+                MainActor.assumeIsolated {
+                    self?.refreshDefaultTargetLang()
+                }
+            } else {
+                Task { @MainActor [weak self] in
+                    self?.refreshDefaultTargetLang()
+                }
+            }
+        }
+    }
+
+    deinit {
+        if let languageObserver {
+            NotificationCenter.default.removeObserver(languageObserver)
+        }
+    }
+
+    /// 是否已由用户显式持久化过目标语言；为 `false` 时跟随当前应用语言动态更新。
+    var hasExplicitTargetLang: Bool {
+        storedTargetLang != nil
+    }
+
+    private func refreshDefaultTargetLang() {
+        guard storedTargetLang == nil else { return }
+        let next = languageSettings.safeResolved.defaultAITargetLang
+        if targetLang != next {
+            targetLang = next
+        }
+    }
+
+    /// 仅在显式传入 `targetLang` 时更新并持久化；传入 `nil` 保留现状（未显式设置则继续跟随应用语言）。
+    func applyTargetLang(_ targetLang: String?) {
+        if let targetLang {
+            let trimmed = targetLang.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.isEmpty {
+                storedTargetLang = nil
+                defaults.removeObject(forKey: PrefsKeys.aiTarget)
+            } else {
+                storedTargetLang = trimmed
+                defaults.set(trimmed, forKey: PrefsKeys.aiTarget)
+            }
+            self.targetLang = storedTargetLang ?? languageSettings.safeResolved.defaultAITargetLang
+        } else if storedTargetLang == nil {
+            self.targetLang = languageSettings.safeResolved.defaultAITargetLang
+        }
     }
 
     var engineLabel: String { profile.slot.label }
@@ -88,22 +148,20 @@ final class AiSettings: ObservableObject {
                 try KeychainStore.setThrowing(apiKey, forKey: names.keychain)
             } catch {
                 AppLog.storage.error("ai api key keychain write failed: \(String(describing: error), privacy: .public)")
-                keychainError = I18n.t("保存 API Key 失败，请检查钥匙串")
+                keychainError = L10n.settingsFailedToSaveApiKey
                 return
             }
         }
 
         profile = nextProfile
         self.enabled = enabled ?? self.enabled
-        let nextTarget = (targetLang ?? self.targetLang).trimmingCharacters(in: .whitespacesAndNewlines)
-        self.targetLang = nextTarget.isEmpty ? AIConstants.defaultTargetLang : nextTarget
+        applyTargetLang(targetLang)
         self.noThinking = noThinking ?? self.noThinking
 
         defaults.set(slot.id, forKey: PrefsKeys.aiEngine)
         defaults.set(endpoint, forKey: names.endpoint)
         defaults.set(model, forKey: names.model)
         defaults.set(self.enabled, forKey: PrefsKeys.aiEnabled)
-        defaults.set(self.targetLang, forKey: PrefsKeys.aiTarget)
         defaults.set(self.noThinking, forKey: PrefsKeys.aiNoThinking)
     }
 

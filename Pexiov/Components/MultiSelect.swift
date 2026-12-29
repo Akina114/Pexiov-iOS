@@ -98,9 +98,7 @@ struct MultiSelectOutcome: Sendable {
 
     @MainActor
     var summaryText: String {
-        I18n.f(
-            "批量操作完成：成功 {0} 项，跳过 {1} 项，失败 {2} 项",
-            String(describing: success),
+        L10n.commonBatchDoneSucceededSkippedFailed(String(describing: success),
             String(describing: skipped),
             String(describing: failed)
         )
@@ -200,7 +198,7 @@ struct MultiSelectOverlay: View {
 
             HStack(spacing: 8) {
                 floatingTextButton(
-                    title: I18n.t("取消"),
+                    title: L10n.commonCancel,
                     tint: colors.onSurface,
                     enabled: true
                 ) {
@@ -208,14 +206,14 @@ struct MultiSelectOverlay: View {
                 }
 
                 Spacer(minLength: 0)
-                Text(I18n.f("已选 {0} 项", String(describing: state.selectedIds.count)))
+                Text(L10n.commonSelected(String(describing: state.selectedIds.count)))
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(colors.onSurface)
                     .lineLimit(1)
                 Spacer(minLength: 0)
 
                 floatingTextButton(
-                    title: allSelected ? I18n.t("取消全选") : I18n.t("全选"),
+                    title: allSelected ? L10n.commonDeselectAll : L10n.commonSelectAll,
                     tint: colors.primary,
                     enabled: !allItems.isEmpty && !processing
                 ) {
@@ -226,8 +224,8 @@ struct MultiSelectOverlay: View {
             HStack(spacing: 10) {
                 floatingActionButton(
                     title: processing
-                        ? I18n.t("处理中…")
-                        : I18n.f("{0} · {1}", favoriteTitle, String(describing: state.selectedIds.count)),
+                        ? L10n.commonWorking
+                        : L10n.commonLabel(favoriteTitle, String(describing: state.selectedIds.count)),
                     icon: "heart.fill",
                     tint: colors.primary,
                     enabled: !disabled
@@ -236,8 +234,8 @@ struct MultiSelectOverlay: View {
                 }
                 floatingActionButton(
                     title: processing
-                        ? I18n.t("处理中…")
-                        : I18n.f("下载 · {0}", String(describing: state.selectedIds.count)),
+                        ? L10n.commonWorking
+                        : L10n.commonDownload(String(describing: state.selectedIds.count)),
                     icon: "arrow.down.circle.fill",
                     tint: colors.onSurface,
                     enabled: !disabled

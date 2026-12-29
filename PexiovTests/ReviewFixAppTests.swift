@@ -1,4 +1,5 @@
 import XCTest
+import PexiovCore
 @testable import Pexiov
 
 final class ReviewFixAppTests: XCTestCase {
@@ -118,5 +119,98 @@ final class ReviewFixAppTests: XCTestCase {
         let unprocessable = PixivWebSession.webFailureMessage(code: 422, message: "")
         XCTAssertFalse(unprocessable.1)
         XCTAssertNotEqual(unprocessable.0, "BAD")
+    }
+
+    @MainActor
+    func testAiSettingsTargetLangFollowsLanguageUntilExplicitlySet() {
+        let suite = "AiSettingsTargetLangTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let langSettings = LanguageSettings(defaults: defaults)
+        langSettings.setLanguage(.zhHans)
+
+        let ai = AiSettings(defaults: defaults, languageSettings: langSettings)
+        XCTAssertFalse(ai.hasExplicitTargetLang)
+        XCTAssertEqual(ai.targetLang, "简体中文")
+
+        // 未显式选择时，应用内切语言应实时更新默认目标语言，且不写入 aiTarget
+        langSettings.setLanguage(.en)
+        XCTAssertEqual(ai.targetLang, "English")
+        XCTAssertNil(defaults.string(forKey: PrefsKeys.aiTarget))
+
+        // 保存其他配置（传入 targetLang: nil）不应固化默认目标语言
+        ai.applyTargetLang(nil)
+        XCTAssertFalse(ai.hasExplicitTargetLang)
+        XCTAssertNil(defaults.string(forKey: PrefsKeys.aiTarget))
+        langSettings.setLanguage(.ja)
+        XCTAssertEqual(ai.targetLang, "日本語")
+
+        // 显式选择后应持久化，且不再随应用语言变化
+        ai.applyTargetLang("English")
+        XCTAssertTrue(ai.hasExplicitTargetLang)
+        XCTAssertEqual(defaults.string(forKey: PrefsKeys.aiTarget), "English")
+        langSettings.setLanguage(.zhHant)
+        XCTAssertEqual(ai.targetLang, "English")
+
+        // 清空显式覆盖后恢复跟随应用语言
+        ai.applyTargetLang("")
+        XCTAssertFalse(ai.hasExplicitTargetLang)
+        XCTAssertNil(defaults.string(forKey: PrefsKeys.aiTarget))
+        XCTAssertEqual(ai.targetLang, "繁體中文")
+    }
+
+    func testCommentsServiceStampCacheIsolatesByLanguage() async throws {
+        let suite = "CommentsStampCacheTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+
+        let langSettings = LanguageSettings(defaults: defaults)
+        await MainActor.run { langSettings.setLanguage(.zhHans) }
+
+        actor FetchCounter {
+            var calls = 0
+            func next(lang: ResolvedLanguage) -> String {
+                calls += 1
+                let label = "stamps-\(lang.rawValue)-\(calls)"
+                return #"{"body":{"user_status":{"stamp_series":[{"slug":"basic","name":"\#(label)","stamps":["101"]}]}}}"#
+            }
+        }
+        let counter = FetchCounter()
+        let service = CommentsService(
+            languageSettings: langSettings,
+            currentUid: { 42 },
+            fetchStampBody: {
+                await counter.next(lang: langSettings.currentResolved)
+            }
+        )
+
+        // 首次加载与同语言命中缓存
+        let zh1 = try await service.stampSeries()
+        let zh2 = try await service.stampSeries()
+        XCTAssertEqual(zh1.first?.name, "stamps-zh-Hans-1")
+        XCTAssertEqual(zh2.first?.name, "stamps-zh-Hans-1")
+        let callsAfterZh = await counter.calls
+        XCTAssertEqual(callsAfterZh, 1)
+
+        // 切语言后必须未命中旧语言缓存，重新拉取新语言贴纸分组名
+        await MainActor.run { langSettings.setLanguage(.en) }
+        let en1 = try await service.stampSeries()
+        XCTAssertEqual(en1.first?.name, "stamps-en-2")
+        let callsAfterEn = await counter.calls
+        XCTAssertEqual(callsAfterEn, 2)
+
+        // 切回原语言仍命中原语言分桶缓存
+        await MainActor.run { langSettings.setLanguage(.zhHans) }
+        let zh3 = try await service.stampSeries()
+        XCTAssertEqual(zh3.first?.name, "stamps-zh-Hans-1")
+        let callsAfterSwitchBack = await counter.calls
+        XCTAssertEqual(callsAfterSwitchBack, 2)
+
+        // force 刷新跳过缓存
+        let zhForced = try await service.stampSeries(force: true)
+        XCTAssertEqual(zhForced.first?.name, "stamps-zh-Hans-3")
+        let callsAfterForce = await counter.calls
+        XCTAssertEqual(callsAfterForce, 3)
     }
 }

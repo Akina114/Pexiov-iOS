@@ -152,7 +152,7 @@ struct MainTopBar: View {
                     HStack {
                         Spacer()
                         if showSearch {
-                            GlassIconButton(systemName: "magnifyingglass", label: I18n.t("搜索"), size: 40, iconSize: 19, action: onSearch)
+                            GlassIconButton(systemName: "magnifyingglass", label: L10n.commonSearch, size: 40, iconSize: 19, action: onSearch)
                         }
                     }
                 }
@@ -196,7 +196,7 @@ struct WideTopBar: View {
         }
         .overlay(alignment: .trailing) {
             if showSearch {
-                GlassIconButton(systemName: "magnifyingglass", label: I18n.t("搜索"), size: 40, iconSize: 19, action: onSearch)
+                GlassIconButton(systemName: "magnifyingglass", label: L10n.commonSearch, size: 40, iconSize: 19, action: onSearch)
                     .padding(.trailing, 24)
             }
         }
@@ -227,7 +227,7 @@ struct DetailTopBar: View {
             VStack(spacing: 0) {
                 HStack(spacing: 8) {
                     if let onBack {
-                        GlassIconButton(systemName: "chevron.left", label: I18n.t("返回"), size: 40, iconSize: 20, iconOffset: CGSize(width: -1.5, height: 0)) {
+                        GlassIconButton(systemName: "chevron.left", label: L10n.commonBack, size: 40, iconSize: 20, iconOffset: CGSize(width: -1.5, height: 0)) {
                             onBack()
                         }
                     } else {

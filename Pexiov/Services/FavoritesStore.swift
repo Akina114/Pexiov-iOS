@@ -123,7 +123,7 @@ final class FavoritesStore: ObservableObject {
         let owner = currentOwner
         resetAccount(owner)
         if syncing(illust.id) {
-            notify(I18n.t("这幅作品正在同步喵"))
+            notify(L10n.favoriteThisWorkIsSyncing)
             return
         }
         if contains(illust.id) {
@@ -204,9 +204,9 @@ final class FavoritesStore: ObservableObject {
                 self.revision += 1
             }
             if failed > 0 {
-                self.notify(I18n.f("有 {0} 个本地星标同步失败，稍后会再试", String(describing: failed)))
+                self.notify(L10n.favoriteLocalFavoritesFailedToSync(failed))
             } else if synced > 0 {
-                self.notify(I18n.f("已同步 {0} 个本地星标到 pixiv", String(describing: synced)))
+                self.notify(L10n.favoriteSyncedLocalFavoritesToPixiv(String(describing: synced)))
             }
         }
     }
@@ -243,20 +243,20 @@ final class FavoritesStore: ObservableObject {
                         self.pendingLocalUpload.remove(id)
                         self.persistPending()
                         self.rememberUnconfirmed(self.unconfirmed.subtracting([key]))
-                        self.notify(I18n.t("已存到本地和 pixiv 私密收藏"))
+                        self.notify(L10n.favoriteSavedLocallyAndPrivatelyOn)
                     }
                 } else if owner == self.currentOwner {
                     self.addCloudKnown(owner: owner, id: id)
                     self.pendingLocalUpload.remove(id)
                     self.persistPending()
                     self.rememberUnconfirmed(self.unconfirmed.subtracting([key]))
-                    self.notify(I18n.t("已存到本地，原收藏和标签不变"))
+                    self.notify(L10n.favoriteSavedLocallyYourExistingBookmark)
                 }
             } catch is CancellationError {
                 // 切换账号或退出登录时取消，提示与状态已由 resetAccount 清理。
             } catch {
                 if owner == self.currentOwner, self.contains(id) {
-                    self.notify(I18n.t("已存到本地，pixiv 同步未确认，可在本地星标重试"))
+                    self.notify(L10n.favoriteSavedLocallyPixivSyncUnconfirmed)
                 }
             }
             // 只有仍归属当前任务的条目才清理，防止切号后旧任务误删同 ID 新任务的跟踪状态。
@@ -296,7 +296,7 @@ final class FavoritesStore: ObservableObject {
             } catch is CancellationError {
             } catch {
                 if owner == self.currentOwner {
-                    self.notify(I18n.t("同步失败，已保留原有收藏"))
+                    self.notify(L10n.settingsSyncFailedExistingBookmarksWere)
                 }
             }
             if self.pendingTaskTokens[id] == taskToken {
@@ -306,7 +306,7 @@ final class FavoritesStore: ObservableObject {
                 if removed, owner == self.currentOwner {
                     self.rememberUnconfirmed(self.unconfirmed.subtracting([key]))
                     self.removeLocal(owner: owner, id: id)
-                    self.notify(I18n.t("已取消收藏"))
+                    self.notify(L10n.favoriteRemovedFromFavorites)
                     self.accountRevision += 1
                 }
                 self.revision += 1
@@ -359,7 +359,7 @@ final class FavoritesStore: ObservableObject {
         let owner = currentOwner
         resetAccount(owner)
         if owner <= 0 {
-            notify(I18n.t("登录后，长按就能选公开或私密喵"))
+            notify(L10n.favoriteSignInThenHoldThe)
             return
         }
         if editor == nil {
@@ -375,7 +375,7 @@ final class FavoritesStore: ObservableObject {
         if let task = pendingTasks[edit.work.id] {
             await task.value
         }
-        guard editor?.id == edit.id else { throw PixivError.message(I18n.t("收藏编辑已关闭")) }
+        guard editor?.id == edit.id else { throw PixivError.message(L10n.favoriteBookmarkEditingClosed) }
         try checkOwner(edit.owner)
         let result = try await self.fetchBookmarkDetail(account: edit.owner, id: edit.work.id)
         try record(edit, saved: result.saved)
@@ -383,7 +383,7 @@ final class FavoritesStore: ObservableObject {
     }
 
     func submit(_ edit: BookmarkEdit, original: BookmarkSelection?, target: BookmarkSelection?) async throws {
-        guard editor?.id == edit.id else { throw PixivError.message(I18n.t("收藏编辑已关闭")) }
+        guard editor?.id == edit.id else { throw PixivError.message(L10n.favoriteBookmarkEditingClosed) }
         do {
             try await self.applyBookmarkChange(
                 account: edit.owner,
@@ -411,13 +411,13 @@ final class FavoritesStore: ObservableObject {
 
     private func checkOwner(_ account: Int64) throws {
         guard account > 0, account == currentOwner else {
-            throw PixivError.message(I18n.t("账号已切换或已退出登录"))
+            throw PixivError.message(L10n.commonAccountChangedOrSignedOut)
         }
     }
 
     private func record(_ edit: BookmarkEdit, saved: BookmarkSelection?) throws {
         try checkOwner(edit.owner)
-        guard editor?.id == edit.id else { throw PixivError.message(I18n.t("收藏编辑已关闭")) }
+        guard editor?.id == edit.id else { throw PixivError.message(L10n.favoriteBookmarkEditingClosed) }
         resetAccount(edit.owner)
         if let saved {
             addCloudKnown(owner: edit.owner, id: edit.work.id)
@@ -508,13 +508,13 @@ final class FavoritesStore: ObservableObject {
 
     /// 仅下拉公开收藏。分页失败、切号、并行编辑或取消时都不发布部分结果。返回本次读取到的去重作品数。
     func syncPublic() async -> Result<Int, Error> {
-        guard !syncInProgress else { return .failure(PixivError.message(I18n.t("正在同步收藏"))) }
+        guard !syncInProgress else { return .failure(PixivError.message(L10n.favoriteSyncingBookmarks)) }
         syncInProgress = true
         defer { syncInProgress = false }
         let owner = currentOwner
-        guard owner > 0 else { return .failure(PixivError.message(I18n.t("请先登录 pixiv"))) }
-        guard editor == nil else { return .failure(PixivError.message(I18n.t("请先关闭收藏编辑"))) }
-        guard pendingTasks.isEmpty else { return .failure(PixivError.message(I18n.t("有收藏正在同步，稍后再试"))) }
+        guard owner > 0 else { return .failure(PixivError.message(L10n.commonSignInToPixivFirst)) }
+        guard editor == nil else { return .failure(PixivError.message(L10n.favoriteCloseBookmarkEditingFirst)) }
+        guard pendingTasks.isEmpty else { return .failure(PixivError.message(L10n.favoriteABookmarkSyncIsIn)) }
         let version = revision
         let before = copies
         let query = BookmarkQuery(owner: owner, visibility: .public)
@@ -532,13 +532,13 @@ final class FavoritesStore: ObservableObject {
                 }
                 guard let next = page.next else { break }
                 guard seen.insert(next).inserted else {
-                    throw PixivError.message(I18n.t("收藏分页游标重复"))
+                    throw PixivError.message(L10n.favoriteDuplicateBookmarkPaginationCursor)
                 }
                 cursor = next
             }
             try Task.checkCancellation()
             guard owner == currentOwner, version == revision, editor == nil, before == copies else {
-                return .failure(PixivError.message(I18n.t("收藏状态已变化，请重试")))
+                return .failure(PixivError.message(L10n.favoriteBookmarkStatusChangedTryAgain))
             }
             let works = order.compactMap { unique[$0] }
             var updated = copies
@@ -565,13 +565,13 @@ final class FavoritesStore: ObservableObject {
 
     /// 仅下拉私密收藏（全量分页）。失败/切号/并行编辑/取消时不发布部分结果。
     func syncPrivate() async -> Result<Int, Error> {
-        guard !syncInProgress else { return .failure(PixivError.message(I18n.t("正在同步收藏"))) }
+        guard !syncInProgress else { return .failure(PixivError.message(L10n.favoriteSyncingBookmarks)) }
         syncInProgress = true
         defer { syncInProgress = false }
         let owner = currentOwner
-        guard owner > 0 else { return .failure(PixivError.message(I18n.t("请先登录 pixiv"))) }
-        guard editor == nil else { return .failure(PixivError.message(I18n.t("请先关闭收藏编辑"))) }
-        guard pendingTasks.isEmpty else { return .failure(PixivError.message(I18n.t("有收藏正在同步，稍后再试"))) }
+        guard owner > 0 else { return .failure(PixivError.message(L10n.commonSignInToPixivFirst)) }
+        guard editor == nil else { return .failure(PixivError.message(L10n.favoriteCloseBookmarkEditingFirst)) }
+        guard pendingTasks.isEmpty else { return .failure(PixivError.message(L10n.favoriteABookmarkSyncIsIn)) }
         let version = revision
         let before = privateCopies
         let query = BookmarkQuery(owner: owner, visibility: .private)
@@ -589,13 +589,13 @@ final class FavoritesStore: ObservableObject {
                 }
                 guard let next = page.next else { break }
                 guard seen.insert(next).inserted else {
-                    throw PixivError.message(I18n.t("收藏分页游标重复"))
+                    throw PixivError.message(L10n.favoriteDuplicateBookmarkPaginationCursor)
                 }
                 cursor = next
             }
             try Task.checkCancellation()
             guard owner == currentOwner, version == revision, editor == nil, before == privateCopies else {
-                return .failure(PixivError.message(I18n.t("收藏状态已变化，请重试")))
+                return .failure(PixivError.message(L10n.favoriteBookmarkStatusChangedTryAgain))
             }
             let works = order.compactMap { unique[$0] }
             var updated = privateCopies
@@ -633,7 +633,7 @@ final class FavoritesStore: ObservableObject {
             AppLog.storage.error("favorites snapshot load: \(error, privacy: .public)")
         }
         if !result.errors.isEmpty {
-            persistenceError = I18n.t("部分收藏数据读取失败，已尽量恢复")
+            persistenceError = L10n.favoriteSomeFavoritesDataCouldNot
         }
         device = result.device
         copies = result.copies
@@ -703,7 +703,7 @@ final class FavoritesStore: ObservableObject {
             } catch {
                 AppLog.storage.error("favorites snapshot write failed file=\(name.rawValue, privacy: .public): \(error.localizedDescription, privacy: .public)")
                 Task { @MainActor [weak self] in
-                    self?.persistenceError = I18n.t("收藏数据保存失败，请检查剩余空间")
+                    self?.persistenceError = L10n.favoriteFailedToSaveFavoritesData
                 }
             }
         }
@@ -711,7 +711,7 @@ final class FavoritesStore: ObservableObject {
 
     private func reportPersistenceFailure(_ error: Error, fileName: String) {
         AppLog.storage.error("favorites snapshot encode failed file=\(fileName, privacy: .public): \(error.localizedDescription, privacy: .public)")
-        persistenceError = I18n.t("收藏数据保存失败，请检查剩余空间")
+        persistenceError = L10n.favoriteFailedToSaveFavoritesData
     }
 
     private func rememberUnconfirmed(_ next: Set<String>) {

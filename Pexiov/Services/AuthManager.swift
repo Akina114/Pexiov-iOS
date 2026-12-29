@@ -63,7 +63,7 @@ final class AuthManager: ObservableObject {
     func login() async -> Result<Void, Error> {
         let urlString = buildLoginUrl()
         guard let url = URL(string: urlString) else {
-            return .failure(PixivError.message(I18n.t("登录地址无效")))
+            return .failure(PixivError.message(L10n.authInvalidSignInUrl))
         }
         let callback: URL?
         do {
@@ -72,7 +72,7 @@ final class AuthManager: ObservableObject {
             return .failure(error)
         }
         guard let callback, let code = AuthCore.extractCode(from: callback) else {
-            return .failure(PixivError.message(I18n.t("登录失败，请重试")))
+            return .failure(PixivError.message(L10n.authSignInFailedPleaseTry))
         }
         return await exchangeCode(code)
     }
@@ -86,7 +86,7 @@ final class AuthManager: ObservableObject {
             ) { callbackURL, error in
                 if let error {
                     if let asError = error as? ASWebAuthenticationSessionError, asError.code == .canceledLogin {
-                        continuation.resume(throwing: PixivError.message(I18n.t("已取消登录")))
+                        continuation.resume(throwing: PixivError.message(L10n.authSignInCanceled))
                     } else {
                         continuation.resume(throwing: error)
                     }
@@ -98,7 +98,7 @@ final class AuthManager: ObservableObject {
             session.prefersEphemeralWebBrowserSession = false
             self.webAuthSession = session
             if !session.start() {
-                continuation.resume(throwing: PixivError.message(I18n.t("无法打开登录页")))
+                continuation.resume(throwing: PixivError.message(L10n.authCouldnTOpenSignIn))
             }
         }
     }
@@ -111,7 +111,7 @@ final class AuthManager: ObservableObject {
             let token = try await postToken(form: form)
             guard epoch == authEpoch else {
                 AppLog.auth.info("discarded stale exchangeCode result")
-                return .failure(PixivError.message(I18n.t("登录状态已变化，请重试")))
+                return .failure(PixivError.message(L10n.authSignInStateChangedPlease))
             }
             try storeToken(token, method: "web")
             return .success(())
@@ -131,7 +131,7 @@ final class AuthManager: ObservableObject {
         }
         var request = URLRequest(url: url)
         request.setValue(AuthCore.appUA, forHTTPHeaderField: "User-Agent")
-        request.setValue("zh-CN", forHTTPHeaderField: "Accept-Language")
+        request.setValue(AppHTTP.acceptLanguage, forHTTPHeaderField: "Accept-Language")
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         do {
             let (data, response) = try await AppHTTP.session.data(for: request)
@@ -206,14 +206,14 @@ final class AuthManager: ObservableObject {
     func loginWithRefreshToken(_ raw: String) async -> Result<Void, Error> {
         let cleaned = raw.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !cleaned.isEmpty, !cleaned.contains(where: { $0.isWhitespace }) else {
-            return .failure(PixivError.message(I18n.t("请输入完整的 Refresh Token")))
+            return .failure(PixivError.message(L10n.accountEnterTheCompleteRefreshToken))
         }
         let epoch = beginNewAuthSession()
         do {
             let token = try await postToken(form: AuthCore.refreshForm(refreshToken: cleaned))
             guard epoch == authEpoch else {
                 AppLog.auth.info("discarded stale refresh-token login result")
-                return .failure(PixivError.message(I18n.t("登录状态已变化，请重试")))
+                return .failure(PixivError.message(L10n.authSignInStateChangedPlease))
             }
             try storeToken(token, method: "token")
             return .success(())
@@ -225,13 +225,13 @@ final class AuthManager: ObservableObject {
 
     /// 主动换一枚新凭证（会轮换 refresh token）；失败时旧令牌仍可用。
     func refreshAccount() async -> Result<Void, Error> {
-        guard isLoggedIn else { return .failure(PixivError.message(I18n.t("未登录"))) }
+        guard isLoggedIn else { return .failure(PixivError.message(L10n.commonNotSignedIn)) }
         let epoch = authEpoch
         if let task = refreshTask {
             // 复用已有的在途续期，避免 refresh_token 被连续轮换两次。
             let pending = await task.value
             guard isLoggedIn, epoch == authEpoch else {
-                return .failure(PixivError.message(I18n.t("账号已退出登录")))
+                return .failure(PixivError.message(L10n.authSignedOut))
             }
             switch pending {
             case .success: return .success(())
@@ -240,7 +240,7 @@ final class AuthManager: ObservableObject {
         }
         let refresh = KeychainStore.string(forKey: PrefsKeys.kcRefreshToken) ?? ""
         guard !refresh.isEmpty else {
-            return .failure(PixivError.message(I18n.t("令牌不可用，请重新登录")))
+            return .failure(PixivError.message(L10n.accountTokenUnavailableSignInAgain))
         }
         let (taskID, task) = makeRefreshTask(refresh: refresh, epoch: epoch, requireLoggedIn: true)
         refreshTask = task
@@ -251,7 +251,7 @@ final class AuthManager: ObservableObject {
             refreshTaskID = nil
         }
         guard isLoggedIn, epoch == authEpoch else {
-            return .failure(PixivError.message(I18n.t("账号已退出登录")))
+            return .failure(PixivError.message(L10n.authSignedOut))
         }
         switch result {
         case .success: return .success(())
@@ -298,7 +298,7 @@ final class AuthManager: ObservableObject {
     private func postToken(form: [String: String]) async throws -> AuthToken {
         if let tokenPoster { return try await tokenPoster(form) }
         guard let url = URL(string: AuthCore.tokenUrl) else {
-            throw PixivError.message(I18n.t("登录地址无效"))
+            throw PixivError.message(L10n.authInvalidSignInUrl)
         }
         let time = AuthCore.clientTime()
         let hash = AuthCore.clientHash(time: time)
@@ -316,7 +316,7 @@ final class AuthManager: ObservableObject {
         let code = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200..<300).contains(code) else {
             let text = String(data: data, encoding: .utf8) ?? ""
-            throw PixivError.message(I18n.f("登录失败 HTTP {0}: {1}", String(describing: code), String(describing: String(text.prefix(200)))))
+            throw PixivError.message(L10n.authSignInFailedHttp(String(describing: code), String(describing: String(text.prefix(200)))))
         }
         return try AuthCore.parseTokenResponse(data)
     }
@@ -356,10 +356,10 @@ final class AuthManager: ObservableObject {
             restoreKeychain(PrefsKeys.kcExpiresAt, previousExpires)
             if case KeychainStore.KeychainError.osStatus(let status) = error {
                 AppLog.auth.error("token keychain write failed status=\(status, privacy: .public)")
-                throw PixivError.message(I18n.f("无法保存登录凭据（钥匙串错误 {0}）", String(describing: status)))
+                throw PixivError.message(L10n.authCouldNotSaveSignIn2(String(describing: status)))
             }
             AppLog.auth.error("token keychain write failed")
-            throw PixivError.message(I18n.t("无法保存登录凭据"))
+            throw PixivError.message(L10n.authCouldNotSaveSignIn)
         }
         if accountChanged {
             // 账号变化时立即清掉上一账号的网页登录态（内存 Cookie / Keychain / CSRF / 共享 CookieJar）。
@@ -446,7 +446,7 @@ final class AuthManager: ObservableObject {
                 guard self.refreshStillValid(epoch: epoch, refresh: refresh),
                       !requireLoggedIn || self.isLoggedIn else {
                     AppLog.auth.info("discarded stale token refresh result")
-                    return .failure(PixivError.message(I18n.t("账号已退出或切换")))
+                    return .failure(PixivError.message(L10n.authAccountSignedOutOrSwitched))
                 }
                 do {
                     try self.storeToken(token)

@@ -63,7 +63,7 @@ struct DetailScreen: View {
     }
 
     private var barTitle: String {
-        shortenForTopBar(detail.title.isEmpty ? I18n.t("作品") : detail.title)
+        shortenForTopBar(detail.title.isEmpty ? L10n.detailArtwork : detail.title)
     }
 
     private var isMuted: Bool {
@@ -96,11 +96,11 @@ struct DetailScreen: View {
         if !title.isEmpty { lines.append(title) }
         let artist = detail.userName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !artist.isEmpty {
-            var line = "\(I18n.t("画师"))：\(artist)"
-            if detail.userId > 0 { line += "（UID \(detail.userId)）" }
+            var line = L10n.detailArtist(artist)
+            if detail.userId > 0 { line += L10n.detailUid(detail.userId) }
             lines.append(line)
         }
-        lines.append("PID：\(detail.id)")
+        lines.append(L10n.detailPid(detail.id))
         lines.append(worksUrl)
         return lines.joined(separator: "\n")
     }
@@ -110,7 +110,7 @@ struct DetailScreen: View {
         var parts: [String] = [detail.typeLabel, "\(detail.width)×\(detail.height)"]
         if !detail.createDateLabel.isEmpty { parts.append(detail.createDateLabel) }
         if let rating = detail.ratingLabel { parts.append(rating) }
-        if detail.aiType == 2 { parts.append(I18n.t("AI 生成")) }
+        if detail.aiType == 2 { parts.append(L10n.detailAiGenerated) }
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
@@ -120,15 +120,15 @@ struct DetailScreen: View {
 
     private var saveAllLabel: String {
         if saving {
-            return saveResult ?? I18n.t("保存中…")
+            return saveResult ?? L10n.detailSaving2
         }
         if detail.isUgoira {
-            return I18n.t("保存封面")
+            return L10n.detailSaveCover
         }
         if detail.pageCount > 1 {
-            return I18n.f("保存全部 · 共 {0} 页", String(describing: detail.pageCount))
+            return L10n.detailSaveAllPages(detail.pageCount)
         }
-        return I18n.t("保存原图到相册")
+        return L10n.detailSaveOriginalToPhotos
     }
 
     private var shownRelated: [Illust] {
@@ -190,7 +190,7 @@ struct DetailScreen: View {
 
                             if detail.pageCount > 1 {
                                 FlatTextButton(
-                                    text: I18n.f("开始阅读 · 共 {0} 页", String(describing: detail.pageCount)),
+                                    text: L10n.detailStartReadingPages(detail.pageCount),
                                     primary: true,
                                     fullWidth: true
                                 ) {
@@ -339,7 +339,7 @@ struct DetailScreen: View {
 
     private var topTrailing: some View {
         HStack(spacing: 8) {
-            GlassIconButton(systemName: "magnifyingglass", label: I18n.t("搜索")) {
+            GlassIconButton(systemName: "magnifyingglass", label: L10n.commonSearch) {
                 Haptics.shared.impact(.light)
                 router.push(.search)
             }
@@ -347,7 +347,7 @@ struct DetailScreen: View {
                 Button {
                     favorites.edit(detail)
                 } label: {
-                    Label(I18n.t("收藏与标签…"), systemImage: "heart.text.square")
+                    Label(L10n.detailBookmarkTags, systemImage: "heart.text.square")
                 }
                 Divider()
                 Button {
@@ -355,13 +355,13 @@ struct DetailScreen: View {
                         mute(entry, leave: true)
                     }
                 } label: {
-                    Label(I18n.t("屏蔽此作品"), systemImage: "eye.slash")
+                    Label(L10n.detailMuteThisArtwork, systemImage: "eye.slash")
                 }
                 if let entry = MuteEntry.user(id: detail.userId, name: detail.userName) {
                     Button {
                         mute(entry, leave: false)
                     } label: {
-                        Label(I18n.t("屏蔽画师"), systemImage: "person.crop.circle.badge.xmark")
+                        Label(L10n.commonMuteArtist, systemImage: "person.crop.circle.badge.xmark")
                     }
                 }
                 if !detail.tags.isEmpty {
@@ -372,7 +372,7 @@ struct DetailScreen: View {
                                 mute(entry, leave: false)
                             }
                         } label: {
-                            Text(I18n.f("屏蔽标签 #{0}", String(describing: tag)))
+                            Text(L10n.detailMuteTag(String(describing: tag)))
                         }
                     }
                 }
@@ -386,7 +386,7 @@ struct DetailScreen: View {
             .pexiovGlass(Circle())
             GlassIconButton(
                 systemName: starred ? "heart.fill" : "heart",
-                label: starred ? I18n.t("取消星标") : I18n.t("加星标"),
+                label: starred ? L10n.commonRemoveFromLocalFavorites : L10n.commonAddToLocalFavorites,
                 onLongPress: { favorites.edit(detail) }
             ) {
                 toggleStar()
@@ -396,10 +396,10 @@ struct DetailScreen: View {
 
     private func bottomBar(proxy: ScrollViewProxy) -> some View {
         HStack(spacing: 10) {
-            GlassIconButton(systemName: "arrow.down.to.line", label: I18n.t("下载")) {
+            GlassIconButton(systemName: "arrow.down.to.line", label: L10n.detailDownload) {
                 showDownloadDialog = true
             }
-            GlassIconButton(systemName: "safari", label: I18n.t("在浏览器打开")) {
+            GlassIconButton(systemName: "safari", label: L10n.commonOpenInBrowser) {
                 if let url = URL(string: worksUrl) {
                     WebBrowserPolicy.openExternal(url)
                 }
@@ -413,9 +413,9 @@ struct DetailScreen: View {
             }
             .buttonStyle(.plain)
             .pexiovGlass(Circle())
-            .accessibilityLabel(I18n.t("分享"))
+            .accessibilityLabel(L10n.commonShare)
             FlatTextButton(
-                text: isScrolled ? I18n.t("回到顶部") : (detail.isUgoira ? I18n.t("查看封面") : I18n.t("查看大图")),
+                text: isScrolled ? L10n.detailBackToTop : (detail.isUgoira ? L10n.detailViewCover : L10n.detailViewFullImage),
                 primary: true,
                 fullWidth: true
             ) {
@@ -453,7 +453,7 @@ struct DetailScreen: View {
             Image(systemName: "eye.slash")
                 .font(.system(size: 34, weight: .regular))
                 .foregroundStyle(colors.onSurfaceVariant)
-            Text(I18n.t("此作品已被屏蔽"))
+            Text(L10n.detailThisWorkIsMuted)
                 .font(.system(size: 15, weight: .medium))
                 .foregroundStyle(colors.onSurface)
             if !mutedEntries.isEmpty {
@@ -470,7 +470,7 @@ struct DetailScreen: View {
                                     .foregroundStyle(colors.onSurface)
                                     .lineLimit(1)
                                 Spacer(minLength: 0)
-                                FlatTextButton(text: I18n.t("解除")) {
+                                FlatTextButton(text: L10n.commonUnmute) {
                                     Haptics.shared.impact(.light)
                                     withAnimation(.easeOut(duration: 0.18)) {
                                         mutes.setMuted(entry, false)
@@ -490,7 +490,7 @@ struct DetailScreen: View {
                 }
                 .padding(.horizontal, 24)
             }
-            FlatTextButton(text: I18n.t("返回"), primary: true) {
+            FlatTextButton(text: L10n.commonBack, primary: true) {
                 router.pop()
             }
             .padding(.top, 4)
@@ -522,29 +522,29 @@ struct DetailScreen: View {
         let total = max(detail.pageCount, 1)
         let current = currentPage
         return OverlayDialog(
-            title: I18n.t("下载到应用"),
+            title: L10n.detailDownloadToApp,
             summary: detail.isUgoira
-                ? I18n.t("动图可以保存为 GIF，也可以只保存静态封面喵")
+                ? L10n.detailUgoiraCanBeSavedAs
                 : (detail.title.isEmpty ? "PID \(detail.id)" : detail.title)
         ) {
             VStack(spacing: 8) {
                 if detail.isUgoira {
                     FlatTextButton(
-                        text: gifSaving ? I18n.t("正在生成 GIF…") : I18n.t("保存动图 GIF"),
+                        text: gifSaving ? L10n.detailGeneratingGif : L10n.detailSaveAnimatedGif,
                         primary: true,
                         enabled: !gifSaving,
                         fullWidth: true
                     ) {
                         saveUgoiraGif()
                     }
-                    FlatTextButton(text: I18n.t("保存封面"), fullWidth: true) {
+                    FlatTextButton(text: L10n.detailSaveCover, fullWidth: true) {
                         enqueueDownload(indices: [current])
                     }
                 } else {
                     FlatTextButton(
                         text: total > 1
-                            ? I18n.f("下载当前页 · {0} / {1}", String(describing: current + 1), String(describing: total))
-                            : I18n.t("下载原图"),
+                            ? L10n.detailDownloadCurrentPage(String(describing: current + 1), String(describing: total))
+                            : L10n.detailDownloadOriginal,
                         primary: true,
                         fullWidth: true
                     ) {
@@ -552,15 +552,15 @@ struct DetailScreen: View {
                     }
                 }
                 if total > 1 {
-                    FlatTextButton(text: I18n.f("下载全部 · {0} 页", String(describing: total)), fullWidth: true) {
+                    FlatTextButton(text: L10n.detailDownloadAllPages(total), fullWidth: true) {
                         enqueueDownload(indices: Array(0..<total))
                     }
                 }
                 HStack(spacing: 10) {
-                    FlatTextButton(text: I18n.t("取消"), fullWidth: true) {
+                    FlatTextButton(text: L10n.commonCancel, fullWidth: true) {
                         showDownloadDialog = false
                     }
-                    FlatTextButton(text: I18n.t("下载队列"), fullWidth: true) {
+                    FlatTextButton(text: L10n.commonDownloadQueue, fullWidth: true) {
                         showDownloadDialog = false
                         router.push(.downloads)
                     }
@@ -573,13 +573,13 @@ struct DetailScreen: View {
         let added = downloadQueue.enqueue(illust: detail, indices: indices)
         showDownloadDialog = false
         if downloadQueue.errorMessage != nil {
-            saveResult = I18n.t("下载记录异常，请在下载队列中重试")
+            saveResult = L10n.detailDownloadHistoryErrorRetryFrom
         } else if added == 0 {
-            saveResult = I18n.t("所选页已在下载记录中")
+            saveResult = L10n.detailSelectedPagesAreAlreadyIn
         } else if downloadQueue.state.paused {
-            saveResult = I18n.f("已加入下载队列 · {0} 页 · 已暂停", String(describing: added))
+            saveResult = L10n.detailAddedToDownloadQueuePages2(added)
         } else {
-            saveResult = I18n.f("已加入下载队列 · {0} 页", String(describing: added))
+            saveResult = L10n.detailAddedToDownloadQueuePages(added)
         }
     }
 
@@ -655,7 +655,7 @@ struct DetailScreen: View {
                         .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(I18n.f("第 {0} 页", String(describing: index + 1)))
+                    .accessibilityLabel(L10n.commonPage(String(describing: index + 1)))
                 }
             }
         }
@@ -667,10 +667,10 @@ struct DetailScreen: View {
         NexioCard(cornerRadius: 20, padding: 14) {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 0) {
-                    statPill(value: detail.viewCount, label: I18n.t("浏览"))
-                    statPill(value: detail.bookmarkCount, label: I18n.t("收藏"))
+                    statPill(value: detail.viewCount, label: L10n.commonBrowse)
+                    statPill(value: detail.bookmarkCount, label: L10n.commonBookmarks2)
                     if detail.likeCount > 0 {
-                        statPill(value: detail.likeCount, label: I18n.t("点赞"))
+                        statPill(value: detail.likeCount, label: L10n.detailLikes)
                     }
                 }
                 Text(metaLine)
@@ -752,7 +752,7 @@ struct DetailScreen: View {
             }
             if detail.pageCount > 1 {
                 FlatTextButton(
-                    text: I18n.f("保存当前页 · {0} / {1}", String(describing: currentPage + 1), String(describing: detail.pageCount)),
+                    text: L10n.detailSaveThisPage(String(describing: currentPage + 1), String(describing: detail.pageCount)),
                     enabled: !saving,
                     fullWidth: true
                 ) {
@@ -760,7 +760,7 @@ struct DetailScreen: View {
                 }
             }
             if isMangaWork {
-                FlatTextButton(text: I18n.t("漫画翻译"), enabled: !saving, fullWidth: true) {
+                FlatTextButton(text: L10n.detailMangaTranslation, enabled: !saving, fullWidth: true) {
                     openViewer(at: pageIndex, autoTranslate: true)
                 }
             }
@@ -781,24 +781,24 @@ struct DetailScreen: View {
     private var seriesCard: some View {
         NexioCard(cornerRadius: 20, padding: 16) {
             VStack(alignment: .leading, spacing: 10) {
-                Text(detail.seriesLabel ?? I18n.f("系列「{0}」", String(describing: detail.seriesTitle.isEmpty ? I18n.t("连载") : detail.seriesTitle)))
+                Text(detail.seriesLabel ?? L10n.commonSeries(String(describing: detail.seriesTitle.isEmpty ? L10n.commonSeries2 : detail.seriesTitle)))
                     .font(.system(size: 14))
                     .foregroundStyle(colors.onSurface)
                     .lineLimit(2)
-                FlatTextButton(text: I18n.t("系列目录与追更"), primary: true, fullWidth: true) {
+                FlatTextButton(text: L10n.detailChaptersAndTracking, primary: true, fullWidth: true) {
                     router.push(.series(SeriesRef(id: detail.seriesId, title: detail.seriesTitle, novel: false)))
                 }
                 if detail.seriesPrevId > 0 || detail.seriesNextId > 0 {
                     HStack(spacing: 12) {
                         FlatTextButton(
-                            text: I18n.t("上一话"),
+                            text: L10n.detailPreviousChapter,
                             enabled: detail.seriesPrevId > 0 && seriesOpeningId == 0,
                             fullWidth: true
                         ) {
                             openSeriesChapter(detail.seriesPrevId)
                         }
                         FlatTextButton(
-                            text: I18n.t("下一话"),
+                            text: L10n.detailNextChapter,
                             enabled: detail.seriesNextId > 0 && seriesOpeningId == 0,
                             fullWidth: true
                         ) {
@@ -806,7 +806,7 @@ struct DetailScreen: View {
                         }
                     }
                 }
-                let status: String? = seriesOpeningId > 0 ? I18n.t("加载中…") : seriesProblem
+                let status: String? = seriesOpeningId > 0 ? L10n.commonLoading : seriesProblem
                 if let status {
                     Text(status)
                         .font(.system(size: 11))
@@ -819,9 +819,9 @@ struct DetailScreen: View {
     private var authorWorksSection: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                SmallTitle(text: I18n.t("作者的其他作品"))
+                SmallTitle(text: L10n.detailMoreFromThisArtist)
                 Spacer(minLength: 0)
-                FlatTextButton(text: I18n.t("全部")) {
+                FlatTextButton(text: L10n.detailAll) {
                     if detail.userId > 0 { router.push(.user(detail.userId)) }
                 }
             }
@@ -861,7 +861,7 @@ struct DetailScreen: View {
     private var relatedSection: some View {
         let columns = min(max(settings.gridColumns, 1), 5)
         VStack(alignment: .leading, spacing: 12) {
-            SmallTitle(text: I18n.t("相关推荐"))
+            SmallTitle(text: L10n.detailRelatedWorks)
                 .padding(.top, 4)
             if shownRelated.isEmpty {
                 if relatedLoading {
@@ -873,10 +873,10 @@ struct DetailScreen: View {
                     .padding(.vertical, 12)
                 } else if relatedFailed {
                     VStack(spacing: 8) {
-                        Text(I18n.t("相关推荐没加载出来喵"))
+                        Text(L10n.detailRelatedRecommendationsFailedToLoad)
                             .font(.system(size: 12))
                             .foregroundStyle(colors.onSurfaceVariant)
-                        FlatTextButton(text: I18n.t("重试")) {
+                        FlatTextButton(text: L10n.commonRetry) {
                             startInitialRelated(id: illust.id)
                         }
                     }
@@ -922,10 +922,10 @@ struct DetailScreen: View {
             .padding(.vertical, 10)
         } else if relatedLoadMoreFailed {
             HStack(spacing: 8) {
-                Text(I18n.t("更多相关推荐没加载出来喵"))
+                Text(L10n.detailCouldNotLoadMoreRelated)
                     .font(.system(size: 12))
                     .foregroundStyle(colors.onSurfaceVariant)
-                FlatTextButton(text: I18n.t("重试")) {
+                FlatTextButton(text: L10n.commonRetry) {
                     startLoadMoreRelated()
                 }
             }
@@ -1068,11 +1068,11 @@ struct DetailScreen: View {
             let work = await repository.illustDetail(id: id)
             seriesOpeningId = 0
             guard let work, work.id == id else {
-                seriesProblem = I18n.t("加载失败，请重试")
+                seriesProblem = L10n.detailCouldnTLoadTryAgain
                 return
             }
             guard ContentFilter.visible(work) else {
-                seriesProblem = I18n.t("此章节已被过滤或屏蔽")
+                seriesProblem = L10n.detailThisChapterIsFilteredOr
                 return
             }
             router.pushDetail(work)
@@ -1089,7 +1089,7 @@ struct DetailScreen: View {
     private func copyPID() {
         UIPasteboard.general.string = String(detail.id)
         Haptics.shared.impact(.light)
-        toast.show(I18n.t("已复制到剪贴板"))
+        toast.show(L10n.detailCopiedToClipboard)
     }
 
     private func mute(_ entry: MuteEntry, leave: Bool) {
@@ -1098,7 +1098,7 @@ struct DetailScreen: View {
         if leave {
             router.pop()
         } else {
-            saveResult = I18n.f("已屏蔽：{0}", String(describing: entry.label))
+            saveResult = L10n.detailMuted(String(describing: entry.label))
         }
     }
 
@@ -1127,7 +1127,7 @@ struct DetailScreen: View {
         guard !gifSaving, detail.isUgoira else { return }
         gifSaving = true
         showDownloadDialog = false
-        saveResult = I18n.t("正在生成动图 GIF…")
+        saveResult = L10n.detailGeneratingAnimatedGif
         let id = detail.id
         let title = detail.title
         let userName = detail.userName
@@ -1150,7 +1150,7 @@ struct DetailScreen: View {
                 guard !Task.isCancelled, illust.id == id else { return }
                 switch result {
                 case .success:
-                    saveResult = I18n.t("已保存动图 GIF 到相册")
+                    saveResult = L10n.detailSavedAnimatedGifToGallery
                 case .failure(let error):
                     saveResult = ErrorText.of(error)
                 }
@@ -1174,7 +1174,7 @@ struct DetailScreen: View {
         Task {
             var ok = 0
             for index in 0..<total {
-                saveResult = I18n.f("保存中 {0} / {1}", String(describing: index + 1), String(describing: total))
+                saveResult = L10n.detailSaving(String(describing: index + 1), String(describing: total))
                 let base = SaveFileName.base(
                     title: snapshot.title,
                     userName: snapshot.userName,
@@ -1189,9 +1189,9 @@ struct DetailScreen: View {
                 if case .success = result { ok += 1 }
             }
             if ok == total {
-                saveResult = I18n.f("已保存 {0} 张原图到相册", String(describing: ok))
+                saveResult = L10n.detailSavedOriginalsToPhotos(ok)
             } else {
-                saveResult = I18n.f("保存了 {0} / {1} 张原图，其余失败", String(describing: ok), String(describing: total))
+                saveResult = L10n.detailSavedOfOriginalsTheRest(String(describing: ok), String(describing: total))
             }
             saving = false
         }
@@ -1218,10 +1218,10 @@ struct DetailScreen: View {
             )
             switch result {
             case .success:
-                saveResult = I18n.f("已保存第 {0} 页到相册", String(describing: index + 1))
+                saveResult = L10n.detailSavedPageToPhotos(String(describing: index + 1))
             case .failure(let error):
                 let message = (error as? PixivError)?.message ?? error.localizedDescription
-                saveResult = I18n.f("保存失败：{0}", String(describing: message))
+                saveResult = L10n.detailCouldnTSave(String(describing: message))
             }
             saving = false
         }

@@ -217,7 +217,7 @@ final class NovelFavoritesStore: ObservableObject {
                 let message = (error as? PixivWebError)?.message
                     ?? (error as? PixivError)?.message
                     ?? ErrorText.of(error)
-                lastError = I18n.f("喜欢同步失败，已恢复本地状态：{0}", message)
+                lastError = L10n.novelLikeSyncFailedLocalState(message)
                 return
             }
         }

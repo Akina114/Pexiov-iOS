@@ -63,11 +63,11 @@ struct UserScreen: View {
     private var metaText: String {
         var text = "UID \(userId)"
         if let profile {
-            text += I18n.f(" · 关注 {0}", String(describing: profile.following))
+            text += L10n.userFollowing(String(describing: profile.following))
         }
         let total = max(totalWorks ?? 0, shownWorks.count + shownNovels.count)
         if total > 0 {
-            text += I18n.f(" · 作品 {0}", String(describing: total))
+            text += L10n.userWorks(String(describing: total))
         }
         return text
     }
@@ -90,7 +90,7 @@ struct UserScreen: View {
 
                             if hasNovels && !loading {
                                 NexioSegmentedControl(
-                                    options: [I18n.t("插画"), I18n.t("小说")],
+                                    options: [L10n.commonIllustration, L10n.commonNovel],
                                     selectedIndex: showingNovels ? 1 : 0,
                                     selectOnPress: true,
                                     onSelect: { index in
@@ -112,7 +112,7 @@ struct UserScreen: View {
                                     Text(error)
                                         .font(.system(size: 14))
                                         .foregroundStyle(colors.onSurfaceVariant)
-                                    FlatTextButton(text: I18n.t("重试"), primary: true) {
+                                    FlatTextButton(text: L10n.commonRetry, primary: true) {
                                         Task { await load() }
                                     }
                                 }
@@ -121,10 +121,10 @@ struct UserScreen: View {
                             if !loading && currentRawIsEmpty && error == nil {
                                 if showingNovels ? novelLoadFailed : illustLoadFailed {
                                     VStack(alignment: .leading, spacing: 8) {
-                                        Text(I18n.t("加载失败，请重试。"))
+                                        Text(L10n.commonCouldnTLoadPleaseTry)
                                             .font(.system(size: 12))
                                             .foregroundStyle(colors.onSurfaceVariant)
-                                        FlatTextButton(text: I18n.t("重试"), primary: true) {
+                                        FlatTextButton(text: L10n.commonRetry, primary: true) {
                                             Task { await load() }
                                         }
                                     }
@@ -134,7 +134,7 @@ struct UserScreen: View {
                                             .font(.system(size: 12))
                                             .foregroundStyle(colors.onSurfaceVariant)
                                         if !auth.isLoggedIn && !showingNovels {
-                                            FlatTextButton(text: I18n.t("去登录"), primary: true) {
+                                            FlatTextButton(text: L10n.commonSignIn, primary: true) {
                                                 router.push(.login)
                                             }
                                         }
@@ -210,7 +210,7 @@ struct UserScreen: View {
                 .trackScrollOffset { scrollOffset = $0 }
                 .overlay(alignment: .bottomTrailing) {
                     if showBackToTop {
-                        GlassIconButton(systemName: "arrow.up", label: I18n.t("回到顶部"), size: 36, iconSize: 15) {
+                        GlassIconButton(systemName: "arrow.up", label: L10n.detailBackToTop, size: 36, iconSize: 15) {
                             if reduceMotion {
                                 proxy.scrollTo("user-top", anchor: .top)
                             } else {
@@ -229,12 +229,12 @@ struct UserScreen: View {
             }
 
             DetailTopBar(
-                title: profile?.name ?? I18n.t("画师"),
+                title: profile?.name ?? L10n.commonArtist,
                 showLargeTitle: false,
                 scrollOffset: scrollOffset,
                 onBack: { router.pop() },
                 trailing: AnyView(
-                    GlassIconButton(systemName: "safari", label: I18n.t("在浏览器打开")) {
+                    GlassIconButton(systemName: "safari", label: L10n.commonOpenInBrowser) {
                         if let url = URL(string: "https://www.pixiv.net/users/\(userId)") {
                             WebBrowserPolicy.openExternal(url)
                         }
@@ -248,7 +248,7 @@ struct UserScreen: View {
                 MultiSelectOverlay(
                     state: selection,
                     allItems: shownWorks,
-                    favoriteTitle: I18n.t("收藏"),
+                    favoriteTitle: L10n.commonBookmarks2,
                     onFavorite: { await MultiSelectActions.favorite($0) },
                     onDownload: { await MultiSelectActions.download($0) },
                     bottomInset: 20
@@ -268,18 +268,18 @@ struct UserScreen: View {
     private var currentEmptyText: String {
         if showingNovels {
             return !novels.isEmpty
-                ? I18n.t("当前过滤设置下没有可显示的小说")
-                : I18n.t("这位画师没有公开的小说")
+                ? L10n.userNoNovelsUnderCurrentFilters
+                : L10n.userThisArtistHasNoPublic2
         }
         if !works.isEmpty {
-            return I18n.t("当前过滤设置下没有可显示的作品")
+            return L10n.rankingNoWorksToShowWith
         }
         if hasNovels {
-            return I18n.t("这位画师没有公开的插画")
+            return L10n.userThisArtistHasNoPublic3
         }
         return auth.isLoggedIn
-            ? I18n.t("这位画师没有公开的作品")
-            : I18n.t("登录后才能拉取画师的作品列表")
+            ? L10n.userThisArtistHasNoPublic
+            : L10n.userSignInToLoadThis
     }
 
     private var currentEnd: Bool {
@@ -297,17 +297,17 @@ struct UserScreen: View {
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
         } else if currentEnd {
-            Text(I18n.t("作品都在这儿了喵"))
+            Text(L10n.userAllWorksAreHere)
                 .font(.system(size: 10.5))
                 .foregroundStyle(colors.onSurfaceVariant)
                 .frame(maxWidth: .infinity)
                 .padding(.vertical, 16)
         } else if loadMoreFailed {
             VStack(spacing: 8) {
-                Text(I18n.t("加载失败，请重试。"))
+                Text(L10n.commonCouldnTLoadPleaseTry)
                     .font(.system(size: 12))
                     .foregroundStyle(colors.onSurfaceVariant)
-                FlatTextButton(text: I18n.t("重试")) {
+                FlatTextButton(text: L10n.commonRetry) {
                     Task { await loadMoreSelected() }
                 }
             }
@@ -376,7 +376,7 @@ struct UserScreen: View {
         HistoryStore.shared.record(
             kind: .user,
             id: String(targetUser),
-            title: loadedProfile?.name ?? I18n.f("画师 {0}", String(describing: targetUser)),
+            title: loadedProfile?.name ?? L10n.userArtist(String(describing: targetUser)),
             cover: loadedProfile?.avatarUrl ?? ""
         )
         withAnimation(.easeOut(duration: 0.2)) {
@@ -396,7 +396,7 @@ struct UserScreen: View {
                 if illustLoadFailed || novelLoadFailed {
                     error = nil
                 } else if loadedProfile == nil {
-                    error = ErrorText.of(message: I18n.t("加载失败"))
+                    error = ErrorText.of(message: L10n.novelCouldnTLoad)
                 }
             }
             loading = false
@@ -488,7 +488,7 @@ struct UserScreen: View {
                     .background(Circle().fill(colors.surfaceVariant))
 
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(profile?.name ?? I18n.f("画师 {0}", String(describing: userId)))
+                        Text(profile?.name ?? L10n.userArtist(String(describing: userId)))
                             .font(.system(size: 17, weight: .semibold))
                             .foregroundStyle(colors.onSurface)
                             .lineLimit(1)
@@ -504,11 +504,11 @@ struct UserScreen: View {
                 if let comment = profile?.comment, !comment.isEmpty {
                     BioText(text: comment)
                 }
-                if let entry = MuteEntry.user(id: userId, name: profile?.name ?? I18n.f("画师 {0}", String(describing: userId))) {
+                if let entry = MuteEntry.user(id: userId, name: profile?.name ?? L10n.userArtist(String(describing: userId))) {
                     HStack {
                         Spacer(minLength: 0)
                         if mutes.contains(entry) {
-                            Text(I18n.t("已屏蔽此画师"))
+                            Text(L10n.userThisArtistIsMuted)
                                 .font(.system(size: 11))
                                 .foregroundStyle(colors.onSurfaceVariant)
                         } else {
@@ -517,7 +517,7 @@ struct UserScreen: View {
                                 mutes.setMuted(entry, true)
                                 router.pop()
                             } label: {
-                                Text(I18n.t("屏蔽画师"))
+                                Text(L10n.commonMuteArtist)
                                     .font(.system(size: 11, weight: .medium))
                                     .foregroundStyle(colors.onSurfaceVariant)
                                     .padding(.horizontal, 10)

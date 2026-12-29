@@ -26,7 +26,7 @@ struct MainContainer: View {
     @StateObject private var feedVM = FeedViewModel()
 
     private var titles: [String] {
-        [I18n.t("推荐"), I18n.t("排行"), I18n.t("动态"), I18n.t("星标"), I18n.t("我的")]
+        [L10n.commonForYou, L10n.commonRanking, L10n.commonFeed, L10n.commonSaved, L10n.commonProfile]
     }
 
     init() {
