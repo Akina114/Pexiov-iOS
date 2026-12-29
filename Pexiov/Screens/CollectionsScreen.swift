@@ -165,12 +165,14 @@ private struct CollectionCard: View {
             onClick()
         } label: {
             VStack(spacing: 0) {
-                RemoteImage(url: item.coverUrl, contentMode: .fill) {
-                    colors.surfaceVariant
-                }
-                .frame(maxWidth: .infinity)
-                .aspectRatio(1, contentMode: .fit)
-                .clipped()
+                Color.clear
+                    .aspectRatio(1, contentMode: .fit)
+                    .overlay {
+                        RemoteImage(url: item.coverUrl, contentMode: .fill) {
+                            colors.surfaceVariant
+                        }
+                    }
+                    .clipped()
                 VStack(alignment: .leading, spacing: 6) {
                     Text(item.title)
                         .font(.system(size: 13, weight: .medium))
@@ -288,17 +290,19 @@ struct CollectionDetailScreen: View {
             open(work)
         } label: {
             VStack(spacing: 0) {
-                RemoteImage(url: work.imageUrl, contentMode: .fill) {
-                    colors.surfaceVariant
-                }
-                .frame(maxWidth: .infinity)
-                .aspectRatio(0.72, contentMode: .fit)
-                .clipped()
-                .overlay {
-                    if openingIllustId == work.id {
-                        ProgressView()
+                Color.clear
+                    .aspectRatio(0.72, contentMode: .fit)
+                    .overlay {
+                        RemoteImage(url: work.imageUrl, contentMode: .fill) {
+                            colors.surfaceVariant
+                        }
                     }
-                }
+                    .clipped()
+                    .overlay {
+                        if openingIllustId == work.id {
+                            ProgressView()
+                        }
+                    }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(work.title.isEmpty ? L10n.collectionArtwork(String(describing: work.id)) : work.title)
                         .font(.system(size: 12, weight: .medium))

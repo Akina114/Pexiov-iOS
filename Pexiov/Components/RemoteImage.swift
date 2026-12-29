@@ -38,9 +38,15 @@ struct RemoteImage<Placeholder: View>: View {
         ZStack {
             placeholder()
             if let image {
-                Image(uiImage: image)
-                    .resizable()
-                    .aspectRatio(contentMode: contentMode)
+                // `.fill` 的图片会按原图比例上报超过提议尺寸的大小；若直接放进 ZStack，
+                // 会反向撑大外层网格/容器。用 Color.clear 只接受提议尺寸，图片仅作为 overlay 绘制并裁切。
+                Color.clear
+                    .overlay {
+                        Image(uiImage: image)
+                            .resizable()
+                            .aspectRatio(contentMode: contentMode)
+                    }
+                    .clipped()
                     .transition(.opacity)
             }
         }

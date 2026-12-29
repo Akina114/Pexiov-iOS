@@ -1396,13 +1396,16 @@ private struct TagInfoCard: View {
         NexioCard(cornerRadius: 20, padding: 0) {
             ZStack(alignment: .top) {
                 if !info.coverUrl.isEmpty {
-                    RemoteImage(url: info.coverUrl, contentMode: .fill) {
-                        colors.surfaceVariant
-                    }
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 236)
-                    .clipped()
-                    .opacity(colorScheme == .dark ? 0.22 : 0.30)
+                    Color.clear
+                        .frame(maxWidth: .infinity)
+                        .frame(height: 236)
+                        .overlay {
+                            RemoteImage(url: info.coverUrl, contentMode: .fill) {
+                                colors.surfaceVariant
+                            }
+                        }
+                        .clipped()
+                        .opacity(colorScheme == .dark ? 0.22 : 0.30)
                     LinearGradient(
                         stops: [
                             .init(color: colors.card.opacity(0.10), location: 0),
