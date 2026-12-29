@@ -40,6 +40,9 @@ public enum ErrorText {
         if let code = httpCode(message) {
             return text(forHTTP: code)
         }
+        if let pe = error as? PixivError, case .message(let text) = pe, !text.isEmpty {
+            return text
+        }
         if let urlError = error as? URLError {
             switch urlError.code {
             case .cannotFindHost, .dnsLookupFailed:

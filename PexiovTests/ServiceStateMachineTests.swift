@@ -139,7 +139,7 @@ private struct AuthStateBackup {
     }
 
     @MainActor
-    func restore() async {
+    func restore() {
         AuthManager.shared.tokenPoster = nil
         AuthManager.shared.logout()
         PixivWebSession.shared.clearCredentials()
@@ -163,37 +163,8 @@ private struct AuthStateBackup {
         for cookie in current { HTTPCookieStorage.shared.deleteCookie(cookie) }
         for cookie in cookies { HTTPCookieStorage.shared.setCookie(cookie) }
 
-        // 让单例的内存状态与恢复的 Keychain 对齐（走 tokenPoster 桩，不触发真实网络）。
-        if let refresh = keychain[PrefsKeys.kcRefreshToken], !refresh.isEmpty {
-            let access = keychain[PrefsKeys.kcAccessToken] ?? ""
-            let uid = Int64(savedDefaults[PrefsKeys.userId] as? String ?? "") ?? 0
-            let name = savedDefaults[PrefsKeys.userName] as? String ?? ""
-            let premium = savedDefaults[PrefsKeys.isPremium] as? Bool ?? false
-            AuthManager.shared.tokenPoster = { _ in
-                makeToken(access: access, refresh: refresh, userId: uid, name: name)
-                    .withPremium(premium)
-            }
-            _ = await AuthManager.shared.loginWithRefreshToken(refresh)
-            AuthManager.shared.tokenPoster = nil
-        }
-    }
-}
-
-private extension AuthToken {
-    func withPremium(_ premium: Bool) -> AuthToken {
-        AuthToken(
-            accessToken: accessToken,
-            refreshToken: refreshToken,
-            expiresIn: expiresIn,
-            userName: userName,
-            userId: userId,
-            isPremium: premium,
-            account: account,
-            email: email,
-            verified: verified,
-            rating: rating,
-            avatarUrl: avatarUrl
-        )
+        // 只重新加载内存状态，不重新走登录流程，避免覆盖原 expiresAt / 账号邮箱 / 网页 Cookie。
+        AuthManager.shared.reloadPersistedState()
     }
 }
 
@@ -214,10 +185,10 @@ private func withCleanAuthState<T>(_ body: () async throws -> T) async throws ->
     PixivWebSession.shared.clearCredentials()
     do {
         let result = try await body()
-        await backup.restore()
+        backup.restore()
         return result
     } catch {
-        await backup.restore()
+        backup.restore()
         throw error
     }
 }
@@ -245,6 +216,35 @@ private func loginSharedAccount(_ uid: Int64) async {
 
 @MainActor
 final class AuthManagerStateTests: XCTestCase {
+
+    func testAuthStateBackupRestorePreservesKeychainExpiryAndCookies() async throws {
+        try await withCleanAuthState {
+            let expires = Int64(Date().timeIntervalSince1970 * 1000) - 60_000
+            KeychainStore.set("at-orig", forKey: PrefsKeys.kcAccessToken)
+            KeychainStore.set("rt-orig", forKey: PrefsKeys.kcRefreshToken)
+            KeychainStore.set(expires, forKey: PrefsKeys.kcExpiresAt)
+            KeychainStore.set("mail@example.com", forKey: PrefsKeys.kcAccountEmail)
+            KeychainStore.set("web-cookie", forKey: PrefsKeys.kcWebCookies)
+            UserDefaults.standard.set("orig-user", forKey: PrefsKeys.userName)
+            UserDefaults.standard.set("101", forKey: PrefsKeys.userId)
+
+            let backup = AuthStateBackup.capture()
+            KeychainStore.set("at-mut", forKey: PrefsKeys.kcAccessToken)
+            KeychainStore.set(Int64(Date().timeIntervalSince1970 * 1000) + 3_600_000, forKey: PrefsKeys.kcExpiresAt)
+            KeychainStore.delete(PrefsKeys.kcAccountEmail)
+            KeychainStore.delete(PrefsKeys.kcWebCookies)
+            backup.restore()
+
+            XCTAssertEqual(KeychainStore.string(forKey: PrefsKeys.kcAccessToken), "at-orig")
+            XCTAssertEqual(KeychainStore.string(forKey: PrefsKeys.kcRefreshToken), "rt-orig")
+            XCTAssertEqual(KeychainStore.int64(forKey: PrefsKeys.kcExpiresAt), expires)
+            XCTAssertEqual(KeychainStore.string(forKey: PrefsKeys.kcAccountEmail), "mail@example.com")
+            XCTAssertEqual(KeychainStore.string(forKey: PrefsKeys.kcWebCookies), "web-cookie")
+            XCTAssertTrue(AuthManager.shared.isLoggedIn)
+            XCTAssertEqual(AuthManager.shared.userName, "orig-user")
+            XCTAssertEqual(AuthManager.shared.userId, 101)
+        }
+    }
 
     func testLogoutDuringInFlightRefreshThenNewLoginSurvives() async throws {
         try await withCleanAuthState {

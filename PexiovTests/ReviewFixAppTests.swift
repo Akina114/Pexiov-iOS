@@ -213,4 +213,98 @@ final class ReviewFixAppTests: XCTestCase {
         let callsAfterForce = await counter.calls
         XCTAssertEqual(callsAfterForce, 3)
     }
+
+    func testAppAPISessionRefreshesOnInvalidGrantAndRetries() async throws {
+        let invalidGrant = Data(#"{"error":{"message":"Error occurred at the OAuth process. Error Message: invalid_grant"}}"#.utf8)
+        let ok = Data(#"{"error":false,"body":{}}"#.utf8)
+        let base = StubAPIDataSession([(400, invalidGrant), (200, ok)])
+        let refreshCounter = AsyncCounter()
+        let session = AppAPISession(base: base, refresh: {
+            await refreshCounter.increment()
+            return .success("fresh-token")
+        })
+        var request = URLRequest(url: URL(string: "https://app-api.pixiv.net/v1/illust/recommended?filter=for_android")!)
+        request.setValue("Bearer stale-token", forHTTPHeaderField: "Authorization")
+
+        let (data, response) = try await session.data(for: request)
+
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 200)
+        XCTAssertEqual(data, ok)
+        let refreshCount = await refreshCounter.value
+        XCTAssertEqual(refreshCount, 1)
+        let retryRequest = await base.request(at: 1)
+        XCTAssertEqual(retryRequest?.value(forHTTPHeaderField: "Authorization"), "Bearer fresh-token")
+    }
+
+    func testAppAPISessionMapsRevokedRefreshTokenToSignInExpired() async throws {
+        let invalidGrant = Data(#"{"error":{"message":"invalid_grant"}}"#.utf8)
+        let base = StubAPIDataSession([(400, invalidGrant)])
+        let session = AppAPISession(base: base, refresh: {
+            .failure(PixivError.message("登录失败 HTTP 400: {\"error\":\"invalid_grant\"}"))
+        })
+        var request = URLRequest(url: URL(string: "https://app-api.pixiv.net/v1/illust/recommended?filter=for_android")!)
+        request.setValue("Bearer stale-token", forHTTPHeaderField: "Authorization")
+
+        do {
+            _ = try await session.data(for: request)
+            XCTFail("expected sign-in expired error")
+        } catch let error as PixivError {
+            XCTAssertEqual(error, .message(L10n.commonSignInExpiredPleaseSign))
+        }
+    }
+
+    func testAppAPISessionDoesNotRefreshNonAppAPIRequests() async throws {
+        let invalidGrant = Data(#"{"error":{"message":"invalid_grant"}}"#.utf8)
+        let base = StubAPIDataSession([(400, invalidGrant)])
+        let refreshCounter = AsyncCounter()
+        let session = AppAPISession(base: base, refresh: {
+            await refreshCounter.increment()
+            return .success("fresh-token")
+        })
+        var request = URLRequest(url: URL(string: "https://www.pixiv.net/ajax/illust/1")!)
+        request.setValue("Bearer stale-token", forHTTPHeaderField: "Authorization")
+
+        let (_, response) = try await session.data(for: request)
+
+        XCTAssertEqual((response as? HTTPURLResponse)?.statusCode, 400)
+        let refreshCount = await refreshCounter.value
+        XCTAssertEqual(refreshCount, 0)
+        let retryRequest = await base.request(at: 1)
+        XCTAssertNil(retryRequest)
+    }
+}
+
+private actor AsyncCounter {
+    private var count = 0
+
+    func increment() {
+        count += 1
+    }
+
+    var value: Int { count }
+}
+
+private actor StubAPIDataSession: AppAPIDataSession {
+    private var responses: [(Int, Data)]
+    private var recorded: [URLRequest] = []
+
+    init(_ responses: [(Int, Data)]) {
+        self.responses = responses
+    }
+
+    func data(for request: URLRequest) async throws -> (Data, URLResponse) {
+        recorded.append(request)
+        let next = responses.isEmpty ? (500, Data()) : responses.removeFirst()
+        let response = HTTPURLResponse(
+            url: request.url ?? URL(string: "https://app-api.pixiv.net/")!,
+            statusCode: next.0,
+            httpVersion: "HTTP/1.1",
+            headerFields: nil
+        )!
+        return (next.1, response)
+    }
+
+    func request(at index: Int) -> URLRequest? {
+        recorded.indices.contains(index) ? recorded[index] : nil
+    }
 }

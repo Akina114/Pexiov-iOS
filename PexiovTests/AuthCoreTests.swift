@@ -69,6 +69,7 @@ final class AuthCoreTests: XCTestCase {
             ErrorText.of(PixivError.message("搜索失败 HTTP 500")),
             L10n.errorPixivSneezedHttpTryAgain("500")
         )
+        XCTAssertEqual(ErrorText.of(PixivError.message(L10n.commonSignInExpiredPleaseSign)), L10n.commonSignInExpiredPleaseSign)
         XCTAssertEqual(ErrorText.of(URLError(.timedOut)), L10n.errorConnectionTimedOutTryAnother)
         XCTAssertEqual(ErrorText.of(message: "x"), ErrorText.HINT)
     }

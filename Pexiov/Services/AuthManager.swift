@@ -32,6 +32,11 @@ final class AuthManager: ObservableObject {
 
     init(tokenPoster: (@MainActor ([String: String]) async throws -> AuthToken)? = nil) {
         self.tokenPoster = tokenPoster
+        reloadPersistedState()
+    }
+
+    /// 从 Keychain / UserDefaults 重新加载会话状态，不写入或清理持久化存储。
+    func reloadPersistedState() {
         let refresh = KeychainStore.string(forKey: PrefsKeys.kcRefreshToken) ?? ""
         isLoggedIn = !refresh.isEmpty
         userName = defaults.string(forKey: PrefsKeys.userName) ?? ""
@@ -50,6 +55,7 @@ final class AuthManager: ObservableObject {
             method: defaults.string(forKey: PrefsKeys.accountLoginMethod) ?? ""
         )
         userAvatar = defaults.string(forKey: PrefsKeys.userAvatar) ?? ""
+        premiumRefreshAt = nil
     }
 
     /// 生成 PKCE 并返回登录地址。

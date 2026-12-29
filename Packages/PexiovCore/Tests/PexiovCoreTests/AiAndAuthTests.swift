@@ -140,6 +140,7 @@ import Testing
             ErrorText.of(PixivError.message("搜索失败 HTTP 500"))
                 == L10n.errorPixivSneezedHttpTryAgain("500")
         )
+        #expect(ErrorText.of(PixivError.message(L10n.commonSignInExpiredPleaseSign)) == L10n.commonSignInExpiredPleaseSign)
         #expect(ErrorText.of(URLError(.timedOut)) == L10n.errorConnectionTimedOutTryAnother)
         #expect(ErrorText.of(message: "x") == ErrorText.HINT)
     }
