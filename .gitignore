@@ -8,6 +8,7 @@ xcuserdata/
 package.resolved
 __pycache__/
 *.pyc
+docs/hig-migration/
 
 # Generated from Pexiov/Resources/AppIcon-1024.png.base64 by the Decode App Icon build phase
 Pexiov/Resources/Assets.xcassets/AppIcon.appiconset/AppIcon-1024.png
