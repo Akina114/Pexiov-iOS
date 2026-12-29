@@ -90,7 +90,8 @@ import Testing
         #expect(page.items[0].tags == ["tag"])
         #expect(page.items[0].isPinned)
         #expect(page.items[1].id == "p2")
-        #expect(page.items[1].title == "（无标题）")
+        #expect(page.items[1].title.isEmpty)
+        #expect(!page.items[1].displayTitle.isEmpty)
 
         let detail = """
         {"body":{"post":{
@@ -129,7 +130,8 @@ import Testing
         let parsedPlans = FanboxParsers.parsePlans(Data(plans.utf8))
         #expect(parsedPlans.map(\.id) == ["1", "2"])
         #expect(parsedPlans[0].fee == 300)
-        #expect(parsedPlans[1].title == "方案 #2")
+        #expect(parsedPlans[1].title.isEmpty)
+        #expect(parsedPlans[1].displayTitle.contains("#2"))
 
         let tags = """
         {"body":{"featuredTags":[{"tag":"猫","count":5,"coverImageUrl":"https://i.example/t.jpg"}]}}

@@ -132,9 +132,9 @@ public struct Illust: Codable, Hashable, Sendable, Identifiable {
     /// 类型文案：插画 / 漫画 / 动图。
     public var typeLabel: String {
         switch type {
-        case 1: return I18n.t("漫画")
-        case 2: return I18n.t("动图")
-        default: return I18n.t("插画")
+        case 1: return L10n.commonManga
+        case 2: return L10n.commonUgoira
+        default: return L10n.commonIllustration
         }
     }
 
@@ -147,10 +147,10 @@ public struct Illust: Codable, Hashable, Sendable, Identifiable {
     /// 系列行文案：`系列「标题」第 3 话`。
     public var seriesLabel: String? {
         guard seriesId > 0 else { return nil }
-        let name = seriesTitle.isEmpty ? I18n.t("连载") : seriesTitle
+        let name = seriesTitle.isEmpty ? L10n.commonSeries2 : seriesTitle
         return seriesOrder > 0
-            ? I18n.f("系列「{0}」第 {1} 话", name, String(seriesOrder))
-            : I18n.f("系列「{0}」", name)
+            ? L10n.commonSeriesChapter(name, String(seriesOrder))
+            : L10n.commonSeries(name)
     }
 
     /// 分级角标：R-18 / R-18G，全年龄为 nil。
@@ -339,17 +339,17 @@ public enum RankingMode: String, CaseIterable, Codable, Hashable, Sendable {
 
     public var label: String {
         switch self {
-        case .daily: return I18n.t("日排行")
-        case .weekly: return I18n.t("周排行")
-        case .monthly: return I18n.t("月排行")
-        case .rookie: return I18n.t("新人")
-        case .original: return I18n.t("原创")
-        case .male: return I18n.t("男性向")
-        case .female: return I18n.t("女性向")
-        case .dailyR18: return I18n.t("日")
-        case .weeklyR18: return I18n.t("周")
-        case .maleR18: return I18n.t("男性向")
-        case .femaleR18: return I18n.t("女性向")
+        case .daily: return L10n.commonDailyRanking
+        case .weekly: return L10n.commonWeeklyRanking
+        case .monthly: return L10n.commonMonthlyRanking
+        case .rookie: return L10n.commonRookie
+        case .original: return L10n.commonOriginal
+        case .male: return L10n.commonForMen
+        case .female: return L10n.commonForWomen
+        case .dailyR18: return L10n.commonDaily
+        case .weeklyR18: return L10n.commonWeekly
+        case .maleR18: return L10n.commonForMen
+        case .femaleR18: return L10n.commonForWomen
         }
     }
 
@@ -490,7 +490,7 @@ public struct Novel: Codable, Hashable, Sendable, Identifiable {
     /// 字数文案（`5613 字`），没有数据时为空串。
     public var charLabel: String {
         let count = characterCount > 0 ? characterCount : textCount
-        return count > 0 ? I18n.f("{0} 字", String(count)) : ""
+        return count > 0 ? L10n.commonChars(count) : ""
     }
 
     /// 阅读时长（分钟），不足一分钟返回 0。

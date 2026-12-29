@@ -63,7 +63,7 @@ public enum TagInfoParsers {
     public static func parse(
         _ body: String,
         fallbackTag: String,
-        locale: Locale = LanguageSettings.shared.resolvedLocale
+        locale: Locale = LanguageSettings.shared.safeResolved.locale
     ) -> TagInfo? {
         guard let root = PixivParsers.parseObject(body),
               let b = root["body"] as? [String: Any] else { return nil }
@@ -74,20 +74,11 @@ public enum TagInfoParsers {
         let cover = pixpedia.map { PixivParsers.stringOrEmpty($0, "image") } ?? ""
         let siblings = stringList(pixpedia?["siblingsTags"])
         let children = stringList(pixpedia?["childrenTags"])
-        let info = I18n.webLanguageInfo(locale)
-        let description = parsePixpediaDescription(pixpedia?["description"] as? [String: Any], info: info)
+        let resolved = ResolvedLanguage.resolve(locale: locale)
+        let description = parsePixpediaDescription(pixpedia?["description"] as? [String: Any], language: resolved)
 
         let names = (b["tagTranslation"] as? [String: Any])?[tag] as? [String: Any]
-        let order: [String]
-        if info.language == "ja" {
-            order = ["ja", "zh_tw", "zh", "en"]
-        } else if info.language == "zh" && info.traditional {
-            order = ["zh_tw", "zh", "en"]
-        } else if info.language == "zh" {
-            order = ["zh", "zh_tw", "en"]
-        } else {
-            order = ["en", "zh", "zh_tw"]
-        }
+        let order = resolved.tagTranslationOrder
         var picked: (key: String, value: String)?
         for key in order {
             if let raw = names?[key] as? String {
@@ -146,19 +137,10 @@ public enum TagInfoParsers {
     /// pixpedia 详述按界面语言挑一套，内容是一串 text / tag 片段，标签片段还原成 `#标签`。
     private static func parsePixpediaDescription(
         _ description: [String: Any]?,
-        info: (language: String, traditional: Bool)
+        language: ResolvedLanguage
     ) -> String {
         guard let description else { return "" }
-        let wanted: [String]
-        if info.language == "ja" {
-            wanted = ["ja"]
-        } else if info.language == "zh" && info.traditional {
-            wanted = ["zh_tw", "zh", "ja", "en"]
-        } else if info.language == "zh" {
-            wanted = ["zh", "zh_tw", "ja", "en"]
-        } else {
-            wanted = ["en", "ja"]
-        }
+        let wanted = language.pixpediaDescriptionOrder
         var parts: [Any]?
         for key in wanted {
             if let arr = description[key] as? [Any] {

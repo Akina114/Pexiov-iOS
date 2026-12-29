@@ -71,9 +71,11 @@ public struct NovelImage: Hashable, Sendable {
     /// 阅读器里的占位文案；图文排版接入真实图片前先保留 pixiv 作品号。
     public var label: String {
         if let pixivIllustId {
-            return pixivPage > 1 ? "· 插图 PID \(pixivIllustId) · 第 \(pixivPage) 页 ·" : "· 插图 PID \(pixivIllustId) ·"
+            return pixivPage > 1
+                ? L10n.novelIllustrationPidPage(pixivIllustId, String(pixivPage))
+                : L10n.novelIllustrationPid(pixivIllustId)
         }
-        return "· 插图 ·"
+        return L10n.novelIllustration
     }
 }
 

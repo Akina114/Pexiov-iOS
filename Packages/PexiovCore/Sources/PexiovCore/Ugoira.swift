@@ -39,18 +39,18 @@ public struct UgoiraMetadata: Equatable, Sendable {
     public static func parse(_ json: String) throws -> UgoiraMetadata {
         guard let data = json.data(using: .utf8),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw UgoiraError.invalid(I18n.t("动图信息格式错误"))
+            throw UgoiraError.invalid(L10n.ugoiraInvalidUgoiraMetadataFormat)
         }
         if let error = root["error"] {
             if let flag = strictBool(error), flag {
-                throw UgoiraError.invalid(I18n.t("动图信息请求失败"))
+                throw UgoiraError.invalid(L10n.ugoiraCouldnTRequestUgoiraMetadata)
             }
             if let flag = error as? String, flag.lowercased() == "true" {
-                throw UgoiraError.invalid(I18n.t("动图信息请求失败"))
+                throw UgoiraError.invalid(L10n.ugoiraCouldnTRequestUgoiraMetadata)
             }
         }
         let body = (root["ugoira_metadata"] as? [String: Any]) ?? (root["body"] as? [String: Any])
-        guard let body else { throw UgoiraError.invalid(I18n.t("动图信息缺失")) }
+        guard let body else { throw UgoiraError.invalid(L10n.ugoiraUgoiraMetadataMissing) }
         let zipSources: [Any?] = [
             (body["zip_urls"] as? [String: Any])?["medium"],
             body["src"],
@@ -64,21 +64,21 @@ public struct UgoiraMetadata: Equatable, Sendable {
                 break
             }
         }
-        guard let zipUrl else { throw UgoiraError.invalid(I18n.t("动图压缩包地址无效")) }
+        guard let zipUrl else { throw UgoiraError.invalid(L10n.ugoiraInvalidUgoiraArchiveUrl) }
         guard let entries = body["frames"] as? [Any], (1...2000).contains(entries.count) else {
-            throw UgoiraError.invalid(I18n.t("动图帧列表无效"))
+            throw UgoiraError.invalid(L10n.ugoiraInvalidUgoiraFrameList)
         }
         var frames: [UgoiraFrame] = []
         for entry in entries {
             guard let obj = entry as? [String: Any],
                   let file = obj["file"] as? String,
                   let delay = intValue(obj["delay"]), delay > 0 else {
-                throw UgoiraError.invalid(I18n.t("动图帧数据无效"))
+                throw UgoiraError.invalid(L10n.ugoiraInvalidUgoiraFrameData)
             }
             let ns = file as NSString
             let full = NSRange(location: 0, length: ns.length)
             guard frameName.firstMatch(in: file, range: full)?.range == full else {
-                throw UgoiraError.invalid(I18n.t("动图帧文件名无效"))
+                throw UgoiraError.invalid(L10n.ugoiraInvalidUgoiraFrameFilename)
             }
             frames.append(UgoiraFrame(file: file, delayMs: delay))
         }
@@ -160,7 +160,7 @@ public struct UgoiraTimeline: Equatable, Sendable {
 public func ugoiraSampleSize(width: Int, height: Int) throws -> Int {
     guard width >= 1, width <= 8192, height >= 1, height <= 8192,
           width * height <= 16_777_216 else {
-        throw UgoiraError.invalid(I18n.t("动图尺寸无效"))
+        throw UgoiraError.invalid(L10n.ugoiraInvalidUgoiraDimensions)
     }
     var sample = 1
     while true {
@@ -183,7 +183,7 @@ public struct UgoiraArchive: Sendable {
 
     public func data(for name: String) throws -> Data {
         guard let data = files[name] else {
-            throw UgoiraError.invalid(I18n.f("缺少动图帧 {0}", name))
+            throw UgoiraError.invalid(L10n.ugoiraMissingUgoiraFrame(name))
         }
         return data
     }
@@ -202,10 +202,10 @@ public enum UgoiraZip {
         expandedLimit: Int = expandedLimit
     ) throws -> UgoiraArchive {
         guard zipData.count <= zipLimit else {
-            throw UgoiraError.invalid(I18n.t("动图压缩包过大"))
+            throw UgoiraError.invalid(L10n.ugoiraUgoiraArchiveTooLarge)
         }
         let bytes = [UInt8](zipData)
-        guard bytes.count >= 22 else { throw UgoiraError.invalid(I18n.t("动图压缩包格式错误")) }
+        guard bytes.count >= 22 else { throw UgoiraError.invalid(L10n.ugoiraInvalidUgoiraArchiveFormat) }
         let searchStart = max(0, bytes.count - 22 - 65535)
         var eocd = -1
         var index = bytes.count - 22
@@ -219,7 +219,7 @@ public enum UgoiraZip {
             }
             index -= 1
         }
-        guard eocd >= 0 else { throw UgoiraError.invalid(I18n.t("动图压缩包格式错误")) }
+        guard eocd >= 0 else { throw UgoiraError.invalid(L10n.ugoiraInvalidUgoiraArchiveFormat) }
         let diskNumber = u16(bytes, eocd + 4)
         let startDisk = u16(bytes, eocd + 6)
         let entriesOnDisk = u16(bytes, eocd + 8)
@@ -229,7 +229,7 @@ public enum UgoiraZip {
         guard diskNumber == 0, startDisk == 0, entriesOnDisk == totalEntries,
               directoryOffset >= 0, directorySize >= 0,
               directoryOffset + directorySize <= bytes.count else {
-            throw UgoiraError.invalid(I18n.t("动图压缩包格式错误"))
+            throw UgoiraError.invalid(L10n.ugoiraInvalidUgoiraArchiveFormat)
         }
         var expected = Set(metadata.frames.map(\.file))
         var files: [String: Data] = [:]
@@ -237,7 +237,7 @@ public enum UgoiraZip {
         var offset = directoryOffset
         for _ in 0..<totalEntries {
             guard offset + 46 <= bytes.count, u32(bytes, offset) == 0x0201_4B50 else {
-                throw UgoiraError.invalid(I18n.t("动图压缩包目录损坏"))
+                throw UgoiraError.invalid(L10n.ugoiraCorruptedUgoiraArchiveDirectory)
             }
             let flags = u16(bytes, offset + 8)
             let method = u16(bytes, offset + 10)
@@ -250,33 +250,33 @@ public enum UgoiraZip {
             let localOffset = Int(u32(bytes, offset + 42))
             let headerEnd = offset + 46 + nameLength + extraLength + commentLength
             guard headerEnd <= bytes.count else {
-                throw UgoiraError.invalid(I18n.t("动图压缩包目录损坏"))
+                throw UgoiraError.invalid(L10n.ugoiraCorruptedUgoiraArchiveDirectory)
             }
             let nameBytes = Array(bytes[(offset + 46)..<(offset + 46 + nameLength)])
             guard let name = String(bytes: nameBytes, encoding: .utf8), !name.isEmpty else {
-                throw UgoiraError.invalid(I18n.t("动图帧文件名无效"))
+                throw UgoiraError.invalid(L10n.ugoiraInvalidUgoiraFrameFilename)
             }
-            if flags & 1 != 0 { throw UgoiraError.invalid(I18n.t("动图压缩包已加密")) }
+            if flags & 1 != 0 { throw UgoiraError.invalid(L10n.ugoiraUgoiraArchiveIsEncrypted) }
             let isDirectory = name.hasSuffix("/")
             guard !isDirectory, expected.remove(name) != nil else {
-                throw UgoiraError.invalid(I18n.t("动图压缩包包含未知文件"))
+                throw UgoiraError.invalid(L10n.ugoiraUgoiraArchiveContainsAnUnknown)
             }
             guard method == 0 || method == 8 else {
-                throw UgoiraError.invalid(I18n.t("动图压缩方式不支持"))
+                throw UgoiraError.invalid(L10n.ugoiraUnsupportedUgoiraCompressionMethod)
             }
             guard uncompressedSize > 0, uncompressedSize <= frameLimit,
                   uncompressedSize <= expandedLimit - totalExpanded else {
-                throw UgoiraError.invalid(I18n.t("动图帧过大"))
+                throw UgoiraError.invalid(L10n.ugoiraUgoiraFrameTooLarge)
             }
             guard compressedSize >= 0, localOffset >= 0, localOffset + 30 <= bytes.count,
                   u32(bytes, localOffset) == 0x0403_4B50 else {
-                throw UgoiraError.invalid(I18n.t("动图压缩包条目损坏"))
+                throw UgoiraError.invalid(L10n.ugoiraCorruptedUgoiraArchiveEntry)
             }
             let localNameLength = Int(u16(bytes, localOffset + 26))
             let localExtraLength = Int(u16(bytes, localOffset + 28))
             let dataStart = localOffset + 30 + localNameLength + localExtraLength
             guard dataStart >= 0, dataStart <= bytes.count, compressedSize <= bytes.count - dataStart else {
-                throw UgoiraError.invalid(I18n.t("动图压缩包条目损坏"))
+                throw UgoiraError.invalid(L10n.ugoiraCorruptedUgoiraArchiveEntry)
             }
             let compressed = Data(bytes[dataStart..<(dataStart + compressedSize)])
             let data: Data
@@ -286,18 +286,18 @@ public enum UgoiraZip {
                 data = try inflateRaw(compressed, expectedSize: uncompressedSize)
             }
             guard data.count == uncompressedSize else {
-                throw UgoiraError.invalid(I18n.t("动图帧大小不符"))
+                throw UgoiraError.invalid(L10n.ugoiraUgoiraFrameSizeMismatch)
             }
             let actualCRC = crcOf(data)
             guard actualCRC == crc else {
-                throw UgoiraError.invalid(I18n.t("动图帧校验失败"))
+                throw UgoiraError.invalid(L10n.ugoiraUgoiraFrameChecksumFailed)
             }
             totalExpanded += data.count
             files[name] = data
             offset = headerEnd
         }
         guard expected.isEmpty else {
-            throw UgoiraError.invalid(I18n.t("动图压缩包缺少帧"))
+            throw UgoiraError.invalid(L10n.ugoiraUgoiraArchiveIsMissingFrames)
         }
         return UgoiraArchive(files: files)
     }
@@ -331,7 +331,7 @@ public enum UgoiraZip {
             Int32(MemoryLayout<z_stream>.size)
         )
         guard initResult == Z_OK else {
-            throw UgoiraError.invalid(I18n.t("动图解压失败"))
+            throw UgoiraError.invalid(L10n.ugoiraCouldnTExtractUgoiraArchive)
         }
         defer { inflateEnd(&stream) }
         var output = [UInt8](repeating: 0, count: expectedSize)
@@ -349,7 +349,7 @@ public enum UgoiraZip {
             }
         }
         guard status == Z_OK else {
-            throw UgoiraError.invalid(I18n.t("动图解压失败"))
+            throw UgoiraError.invalid(L10n.ugoiraCouldnTExtractUgoiraArchive)
         }
         return Data(output)
     }

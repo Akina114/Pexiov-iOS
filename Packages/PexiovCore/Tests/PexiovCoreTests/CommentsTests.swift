@@ -27,12 +27,44 @@ import Testing
         let page = try #require(CommentParsers.parseComments(json))
         #expect(page.items.count == 3)
         #expect(page.items[0].userName == "Alice")
+        #expect(page.items[0].displayName == "Alice")
         #expect(page.items[0].editable)
         #expect(page.items[0].hasReplies)
-        #expect(page.items[1].userName == "已注销用户")
+        #expect(page.items[1].userName == "")
+        #expect(page.items[1].isDeletedUser)
+        #expect(page.items[1].displayName == L10n.commentDeactivatedUser)
         #expect(!page.items[1].editable)
-        #expect(page.items[2].userName == "匿名用户")
+        #expect(page.items[2].userName == "")
+        #expect(!page.items[2].isDeletedUser)
+        #expect(page.items[2].displayName == L10n.commentAnonymousUser)
         #expect(page.hasNext)
+    }
+
+    @Test func cachedWorkCommentDisplayNameUpdatesAcrossLanguages() throws {
+        let json = """
+        {"body":{"comments":[
+          {"id":"1","userName":"Alice","userId":"77","comment":"hi"},
+          {"id":"2","userName":"","userId":"78","isDeletedUser":true,"comment":"x"},
+          {"id":"3","userName":null,"isDeletedUser":false,"comment":"y"}
+        ]}}
+        """
+        let page = try #require(CommentParsers.parseComments(json))
+        let named = page.items[0]
+        let deleted = page.items[1]
+        let anonymous = page.items[2]
+
+        for lang in ResolvedLanguage.allCases {
+            #expect(named.displayName(language: lang) == "Alice")
+        }
+        #expect(deleted.displayName(language: .zhHans) == I18n.translate("comment.deactivated_user", resolved: .zhHans))
+        #expect(deleted.displayName(language: .en) == I18n.translate("comment.deactivated_user", resolved: .en))
+        #expect(deleted.displayName(language: .ja) == I18n.translate("comment.deactivated_user", resolved: .ja))
+        #expect(deleted.displayName(language: .zhHans) != deleted.displayName(language: .en))
+
+        #expect(anonymous.displayName(language: .zhHans) == I18n.translate("comment.anonymous_user", resolved: .zhHans))
+        #expect(anonymous.displayName(language: .en) == I18n.translate("comment.anonymous_user", resolved: .en))
+        #expect(anonymous.displayName(language: .ja) == I18n.translate("comment.anonymous_user", resolved: .ja))
+        #expect(anonymous.displayName(language: .zhHans) != anonymous.displayName(language: .en))
     }
 
     @Test func parseCommentsRejectsMalformedAndErrorPayloads() {

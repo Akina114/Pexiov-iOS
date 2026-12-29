@@ -409,7 +409,12 @@ public enum ArticleHtmlParser {
                     switch result[cursor - 1] {
                     case .image(let imageUrl) where imageUrl.contains("798978602.png"):
                         cursor -= 1
-                    case .text(let text) where text.lowercased().contains("pixiv") || text.contains("注册"):
+                    case .text(let text) where text.lowercased().contains("pixiv")
+                        || text.contains("注册")
+                        || text.contains("註冊")
+                        || text.contains("登録")
+                        || text.lowercased().contains("sign up")
+                        || text.lowercased().contains("register"):
                         cursor -= 1
                     default:
                         break backward

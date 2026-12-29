@@ -83,7 +83,7 @@ import Testing
         #expect(novel.description == "第一行\n第二行")
         #expect(novel.tags == ["纯爱", "猫耳"])
         #expect(novel.textCount == 5613)
-        #expect(novel.charLabel == "5613 字")
+        #expect(novel.charLabel == L10n.commonChars(5613))
         #expect(novel.isOriginal)
         #expect(novel.xRestrict == 1)
     }

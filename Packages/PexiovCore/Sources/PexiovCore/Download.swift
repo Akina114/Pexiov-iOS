@@ -29,9 +29,17 @@ public enum SaveFileName {
         }
     }
 
+    /// 小说固定目录名（与插画/漫画/动图保持一致，不随界面语言漂移）。
+    public static let novelFolder = "小说"
+
     /// 图片的二级目录；`byType` 关掉时返回空串，直接落在根目录下。
     public static func imageSubDir(type: Int, byType: Bool) -> String {
         byType ? typeFolder(type) : ""
+    }
+
+    /// 小说的二级目录；`byType` 关掉时返回空串。
+    public static func novelSubDir(byType: Bool) -> String {
+        byType ? novelFolder : ""
     }
 
     /// 清掉非法字符与多余空白，单段最多 48 个字。
@@ -49,6 +57,71 @@ public enum SaveFileName {
     }
 }
 
+/// 结构化下载失败原因：落盘存语言无关编码（`code:*`），展示时按当前界面语言本地化。
+/// 向后兼容旧版持久化里的纯文本错误串（解码为 `.custom`）。
+public enum DownloadFailureReason: Error, Hashable, Sendable {
+    case noOriginalURL
+    case emptyResponse
+    case noPhotoPermission
+    case cannotConnectImageServer
+    case timedOut
+    case transferInterrupted
+    case networkError
+    case http(Int)
+    case saveFailed
+    case custom(String)
+
+    public var encoded: String {
+        switch self {
+        case .noOriginalURL: return "code:no_original_url"
+        case .emptyResponse: return "code:empty_response"
+        case .noPhotoPermission: return "code:no_photo_permission"
+        case .cannotConnectImageServer: return "code:cannot_connect_image_server"
+        case .timedOut: return "code:timed_out"
+        case .transferInterrupted: return "code:transfer_interrupted"
+        case .networkError: return "code:network_error"
+        case .http(let status): return "code:http:\(status)"
+        case .saveFailed: return "code:save_failed"
+        case .custom(let message): return message
+        }
+    }
+
+    public init(encoded: String) {
+        switch encoded {
+        case "code:no_original_url": self = .noOriginalURL
+        case "code:empty_response": self = .emptyResponse
+        case "code:no_photo_permission": self = .noPhotoPermission
+        case "code:cannot_connect_image_server": self = .cannotConnectImageServer
+        case "code:timed_out": self = .timedOut
+        case "code:transfer_interrupted": self = .transferInterrupted
+        case "code:network_error": self = .networkError
+        case "code:save_failed": self = .saveFailed
+        default:
+            if encoded.hasPrefix("code:http:"),
+               let status = Int(encoded.dropFirst("code:http:".count)) {
+                self = .http(status)
+            } else {
+                self = .custom(encoded)
+            }
+        }
+    }
+
+    public var localizedMessage: String {
+        switch self {
+        case .noOriginalURL: return L10n.commonNoOriginalImageUrlAvailable
+        case .emptyResponse: return L10n.commonEmptyResponse
+        case .noPhotoPermission: return L10n.downloadNoPermissionToAddTo
+        case .cannotConnectImageServer: return L10n.downloadCouldnTConnectToThe
+        case .timedOut: return L10n.downloadConnectionTimedOut
+        case .transferInterrupted: return L10n.downloadTransferInterruptedCheckYourConnection
+        case .networkError: return L10n.downloadNetworkError
+        case .http(let status): return L10n.downloadCouldnTSaveImageHttp(status)
+        case .saveFailed: return L10n.downloadCouldnTSaveTheImage
+        case .custom(let message): return message
+        }
+    }
+}
+
 /// 下载队列里的一页。文件名和目录在入队时确定，重启、重试都不受后来更改的偏好影响。
 public struct DownloadPage: Codable, Hashable, Sendable, Identifiable {
     public var id: Int64
@@ -60,6 +133,16 @@ public struct DownloadPage: Codable, Hashable, Sendable, Identifiable {
     public var saved: Bool
     public var failure: String?
     public var pendingUri: String?
+
+    public var failureReason: DownloadFailureReason? {
+        get { failure.map(DownloadFailureReason.init(encoded:)) }
+        set { failure = newValue?.encoded }
+    }
+
+    /// 展示层使用的本地化失败说明（随界面语言实时更新）。
+    public var localizedFailure: String? {
+        failureReason?.localizedMessage
+    }
 
     public var key: String {
         id > 0 ? "\(id)_p\(index)" : "\(url)_p\(index)"
@@ -219,10 +302,10 @@ public enum DownloadStoreCodec {
     public static func decode(_ raw: String) throws -> DownloadState {
         guard let data = raw.data(using: .utf8),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw DownloadStoreError.invalid(I18n.t("下载记录格式错误"))
+            throw DownloadStoreError.invalid(L10n.downloadInvalidDownloadHistoryFormat)
         }
         guard let version = intValue(root["version"]), version == 1 else {
-            throw DownloadStoreError.invalid(I18n.t("下载记录版本不支持"))
+            throw DownloadStoreError.invalid(L10n.downloadUnsupportedDownloadHistoryVersion)
         }
         let paused: Bool
         if root["paused"] == nil || root["paused"] is NSNull {
@@ -230,10 +313,10 @@ public enum DownloadStoreCodec {
         } else if let flag = strictBool(root["paused"]) {
             paused = flag
         } else {
-            throw DownloadStoreError.invalid(I18n.t("下载记录状态无效"))
+            throw DownloadStoreError.invalid(L10n.downloadInvalidDownloadHistoryState)
         }
         guard let rows = root["pages"] as? [Any] else {
-            throw DownloadStoreError.invalid(I18n.t("下载记录缺少列表"))
+            throw DownloadStoreError.invalid(L10n.downloadDownloadHistoryIsMissingIts)
         }
         var pages: [DownloadPage] = []
         for value in rows {
@@ -245,16 +328,16 @@ public enum DownloadStoreCodec {
                   let base = row["base"] as? String,
                   let dir = row["dir"] as? String,
                   let saved = strictBool(row["saved"]) else {
-                throw DownloadStoreError.invalid(I18n.t("下载记录条目无效"))
+                throw DownloadStoreError.invalid(L10n.downloadInvalidDownloadHistoryEntry)
             }
             var failure: String?
             if let raw = row["failure"], !(raw is NSNull) {
-                guard let text = raw as? String else { throw DownloadStoreError.invalid(I18n.t("下载失败原因无效")) }
+                guard let text = raw as? String else { throw DownloadStoreError.invalid(L10n.downloadInvalidDownloadFailureReason) }
                 failure = text
             }
             var pending: String?
             if let raw = row["pending"], !(raw is NSNull) {
-                guard let text = raw as? String else { throw DownloadStoreError.invalid(I18n.t("下载临时标记无效")) }
+                guard let text = raw as? String else { throw DownloadStoreError.invalid(L10n.downloadInvalidTemporaryDownloadFlag) }
                 pending = text
             }
             pages.append(DownloadPage(

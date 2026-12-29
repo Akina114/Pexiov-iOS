@@ -5,6 +5,7 @@ public struct WorkComment: Hashable, Sendable, Identifiable {
     public var id: Int64
     public var userId: Int64
     public var userName: String
+    public var isDeletedUser: Bool
     public var avatarUrl: String
     public var text: String
     public var date: String
@@ -13,10 +14,24 @@ public struct WorkComment: Hashable, Sendable, Identifiable {
     public var stampId: String?
     public var editable: Bool
 
+    /// 展示层用户名：服务端返回空名时按指定语言回退到已注销 / 匿名占位文案。
+    public func displayName(language: ResolvedLanguage) -> String {
+        if !userName.isEmpty { return userName }
+        let key = isDeletedUser ? "comment.deactivated_user" : "comment.anonymous_user"
+        return I18n.translate(key, resolved: language)
+    }
+
+    /// 展示层用户名：服务端返回空名时按当前界面语言回退到已注销 / 匿名占位文案。
+    public var displayName: String {
+        if !userName.isEmpty { return userName }
+        return isDeletedUser ? L10n.commentDeactivatedUser : L10n.commentAnonymousUser
+    }
+
     public init(
         id: Int64,
         userId: Int64 = 0,
         userName: String = "",
+        isDeletedUser: Bool = false,
         avatarUrl: String = "",
         text: String = "",
         date: String = "",
@@ -28,6 +43,7 @@ public struct WorkComment: Hashable, Sendable, Identifiable {
         self.id = id
         self.userId = userId
         self.userName = userName
+        self.isDeletedUser = isDeletedUser
         self.avatarUrl = avatarUrl
         self.text = text
         self.date = date
@@ -86,16 +102,15 @@ public enum CommentParsers {
         for element in array {
             guard let obj = element as? [String: Any],
                   let id = int64(obj["id"]), id > 0 else { continue }
-            var userName = text(obj["userName"]).trimmingCharacters(in: .whitespacesAndNewlines)
-            if userName.isEmpty {
-                userName = bool(obj["isDeletedUser"]) == true ? I18n.t("已注销用户") : I18n.t("匿名用户")
-            }
+            let userName = text(obj["userName"]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let isDeletedUser = bool(obj["isDeletedUser"]) == true
             let replyTo = text(obj["replyToUserName"]).trimmingCharacters(in: .whitespacesAndNewlines)
             let stamp = text(obj["stampId"]).trimmingCharacters(in: .whitespacesAndNewlines)
             items.append(WorkComment(
                 id: id,
                 userId: int64(obj["userId"]) ?? 0,
                 userName: userName,
+                isDeletedUser: isDeletedUser,
                 avatarUrl: text(obj["img"]),
                 text: text(obj["comment"]),
                 date: text(obj["commentDate"]),

@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "PexiovCore",
+    defaultLocalization: "zh-Hans",
     platforms: [
         .iOS(.v17),
         .macOS(.v14),

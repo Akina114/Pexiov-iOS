@@ -51,10 +51,10 @@ public enum FollowFeedParsers {
 
     public static func parse(_ body: String, offset: Int = 0) throws -> FeedPage {
         guard let root = PixivParsers.parseObject(body) else {
-            throw FollowFeedError.invalidResponse(I18n.t("动态响应格式错误"))
+            throw FollowFeedError.invalidResponse(L10n.followInvalidFeedResponseFormat)
         }
         guard let items = root["illusts"] as? [Any] else {
-            throw FollowFeedError.invalidResponse(I18n.t("动态作品列表缺失"))
+            throw FollowFeedError.invalidResponse(L10n.followFeedWorksListMissing)
         }
         var hidden = false
         var entries: [FeedEntry] = []
@@ -69,7 +69,7 @@ public enum FollowFeedParsers {
             entries.append(entry)
         }
         if !items.isEmpty, !hidden, entries.isEmpty {
-            throw FollowFeedError.invalidResponse(I18n.t("动态数据无效"))
+            throw FollowFeedError.invalidResponse(L10n.followInvalidFeedData)
         }
         let next: Int?
         if items.isEmpty {

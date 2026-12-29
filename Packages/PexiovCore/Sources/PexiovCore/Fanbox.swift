@@ -67,6 +67,11 @@ public struct FanboxPost: Codable, Hashable, Sendable, Identifiable {
     public var authorName: String
     public var authorIconUrl: String
 
+    /// 展示层使用的标题（空标题时按当前界面语言兜底）。
+    public var displayTitle: String {
+        title.isEmpty ? L10n.fanboxUntitled : title
+    }
+
     public init(
         id: String,
         creatorId: String,
@@ -106,6 +111,11 @@ public struct FanboxPostRef: Codable, Hashable, Sendable {
     public var id: String
     public var title: String
     public var publishedAt: String
+
+    /// 展示层使用的标题（空标题时按当前界面语言兜底）。
+    public var displayTitle: String {
+        title.isEmpty ? L10n.fanboxUntitled : title
+    }
 
     public init(id: String, title: String = "", publishedAt: String = "") {
         self.id = id
@@ -264,6 +274,11 @@ public struct FanboxPostDetail: Codable, Hashable, Sendable, Identifiable {
         self.authorName = authorName
         self.authorIconUrl = authorIconUrl
     }
+
+    /// 展示层使用的标题（空标题时按当前界面语言兜底）。
+    public var displayTitle: String {
+        title.isEmpty ? L10n.fanboxUntitled : title
+    }
 }
 
 public struct FanboxPlan: Codable, Hashable, Sendable, Identifiable {
@@ -272,6 +287,10 @@ public struct FanboxPlan: Codable, Hashable, Sendable, Identifiable {
     public var fee: Int
     public var description: String
     public var coverImageUrl: String
+
+    public var displayTitle: String {
+        title.isEmpty ? L10n.fanboxPlan(id) : title
+    }
 
     public init(id: String, title: String, fee: Int = 0, description: String = "", coverImageUrl: String = "") {
         self.id = id
@@ -644,7 +663,7 @@ public enum FanboxParsers {
             let title = str(row, "title")
             return FanboxPlan(
                 id: id,
-                title: title.isEmpty ? "方案 #\(id)" : title,
+                title: title,
                 fee: int(row, "fee"),
                 description: str(row, "description"),
                 coverImageUrl: str(row, "coverImageUrl")
@@ -671,7 +690,7 @@ public enum FanboxParsers {
         return FanboxPost(
             id: id,
             creatorId: str(o, "creatorId").isEmpty ? str(user ?? [:], "creatorId") : str(o, "creatorId"),
-            title: title.isEmpty ? "（无标题）" : title,
+            title: title,
             coverImageUrl: cover.isEmpty ? str(o, "coverImageUrl") : cover,
             excerpt: str(o, "excerpt"),
             publishedAt: published,
@@ -828,7 +847,7 @@ public enum FanboxParsers {
         return FanboxPostDetail(
             id: id,
             creatorId: str(o, "creatorId").isEmpty ? str(user ?? [:], "creatorId") : str(o, "creatorId"),
-            title: title.isEmpty ? "（无标题）" : title,
+            title: title,
             coverImageUrl: cover,
             publishedAt: str(o, "publishedDatetime"),
             updatedAt: str(o, "updatedDatetime"),

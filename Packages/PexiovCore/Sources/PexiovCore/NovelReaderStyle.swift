@@ -17,16 +17,16 @@ public enum ReaderPaper: String, CaseIterable, Codable, Hashable, Sendable {
 
     public var label: String {
         switch self {
-        case .system: return I18n.t("跟随")
-        case .paper: return I18n.t("纸白")
-        case .ivory: return I18n.t("象牙")
-        case .sage: return I18n.t("护眼")
-        case .sepia: return I18n.t("羊皮纸")
-        case .rose: return I18n.t("樱粉")
-        case .sky: return I18n.t("雾蓝")
-        case .dark: return I18n.t("夜里")
-        case .midnight: return I18n.t("深海")
-        case .amber: return I18n.t("琥珀")
+        case .system: return L10n.novelFollow
+        case .paper: return L10n.novelPaper
+        case .ivory: return L10n.novelIvory
+        case .sage: return L10n.novelSage
+        case .sepia: return L10n.novelParchment
+        case .rose: return L10n.novelSakura
+        case .sky: return L10n.novelMistBlue
+        case .dark: return L10n.novelNight
+        case .midnight: return L10n.novelMidnight
+        case .amber: return L10n.novelAmber
         }
     }
 
@@ -46,9 +46,9 @@ public enum ReaderFont: String, CaseIterable, Codable, Hashable, Sendable {
 
     public var label: String {
         switch self {
-        case .system: return I18n.t("系统")
-        case .serif: return I18n.t("衬线")
-        case .sans: return I18n.t("无衬线")
+        case .system: return L10n.novelSystem
+        case .serif: return L10n.novelSerif
+        case .sans: return L10n.novelSans
         }
     }
 

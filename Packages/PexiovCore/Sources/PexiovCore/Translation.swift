@@ -12,9 +12,9 @@ public enum EngineSlot: String, CaseIterable, Codable, Hashable, Sendable {
 
     public var label: String {
         switch self {
-        case .primary: return I18n.t("兼容服务 1")
-        case .secondary: return I18n.t("兼容服务 2")
-        case .ollama: return I18n.t("Ollama 本地服务")
+        case .primary: return L10n.aiCompatibleService1
+        case .secondary: return L10n.aiCompatibleService2
+        case .ollama: return L10n.aiLocalOllamaService
         }
     }
 
@@ -163,14 +163,14 @@ public struct TranslationEngine: Equatable, Sendable {
 
     /// 请求前校验；返回给用户看的错误文案，nil 表示可以发请求。
     public func requestError(listModels: Bool = false) -> String? {
-        if components == nil { return I18n.t("请填写有效的服务地址") }
+        if components == nil { return L10n.commonEnterAValidServiceUrl }
         if !ollama, key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-            return I18n.t("请填写当前服务的 API Key")
+            return L10n.aiEnterTheApiKeyFor
         }
         if !key.unicodeScalars.allSatisfy({ $0.value >= 32 && $0.value <= 126 }) {
-            return I18n.t("密钥格式不正确")
+            return L10n.aiInvalidApiKeyFormat
         }
-        if (listModels ? modelsUrl : chatUrl).isEmpty { return I18n.t("请填写有效的服务地址") }
+        if (listModels ? modelsUrl : chatUrl).isEmpty { return L10n.commonEnterAValidServiceUrl }
         return nil
     }
 }
@@ -187,14 +187,14 @@ public enum TranslationIssue: String, Codable, Hashable, Sendable {
 
     public var label: String {
         switch self {
-        case .filtered: return I18n.t("内容过滤")
-        case .refused: return I18n.t("服务拒译")
-        case .truncated: return I18n.t("响应截断")
-        case .format: return I18n.t("译文格式异常")
-        case .network: return I18n.t("网络中断")
-        case .auth: return I18n.t("认证失败")
-        case .rateLimit: return I18n.t("请求限流")
-        case .service: return I18n.t("服务异常")
+        case .filtered: return L10n.aiContentFiltered
+        case .refused: return L10n.aiTranslationDeclined
+        case .truncated: return L10n.aiIncompleteReply
+        case .format: return L10n.aiInvalidTranslationFormat
+        case .network: return L10n.aiNetworkInterrupted
+        case .auth: return L10n.aiAuthenticationFailed
+        case .rateLimit: return L10n.aiRateLimited
+        case .service: return L10n.aiServiceError
         }
     }
 }
@@ -269,7 +269,7 @@ public enum TranslationResponse {
     public static func content(_ body: String, ollama: Bool) throws -> String {
         guard let data = body.data(using: .utf8),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw TranslationFailure(.format, message: I18n.t("响应不是 JSON"))
+            throw TranslationFailure(.format, message: L10n.commonResponseIsNotJson)
         }
         if let issue = errorType(root) { throw TranslationFailure(issue) }
         if let error = root["error"], !(error is NSNull) {
@@ -338,7 +338,9 @@ public enum TranslationRulesError: Error, Equatable, Sendable, LocalizedError {
 
 public enum TranslationRules {
     public static let maxChars = 32_768
-    public static let example = "保留人物各自的口吻、敬称和称呼变化。相同的人名与术语使用一致的译法，保留原文的停顿与拟声词。"
+    public static var example: String {
+        L10n.aiPreserveEachCharacterSTone
+    }
 
     private static let maxBytes = maxChars * 4
 
@@ -352,24 +354,24 @@ public enum TranslationRules {
 
     public static func read(data: Data) throws -> String {
         guard data.count <= maxBytes else {
-            throw TranslationRulesError.invalid(I18n.t("文件过大，请精简翻译规则"))
+            throw TranslationRulesError.invalid(L10n.aiFileTooLargeShortenThe)
         }
         guard let value = String(data: data, encoding: .utf8) else {
-            throw TranslationRulesError.invalid(I18n.t("请选择 UTF-8 纯文本文件"))
+            throw TranslationRulesError.invalid(L10n.aiChooseAUtf8Plain)
         }
         let raw = normalize(value)
         let text = raw.hasPrefix("{") ? try readOverride(raw) : raw
         guard !text.isEmpty else {
-            throw TranslationRulesError.invalid(I18n.t("文件里没有翻译规则"))
+            throw TranslationRulesError.invalid(L10n.aiNoTranslationRulesFoundIn)
         }
         guard text.utf16.count <= maxChars else {
-            throw TranslationRulesError.invalid(I18n.f("规则超过 {0} 个字符", String(maxChars)))
+            throw TranslationRulesError.invalid(L10n.aiRulesExceedCharacters(maxChars))
         }
         let hasBadControl = text.unicodeScalars.contains { scalar in
             CharacterSet.controlCharacters.contains(scalar) && scalar.value != 10 && scalar.value != 9
         }
         guard !hasBadControl else {
-            throw TranslationRulesError.invalid(I18n.t("请选择 UTF-8 纯文本文件"))
+            throw TranslationRulesError.invalid(L10n.aiChooseAUtf8Plain)
         }
         return text
     }
@@ -377,23 +379,23 @@ public enum TranslationRules {
     private static func readOverride(_ json: String) throws -> String {
         guard let data = json.data(using: .utf8),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw TranslationRulesError.invalid(I18n.t("无法读取 dsh-purge 规则 JSON"))
+            throw TranslationRulesError.invalid(L10n.aiCouldnTReadTheDsh)
         }
         if let ok = root["ok"] {
             guard strictBool(ok) == true else {
-                throw TranslationRulesError.invalid(I18n.t("插件没有返回有效规则"))
+                throw TranslationRulesError.invalid(L10n.aiThePluginReturnedNoValid)
             }
         }
         for name in ["content", "defaultContent"] {
             guard let entry = root[name] else { continue }
             if entry is NSNull { continue }
             guard let string = entry as? String else {
-                throw TranslationRulesError.invalid(I18n.t("提示词字段必须是文本"))
+                throw TranslationRulesError.invalid(L10n.aiThePromptFieldMustBe)
             }
             let rule = normalize(string)
             if !rule.isEmpty { return rule }
         }
-        throw TranslationRulesError.invalid(I18n.t("JSON 中没有 dsh-purge 提示词"))
+        throw TranslationRulesError.invalid(L10n.aiNoDshPurgePromptFound)
     }
 
     /// 关闭或空白时沿用原缓存名，启用时只将规则摘要放进文件名。
@@ -505,11 +507,11 @@ public enum TranslationRunner {
         only: Int? = nil
     ) throws -> [ClosedRange<Int>] {
         guard saved.lines.count == source.count else {
-            throw TranslationFailure(.format, message: I18n.t("翻译进度与原文不匹配"))
+            throw TranslationFailure(.format, message: L10n.aiTranslationProgressDoesnTMatch)
         }
         if let only {
             guard source.indices.contains(only) else {
-                throw TranslationFailure(.format, message: I18n.t("段落编号无效"))
+                throw TranslationFailure(.format, message: L10n.aiInvalidParagraphNumber)
             }
             return saved.lines[only] == nil ? [only...only] : []
         }
@@ -615,8 +617,8 @@ public enum TranslationPrompt {
         let pieces = content.components(separatedBy: marker).map(clean)
         if pieces.count != expected || (!allowMissing && pieces.contains(where: { $0.isEmpty })) {
             let hint = rules.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                ? I18n.t("译文段落数不匹配")
-                : I18n.t("译文段落数不匹配，请检查自定义规则")
+                ? L10n.aiTranslationParagraphCountMismatch
+                : L10n.aiTranslationParagraphCountMismatchCheck
             throw TranslationFailure(.format, message: hint)
         }
         return pieces.map { piece in
@@ -632,7 +634,7 @@ public enum TranslationModels {
     public static func parse(_ body: String, ollama: Bool = false) throws -> [String] {
         guard let data = body.data(using: .utf8),
               let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            throw TranslationFailure(.format, message: I18n.t("响应不是 JSON"))
+            throw TranslationFailure(.format, message: L10n.commonResponseIsNotJson)
         }
         guard let array = root[ollama ? "models" : "data"] as? [Any] else { return [] }
         var seen = Set<String>()

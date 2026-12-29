@@ -8,8 +8,8 @@ public enum BookmarkVisibility: String, Codable, CaseIterable, Hashable, Sendabl
 
     public var label: String {
         switch self {
-        case .public: return I18n.t("公开")
-        case .private: return I18n.t("私密")
+        case .public: return L10n.commonPublic
+        case .private: return L10n.bookmarkPrivate
         }
     }
 }
@@ -103,8 +103,8 @@ public enum BookmarkError: Error, Equatable, Sendable, LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .invalidQuery: return I18n.t("收藏请求参数无效")
-        case .invalidCursor: return I18n.t("收藏分页游标无效")
+        case .invalidQuery: return L10n.bookmarkInvalidBookmarkRequestParameters
+        case .invalidCursor: return L10n.bookmarkInvalidBookmarkPaginationCursor
         case .invalidResponse(let reason): return reason
         }
     }
@@ -225,40 +225,40 @@ public enum BookmarkParsers {
     public static func parseDetail(_ body: String) throws -> BookmarkDetail {
         let root = try rootObject(body)
         guard let detail = root["bookmark_detail"] as? [String: Any] else {
-            throw BookmarkError.invalidResponse(I18n.t("收藏详情缺失"))
+            throw BookmarkError.invalidResponse(L10n.bookmarkBookmarkDetailsMissing)
         }
         guard let exists = strictBool(detail["is_bookmarked"]) else {
-            throw BookmarkError.invalidResponse(I18n.t("收藏状态缺失"))
+            throw BookmarkError.invalidResponse(L10n.bookmarkBookmarkStatusMissing)
         }
         guard let tagValues = detail["tags"] as? [Any] else {
-            throw BookmarkError.invalidResponse(I18n.t("收藏标签缺失"))
+            throw BookmarkError.invalidResponse(L10n.bookmarkBookmarkTagsMissing)
         }
         var registered = Set<String>()
         var suggestions: [String] = []
         var seen = Set<String>()
         for element in tagValues {
             guard let item = element as? [String: Any] else {
-                throw BookmarkError.invalidResponse(I18n.t("收藏标签格式错误"))
+                throw BookmarkError.invalidResponse(L10n.bookmarkInvalidBookmarkTagFormat)
             }
             guard let name = item["name"] as? String,
                   !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
-                throw BookmarkError.invalidResponse(I18n.t("收藏标签名为空"))
+                throw BookmarkError.invalidResponse(L10n.bookmarkBookmarkTagNameIsEmpty)
             }
             guard let isRegistered = strictBool(item["is_registered"]) else {
-                throw BookmarkError.invalidResponse(I18n.t("收藏标签状态缺失"))
+                throw BookmarkError.invalidResponse(L10n.bookmarkBookmarkTagStateMissing)
             }
             if isRegistered { registered.insert(name) }
             if seen.insert(name).inserted { suggestions.append(name) }
         }
         guard exists else {
             guard registered.isEmpty else {
-                throw BookmarkError.invalidResponse(I18n.t("未收藏状态与标签不一致"))
+                throw BookmarkError.invalidResponse(L10n.bookmarkUnbookmarkedStateDoesnTMatch)
             }
             return BookmarkDetail(saved: nil, suggestions: suggestions)
         }
         guard let restrict = detail["restrict"] as? String,
               let visibility = BookmarkVisibility(rawValue: restrict) else {
-            throw BookmarkError.invalidResponse(I18n.t("收藏可见性无效"))
+            throw BookmarkError.invalidResponse(L10n.bookmarkInvalidBookmarkVisibility)
         }
         return BookmarkDetail(
             saved: BookmarkSelection(visibility: visibility, tags: registered),
@@ -316,19 +316,19 @@ public enum BookmarkParsers {
 
     private static func parseWorks(root: [String: Any]) throws -> [Illust] {
         guard let values = root["illusts"] as? [Any] else {
-            throw BookmarkError.invalidResponse(I18n.t("收藏作品列表缺失"))
+            throw BookmarkError.invalidResponse(L10n.bookmarkBookmarkedWorksListMissing)
         }
         var result: [Illust] = []
         var seen = Set<Int64>()
         for (index, element) in values.enumerated() {
             guard let item = element as? [String: Any] else {
-                throw BookmarkError.invalidResponse(I18n.t("收藏作品格式错误"))
+                throw BookmarkError.invalidResponse(L10n.bookmarkInvalidBookmarkedWorksFormat)
             }
             if isHidden(item) { continue }
             if let user = item["user"] as? [String: Any], isHidden(user) { continue }
             let work = PixivParsers.parseAppIllust(item, rank: index + 1)
             guard work.id > 0 else {
-                throw BookmarkError.invalidResponse(I18n.t("收藏作品缺少 ID"))
+                throw BookmarkError.invalidResponse(L10n.bookmarkBookmarkedWorkMissingId)
             }
             if seen.insert(work.id).inserted {
                 result.append(work)
@@ -339,18 +339,18 @@ public enum BookmarkParsers {
 
     private static func parseTags(root: [String: Any]) throws -> [BookmarkTag] {
         guard let values = root["bookmark_tags"] as? [Any] else {
-            throw BookmarkError.invalidResponse(I18n.t("收藏标签列表缺失"))
+            throw BookmarkError.invalidResponse(L10n.bookmarkBookmarkTagListMissing)
         }
         var result: [BookmarkTag] = []
         var seen = Set<String>()
         for element in values {
             guard let item = element as? [String: Any] else {
-                throw BookmarkError.invalidResponse(I18n.t("收藏标签格式错误"))
+                throw BookmarkError.invalidResponse(L10n.bookmarkInvalidBookmarkTagFormat)
             }
             guard let name = item["name"] as? String,
                   !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
                   let count = intValue(item["count"]), count >= 0 else {
-                throw BookmarkError.invalidResponse(I18n.t("收藏标签数据无效"))
+                throw BookmarkError.invalidResponse(L10n.bookmarkInvalidBookmarkTagData)
             }
             if seen.insert(name).inserted {
                 result.append(BookmarkTag(name: name, count: count))
@@ -361,7 +361,7 @@ public enum BookmarkParsers {
 
     private static func rootObject(_ body: String) throws -> [String: Any] {
         guard let root = PixivParsers.parseObject(body) else {
-            throw BookmarkError.invalidResponse(I18n.t("收藏响应格式错误"))
+            throw BookmarkError.invalidResponse(L10n.bookmarkInvalidBookmarkResponseFormat)
         }
         if let error = root["error"], !(error is NSNull) {
             if let flag = strictBool(error), !flag {
@@ -370,7 +370,7 @@ public enum BookmarkParsers {
             if let text = error as? String, text.isEmpty || text.lowercased() == "false" {
                 return root
             }
-            throw BookmarkError.invalidResponse(I18n.t("收藏请求失败"))
+            throw BookmarkError.invalidResponse(L10n.bookmarkBookmarkRequestFailed)
         }
         return root
     }
