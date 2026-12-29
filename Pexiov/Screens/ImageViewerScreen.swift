@@ -35,6 +35,9 @@ struct ImageViewerScreen: View {
     @State private var didApplyInitialScroll = false
     @State private var zoomedPages: Set<Int> = []
     @State private var pageRatios: [Int: CGFloat] = [:]
+    @State private var dismissOffset: CGFloat = 0
+    @State private var isDismissDragging = false
+    @State private var isDismissing = false
 
     // 漫画逐页 AI 翻译（视觉模型 + 本机 MangaInk 排字）
     @State private var showTranslated = false
@@ -94,6 +97,26 @@ struct ImageViewerScreen: View {
     }
 
     private var isTranslating: Bool { translateTask != nil }
+
+    private var canPullToDismiss: Bool {
+        !vertical && !showPagePicker && !showMangaAlert && !zoomedPages.contains(currentPage) && !isDismissing
+    }
+
+    private var dismissProgress: CGFloat {
+        min(max(dismissOffset / 280, 0), 1)
+    }
+
+    private var dismissBackdropOpacity: Double {
+        max(0, 1 - Double(dismissProgress) * 0.72)
+    }
+
+    private var dismissScale: CGFloat {
+        reduceMotion ? 1 : max(0.86, 1 - dismissProgress * 0.14)
+    }
+
+    private var dismissChromeOpacity: Double {
+        max(0, 1 - Double(dismissProgress) * 2.2)
+    }
 
     private var currentLine: String? {
         mangaProgress.lines.indices.contains(currentPage) ? mangaProgress.lines[currentPage] : nil
@@ -155,19 +178,27 @@ struct ImageViewerScreen: View {
             let pageW = geo.size.width
             let pageH = geo.size.height
             ZStack {
-                Color.black.ignoresSafeArea()
+                Color.black
+                    .opacity(dismissBackdropOpacity)
+                    .ignoresSafeArea()
 
-                if vertical {
-                    verticalReader(pageW: pageW, pageH: pageH)
-                } else {
-                    horizontalReader(pageW: pageW, pageH: pageH)
+                Group {
+                    if vertical {
+                        verticalReader(pageW: pageW, pageH: pageH)
+                    } else {
+                        horizontalReader(pageW: pageW, pageH: pageH)
+                    }
                 }
+                .offset(y: dismissOffset)
+                .scaleEffect(dismissScale)
+                .simultaneousGesture(pullToDismissGesture)
 
                 // 顶栏
                 if chromeVisible {
                     topChrome
                         .frame(maxHeight: .infinity, alignment: .top)
                         .padding(.top, metrics.safeTop)
+                        .opacity(dismissChromeOpacity)
                         .transition(.opacity)
                 }
 
@@ -176,6 +207,7 @@ struct ImageViewerScreen: View {
                     thumbnailStrip
                         .frame(maxHeight: .infinity, alignment: .bottom)
                         .padding(.bottom, metrics.safeBottom)
+                        .opacity(dismissChromeOpacity)
                         .transition(.move(edge: .bottom).combined(with: .opacity))
                 }
 
@@ -184,6 +216,7 @@ struct ImageViewerScreen: View {
                     mangaToolbar
                         .frame(maxHeight: .infinity, alignment: .bottom)
                         .padding(.bottom, metrics.safeBottom + 12)
+                        .opacity(dismissChromeOpacity)
                         .transition(.opacity)
                 }
 
@@ -198,6 +231,7 @@ struct ImageViewerScreen: View {
                         .background(Capsule().fill(Color.black.opacity(0.42)))
                         .padding(.bottom, (showThumbs ? 86 : 24) + metrics.safeBottom)
                         .frame(maxHeight: .infinity, alignment: .bottom)
+                        .opacity(dismissChromeOpacity)
                         .allowsHitTesting(false)
                 }
 
@@ -212,7 +246,6 @@ struct ImageViewerScreen: View {
         }
         .ignoresSafeArea()
         .preferredColorScheme(.dark)
-        .background(Color.black.ignoresSafeArea())
         .onChange(of: scrollID) { oldValue, newValue in
             // 横向翻页落定给一次轻触感；竖读连续滚动不触发。
             if !vertical, let oldValue, let newValue, oldValue != newValue {
@@ -221,6 +254,13 @@ struct ImageViewerScreen: View {
         }
         .onChange(of: settings.readMode) { _, _ in
             zoomedPages = []
+            resetDismissState(animated: false)
+        }
+        .onChange(of: zoomedPages.contains(currentPage)) { _, zoomed in
+            if zoomed { resetDismissState(animated: false) }
+        }
+        .onChange(of: showPagePicker) { _, shown in
+            if shown { resetDismissState(animated: false) }
         }
         .task {
             // `.scrollPosition(id:)` 的初值不会自动滚到位；先清空再设置目标页（与 MainContainer 分页器一致）。
@@ -346,6 +386,51 @@ struct ImageViewerScreen: View {
         }
     }
 
+    private var pullToDismissGesture: some Gesture {
+        DragGesture(minimumDistance: 12)
+            .onChanged { value in
+                guard canPullToDismiss else {
+                    if isDismissDragging || dismissOffset != 0 {
+                        resetDismissState(animated: false)
+                    }
+                    return
+                }
+                if !isDismissDragging {
+                    let dx = abs(value.translation.width)
+                    let dy = value.translation.height
+                    guard dy > 10, dy > dx * 1.5, dx < 24 else { return }
+                    isDismissDragging = true
+                }
+                dismissOffset = max(0, value.translation.height)
+            }
+            .onEnded { value in
+                guard isDismissDragging else { return }
+                let shouldDismiss = canPullToDismiss && (
+                    dismissOffset > 110 || value.predictedEndTranslation.height > 220
+                )
+                isDismissDragging = false
+                if shouldDismiss {
+                    isDismissing = true
+                    Haptics.shared.impact(.light)
+                    router.pop()
+                } else {
+                    resetDismissState(animated: true)
+                }
+            }
+    }
+
+    private func resetDismissState(animated: Bool) {
+        isDismissDragging = false
+        guard dismissOffset != 0 else { return }
+        if animated {
+            withAnimation(reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.28, dampingFraction: 0.85)) {
+                dismissOffset = 0
+            }
+        } else {
+            dismissOffset = 0
+        }
+    }
+
     // MARK: - 顶栏 / 缩略图条
 
     private var topChrome: some View {
@@ -418,9 +503,10 @@ struct ImageViewerScreen: View {
                         }
                         .frame(width: 44, height: 60)
                         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .contentShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
                         .overlay(
                             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .stroke(Color.white, lineWidth: selected ? 2 : 0)
+                                .strokeBorder(Color.white, lineWidth: selected ? 2 : 0)
                         )
                     }
                     .buttonStyle(.plain)
@@ -677,10 +763,10 @@ struct ImageViewerScreen: View {
         let allSelected = pickerSelection.count == pages.count
         let columns = [GridItem(.adaptive(minimum: 72), spacing: 8)]
         return ZStack {
-            Color.black.opacity(0.55)
+            Color.black.opacity(0.48)
                 .ignoresSafeArea()
                 .onTapGesture { showPagePicker = false }
-            VStack(spacing: 12) {
+            VStack(spacing: 14) {
                 HStack(alignment: .center, spacing: 8) {
                     Text(L10n.commonSelectPagesToDownload)
                         .font(.system(size: 18, weight: .semibold))
@@ -699,7 +785,7 @@ struct ImageViewerScreen: View {
                     }
                     .buttonStyle(.plain)
                 }
-                ScrollView {
+                ScrollView(showsIndicators: false) {
                     LazyVGrid(columns: columns, spacing: 8) {
                         ForEach(0..<pages.count, id: \.self) { index in
                             let checked = pickerSelection.contains(index)
@@ -712,28 +798,38 @@ struct ImageViewerScreen: View {
                                 }
                             } label: {
                                 ZStack(alignment: .bottomLeading) {
-                                    RemoteImage(
-                                        url: thumbs.indices.contains(index) ? thumbs[index] : "",
-                                        contentMode: .fill,
-                                        maxPixel: Int(80 * displayScale)
-                                    ) {
-                                        Color.white.opacity(0.12)
-                                    }
-                                    .frame(maxWidth: .infinity)
-                                    .aspectRatio(0.8, contentMode: .fit)
-                                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                                    .overlay(
-                                        RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                            .stroke(Color(hex: 0x8AB4FF), lineWidth: checked ? 3 : 0)
-                                    )
+                                    Color.clear
+                                        .aspectRatio(0.8, contentMode: .fit)
+                                        .overlay {
+                                            RemoteImage(
+                                                url: thumbs.indices.contains(index) ? thumbs[index] : "",
+                                                contentMode: .fill,
+                                                maxPixel: Int(80 * displayScale)
+                                            ) {
+                                                Color.white.opacity(0.12)
+                                            }
+                                        }
+                                        .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                        .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                        .overlay(
+                                            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                                                .strokeBorder(
+                                                    checked ? Color(hex: 0x8AB4FF) : Color.white.opacity(0.16),
+                                                    lineWidth: checked ? 2.5 : 0.8
+                                                )
+                                        )
                                     Text(checked ? "✓ \(index + 1)" : "\(index + 1)")
-                                        .font(.system(size: 12, weight: .medium))
+                                        .font(.system(size: 12, weight: .semibold))
                                         .foregroundStyle(Color.white)
                                         .padding(.horizontal, 6)
                                         .padding(.vertical, 2)
                                         .background(
                                             RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                                .fill(Color.black.opacity(0.72))
+                                                .fill(Color.black.opacity(checked ? 0.72 : 0.56))
+                                                .overlay(
+                                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.6)
+                                                )
                                         )
                                         .padding(5)
                                 }
@@ -761,12 +857,13 @@ struct ImageViewerScreen: View {
                     }
                 }
             }
-            .padding(16)
+            .padding(18)
             .frame(maxWidth: 420)
-            .background(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
-                    .fill(Color(hex: 0x1C1C22))
+            .pexiovGlass(
+                RoundedRectangle(cornerRadius: 28, style: .continuous),
+                tint: Color.black.opacity(0.34)
             )
+            .shadow(color: Color.black.opacity(0.42), radius: 28, x: 0, y: 14)
             .padding(.horizontal, 20)
             .padding(.vertical, 24)
         }
