@@ -594,28 +594,41 @@ struct DetailScreen: View {
                     .aspectRatio(mainRatio, contentMode: .fit)
                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-            } else {
-                Button {
-                    openViewer(at: pageIndex)
-                } label: {
-                    RemoteImage(
-                        url: detail.pageUrl(pageIndex),
-                        contentMode: .fit,
-                        maxPixel: Int(max(1, metrics.contentWidth - 32) * displayScale)
-                    ) {
-                        colors.surfaceVariant
-                    }
-                    .frame(maxWidth: .infinity)
+            } else if detail.pageCount > 1 {
+                Color.clear
                     .aspectRatio(mainRatio, contentMode: .fit)
+                    .overlay {
+                        GeometryReader { geo in
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                LazyHStack(spacing: 0) {
+                                    ForEach(0..<detail.pageCount, id: \.self) { index in
+                                        detailPageImage(index)
+                                            .frame(width: geo.size.width, height: geo.size.height)
+                                            .id(index)
+                                            .zoomTransitionSource(
+                                                id: index == currentPage
+                                                    ? ZoomContext.viewerSourceID(illustId: detail.id)
+                                                    : nil,
+                                                namespace: zoomNamespace
+                                            )
+                                    }
+                                }
+                                .scrollTargetLayout()
+                            }
+                            .scrollTargetBehavior(.paging)
+                            .scrollPosition(id: pageScrollSelection)
+                        }
+                    }
                     .background(colors.surfaceVariant)
                     .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
                     .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-                }
-                .buttonStyle(.plain)
-                .zoomTransitionSource(
-                    id: ZoomContext.viewerSourceID(illustId: detail.id),
-                    namespace: zoomNamespace
-                )
+            } else {
+                detailPageImage(pageIndex)
+                    .aspectRatio(mainRatio, contentMode: .fit)
+                    .zoomTransitionSource(
+                        id: ZoomContext.viewerSourceID(illustId: detail.id),
+                        namespace: zoomNamespace
+                    )
             }
             if detail.pageCount > 1 {
                 Text("\(currentPage + 1)/\(detail.pageCount)")
@@ -627,6 +640,36 @@ struct DetailScreen: View {
                     .padding(8)
             }
         }
+    }
+
+    private var pageScrollSelection: Binding<Int?> {
+        Binding(
+            get: { currentPage },
+            set: { newValue in
+                guard let newValue, newValue != pageIndex else { return }
+                Haptics.shared.select()
+                pageIndex = newValue
+            }
+        )
+    }
+
+    private func detailPageImage(_ index: Int) -> some View {
+        RemoteImage(
+            url: detail.pageUrl(index),
+            contentMode: .fit,
+            maxPixel: Int(max(1, metrics.contentWidth - 32) * displayScale)
+        ) {
+            colors.surfaceVariant
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(colors.surfaceVariant)
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .onTapGesture {
+            openViewer(at: index)
+        }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel(L10n.detailViewFullImage)
     }
 
     @ViewBuilder
