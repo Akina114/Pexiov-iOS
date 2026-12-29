@@ -132,7 +132,7 @@ Pexiov-iOS/
 │   └── Resources/               # Assets.xcassets、AppIcon base64、Shaders.metal
 ├── Packages/PexiovCore/         # 纯 Swift 核心库（无 UIKit 依赖，支持 macOS 单测）
 │   ├── Sources/PexiovCore/      # 模型、URL/解析器、搜索规则、原图推导、小说排版、
-│   │                            # AuthCore、AiCore、MangaInk、Pixivision、I18n JSON 等
+│   │                            # AuthCore、AiCore、MangaInk、Pixivision、I18n / Localizable.xcstrings 等
 │   └── Tests/PexiovCoreTests/   # Swift Testing 单元测试
 └── PexiovTests/                 # XCTest 单元测试（iOS 模拟器）
 ```
@@ -163,6 +163,8 @@ swift test --package-path Packages/PexiovCore
 # 5. 运行应用层单元测试（XCTest，iOS 模拟器）
 xcodebuild test -scheme Pexiov -destination 'platform=iOS Simulator,name=iPhone 17'
 ```
+
+多语言维护：编辑 `Packages/PexiovCore/Sources/PexiovCore/Resources/Localizable.xcstrings` 后执行 `python3 scripts/gen_l10n.py` 重新生成 `L10n.swift`；`python3 scripts/gen_l10n.py --check` 可用于 CI 校验生成文件是否同步。
 
 > [!TIP]
 > **模拟器构建请勿传 `CODE_SIGNING_ALLOWED=NO`。** 默认模拟器签名会把 [Config/Pexiov.entitlements](Config/Pexiov.entitlements) 嵌入可执行文件；缺失时 Keychain 会返回 `errSecMissingEntitlement (-34018)`，导致登录后重启 App 掉登录。真机签名 / 侧载不受此限制。
