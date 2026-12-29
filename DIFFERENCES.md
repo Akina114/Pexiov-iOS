@@ -1,14 +1,14 @@
 # 差异清单（iOS vs Android 原版）
 
 本清单记录 iOS 复刻版与 Android 原版无法 100% 一致、或做了替代实现的地方。
-Pexiov iOS 使用独立 SemVer 版本号（当前 `2.3.0`）和日期构建号（`YYYYMMDD.N`），不再跟随上游 Android 版本号；下文出现的上游版本仅表示功能参考来源。
+Pexiov iOS 使用独立 SemVer 版本号（当前 `2.3.1`）和日期构建号（`YYYYMMDD.N`），不再跟随上游 Android 版本号；下文出现的上游版本仅表示功能参考来源。
 
 ## 构建 / 验证环境
 - 已在 Xcode 27.3 + iOS 27.3 模拟器（iPhone 17）完成验收：
   - `xcodebuild -scheme Pexiov -destination 'generic/platform=iOS Simulator' build`：BUILD SUCCEEDED
   - `xcodebuild -scheme Pexiov -destination 'generic/platform=iOS' build CODE_SIGNING_ALLOWED=NO`：BUILD SUCCEEDED
-  - `xcodebuild test`（iPhone 17 模拟器）：XCTest 95 条全部通过（含 `ServiceStateMachineTests` 的令牌续期/切号竞态、网页 Cookie 与 CSRF 重试、收藏同步失败与切号任务隔离状态机测试）
-  - `swift test --package-path Packages/PexiovCore`：256 条通过（39 suites，含 FANBOX / 评论 / 关注状态 / 收藏 URL / 节流合并等测试）
+  - `xcodebuild test`（iPhone 17 模拟器）：XCTest 105 条全部通过（含 `ServiceStateMachineTests` 的令牌续期/切号竞态、网页 Cookie 与 CSRF 重试、收藏同步失败与切号任务隔离状态机测试）
+  - `swift test --package-path Packages/PexiovCore`：266 条通过（39 suites，含 FANBOX / 评论 / 关注状态 / 收藏 URL / 节流合并 / String Catalog 校验等测试）
   - `Shaders.metal` 经 Metal Toolchain 编译进 `default.metallib` 成功
 - 模拟器冒烟截图对照：排行页（含倒影玻璃卡片 / 热门标签）、搜索标签墙与结果页、作品详情、全屏看图、画师页、小说阅读页、AI 翻译设置、关于页、设置页、星标空态、深色排行页，以及 FANBOX 首页 / 搜索 / 标签 / 创作者 / 投稿页与小说阅读器页。
 - 详情页主图在本机网络下需 ~17s 下载（master1200 约 1.7MB），属于网络耗时；卡片与搜索缩略图正常。
